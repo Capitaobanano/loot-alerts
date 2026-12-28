@@ -2,6 +2,9 @@
 # Builds "out/Loot Alerts.apk". Needs Ubuntu 24.04 with the packages listed in README.md.
 set -eo pipefail
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+# Always the same Java version, so everyone gets the same code fingerprint.
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+export PATH="$JAVA_HOME/bin:$PATH" LC_ALL=C.UTF-8
 J=/usr/lib/android-sdk/platforms/android-23/android.jar
 rm -rf out gen; mkdir -p out/c gen
 aapt package -f -m -J gen -M AndroidManifest.xml -S res -I $J --target-sdk-version 34 --min-sdk-version 26 -0 arsc -F out/a.apk

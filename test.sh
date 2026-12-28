@@ -2,6 +2,7 @@
 # Runs the checks on the app's rules. Run build.sh first.
 set -e
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+export PATH="/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH"
 CP=/usr/share/java/com.android.json.jar
 mkdir -p out/t
 javac -nowarn -d out/t -cp $CP src/com/rog/lootalerts/Core.java test/T.java
