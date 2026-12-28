@@ -1,0 +1,6 @@
+key.jks
+*.jks
+*.keystore
+out/
+gen/
+*.apk
