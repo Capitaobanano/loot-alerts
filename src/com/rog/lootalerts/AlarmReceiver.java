@@ -6,7 +6,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         final Context app = c.getApplicationContext();
         final PendingResult r = goAsync();
         new Thread(new Runnable() { public void run() {
-            try { Scanner.run(app, false); } finally { r.finish(); }
+            try { Scanner.run(app); } finally { r.finish(); }
         } }).start();
     }
 }

@@ -26,11 +26,12 @@ public class MainActivity extends Activity {
     private Button[] timers = new Button[CLOSES.length];
     private final android.os.Handler clock = new android.os.Handler();
     private final Runnable minute = new Runnable() { public void run() { if (!busy) render(); clock.postDelayed(this, 30000); } };
-    private LinearLayout list, battery, snipes, goods;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting;
+    private int current;
     private LinearLayout[] pages = new LinearLayout[4];
     private Button[] tabs = new Button[4];
-    private String problem = "", goodsProblem = "";
-    private TextView status, who, stats;
+    private String problem = "", goodsProblem = "", factoryProblem = "", craftNote = "";
+    private TextView status, who, stats, keyState;
     private EditText max;
     private Button check;
     private boolean busy;
@@ -203,10 +204,41 @@ public class MainActivity extends Activity {
             timerRow.addView(timers[i], new LinearLayout.LayoutParams(0, -2, 1));
         }
         filter.addView(timerRow);
+        LinearLayout planCard = card(pages[0]);
+        TextView planTitle = text("Best plan for your health", 18, GOLD);
+        planTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        planCard.addView(planTitle);
+        final EditText spend = new EditText(this);
+        spend.setInputType(InputType.TYPE_CLASS_NUMBER);
+        spend.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+        spend.setHint("What I have"); spend.setHintTextColor(DIM);
+        spend.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        spend.setContentDescription("Health to spend");
+        if (p.getInt("planHealth", 0) > 0) spend.setText(String.valueOf(p.getInt("planHealth", 0)));
+        spend.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) {
+                int v = 0; // empty or 0 means the health the player will have by then
+                try { v = Integer.parseInt(s.toString().trim()); } catch (NumberFormatException ignored) { }
+                p.edit().putInt("planHealth", v).apply();
+                renderSnipes(p, Scanner.player(p));
+            }
+        });
+        row(planCard, "Health to spend", spend);
+        planBox = new LinearLayout(this);
+        planBox.setOrientation(LinearLayout.VERTICAL);
+        planCard.addView(planBox);
         snipes = new LinearLayout(this);
         snipes.setOrientation(LinearLayout.VERTICAL);
         pages[0].addView(snipes);
 
+        factories = new LinearLayout(this);
+        factories.setOrientation(LinearLayout.VERTICAL);
+        pages[2].addView(factories);
+        crafting = new LinearLayout(this);
+        crafting.setOrientation(LinearLayout.VERTICAL);
+        pages[2].addView(crafting);
         goods = new LinearLayout(this);
         goods.setOrientation(LinearLayout.VERTICAL);
         pages[2].addView(goods);
@@ -245,9 +277,60 @@ public class MainActivity extends Activity {
         } });
         pages[3].addView(test);
 
+        LinearLayout keys = card(pages[3]);
+        keys.addView(text("API key (optional)", 16, TEXT));
+        keys.addView(text("Raises the request limit, if the game grants your key a higher one, and reads real gear sale prices. It stays on this phone and is sent only to War Era.", 14, DIM));
+        final EditText key = new EditText(this);
+        key.setSingleLine();
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        key.setHint("Paste your key"); key.setHintTextColor(DIM);
+        key.setSaveEnabled(false);
+        key.setContentDescription("API key");
+        keys.addView(key);
+        LinearLayout keyRow = new LinearLayout(this);
+        final Button saveKey = new Button(this), dropKey = new Button(this);
+        saveKey.setText("Test and save"); saveKey.setAllCaps(false);
+        dropKey.setText("Remove key"); dropKey.setAllCaps(false);
+        keyRow.addView(saveKey, new LinearLayout.LayoutParams(0, -2, 1));
+        keyRow.addView(dropKey, new LinearLayout.LayoutParams(0, -2, 1));
+        keys.addView(keyRow);
+        keyState = text("", 14, TEXT);
+        keys.addView(keyState);
+        dropKey.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            p.edit().remove("apiKey").remove("sales").apply();
+            Scanner.useKey(p);
+            key.setText("");
+            render();
+        } });
+        saveKey.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            final String k = key.getText().toString().trim();
+            if (!Core.validKey(k)) { keyState.setText("That does not look like a key. Copy it again from the game."); return; }
+            if (busy) { keyState.setText("Wait until the current refresh finishes, then try again."); return; }
+            busy = true;
+            saveKey.setEnabled(false); check.setEnabled(false);
+            keyState.setText("Testing the key…");
+            new Thread(new Runnable() { public void run() {
+                String said;
+                Core.apiKey = k; Core.keyRefused = false;
+                try {
+                    new Core(Core.NET).sales("gun", System.currentTimeMillis());
+                    p.edit().putString("apiKey", k).apply();
+                    said = null;
+                } catch (Core.KeyNeeded e) { said = "The game refused this key, so it was not saved."; }
+                catch (Exception e) { said = "Could not test the key, so it was not saved. Check your connection and try again."; }
+                Scanner.useKey(p);
+                final String message = said;
+                runOnUiThread(new Runnable() { public void run() {
+                    busy = false;
+                    saveKey.setEnabled(true); check.setEnabled(true);
+                    if (message == null) { key.setText(""); render(); } else keyState.setText(message);
+                } });
+            } }).start();
+        } });
+
         LinearLayout gear = card(pages[3]);
         gear.addView(text("Gear prices, in coins", 16, TEXT));
-        gear.addView(text("Used to sort snipes by value. The simulator shows current prices in Battle, Chase.", 14, DIM));
+        gear.addView(text("Used to sort snipes by value when there is no real sale price. The simulator shows current prices in Battle, Chase.", 14, DIM));
         for (int k = 2; k <= 6; k++) {
             final int rarity = k;
             final EditText e = new EditText(this);
@@ -361,18 +444,37 @@ public class MainActivity extends Activity {
         if (Scanner.prefs(this).getString("userId", null) == null) { askName(null); return; }
         if (busy) return;
         busy = true;
+        problem = "";
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // a dark screen stops the reading
         check.setEnabled(false);
         status.setText("Checking battles…");
         final Context app = getApplicationContext();
         new Thread(new Runnable() { public void run() {
-            Scanner.run(app, true);
-            final String badGoods = Scanner.economy(app);
-            final String bad = Scanner.snipes(app, new Core.Progress() { public void at(final int done, final int total) {
-                runOnUiThread(new Runnable() { public void run() {
-                    status.setText(total == 0 ? "Reading prizes…" : "Reading prizes… " + done + " of " + total + " lists");
-                } });
+            final String[] bad = Scanner.refresh(app, new Core.Progress() {
+                private int done, total; private long drawn;
+                public void at(int d, int t, Core.Pool read) {
+                    done = d; total = t;
+                    show("Reading prizes: " + d + " of " + t + " lists. Prizes appear as they are read.", draw());
+                }
+                public void waiting(int seconds) {
+                    show("Reading prizes: " + done + " of " + total + " lists. Pausing " + seconds + " seconds for the game's request limit, then carrying on.", false);
+                }
+                private boolean draw() {
+                    long t = System.currentTimeMillis();
+                    if (t - drawn < 1500) return false;
+                    drawn = t;
+                    return true;
+                }
+                private void show(final String s, final boolean draw) {
+                    runOnUiThread(new Runnable() { public void run() {
+                        if (draw) renderSnipes(Scanner.prefs(MainActivity.this), Scanner.player(Scanner.prefs(MainActivity.this)));
+                        status.setText(s);
+                    } });
+                }
+            }, new Scanner.Ready() { public void ready() {
+                runOnUiThread(new Runnable() { public void run() { CharSequence s = status.getText(); render(); status.setText(s); } });
             } });
-            runOnUiThread(new Runnable() { public void run() { problem = bad; goodsProblem = badGoods; busy = false; check.setEnabled(true); render(); } });
+            runOnUiThread(new Runnable() { public void run() { problem = bad[0]; goodsProblem = bad[1]; factoryProblem = bad[2]; busy = false; getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); check.setEnabled(true); render(); } });
         } }).start();
     }
 
@@ -385,11 +487,21 @@ public class MainActivity extends Activity {
     }
 
     private void tab(int n) {
+        current = n;
         for (int i = 0; i < 4; i++) {
             pages[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
             tabs[i].setTextColor(i == n ? GOLD : DIM);
             tabs[i].setSelected(i == n);
         }
+        page();
+    }
+
+    /** Draws only the tab on screen. */
+    private void page() {
+        SharedPreferences p = Scanner.prefs(this);
+        if (current == 0) renderSnipes(p, Scanner.player(p));
+        else if (current == 1) renderBattles(p);
+        else if (current == 2) { renderFactories(p); renderCrafting(p); renderGoods(p); }
     }
 
     private static String in(long ms) {
@@ -407,7 +519,9 @@ public class MainActivity extends Activity {
 
     /** Fills the Snipes tab: prizes you hold, prizes your health covers, then the rest. */
     private void renderSnipes(final SharedPreferences p, final Core.Player me) {
+        if (current != 0) return;
         snipes.removeAllViews();
+        planBox.removeAllViews();
         for (int i = 0; i < CLOSES.length; i++) {
             boolean on = CLOSES[i] == p.getInt("filterCloses", 60);
             timers[i].setTextColor(on ? GOLD : DIM);
@@ -417,6 +531,8 @@ public class MainActivity extends Activity {
         if (me == null || !p.contains("snipes")) { if (problem.isEmpty()) heading("Prizes appear here after the first refresh."); return; }
         int loaded = p.getInt("snipesWithin", 0), wanted = p.getInt("filterCloses", 60);
         if (loaded != 0 && (wanted == 0 || wanted > loaded)) heading("Only battles closing within " + loaded + " min were read. Tap Refresh to read the rest.");
+        int readRarity = p.getInt("snipesRarity", 2);
+        if (p.getInt("filterRarity", 2) < readRarity) heading("Only " + Core.RARITY[readRarity] + " or better was read. Tap Refresh to read the rest.");
         final long now = System.currentTimeMillis();
         int rarity = p.getInt("filterRarity", 2), within = p.getInt("filterCloses", 60), most = p.getInt("filterDamage", 0);
         final int sort = p.getInt("filterSort", 0);
@@ -442,14 +558,63 @@ public class MainActivity extends Activity {
             return Long.compare(x.optLong("d"), y.optLong("d"));
         } };
         java.util.Collections.sort(reach, order); java.util.Collections.sort(far, order); java.util.Collections.sort(held, order);
+        java.util.List<JSONObject> open = new java.util.ArrayList<JSONObject>(reach);
+        open.addAll(far);
+        renderPlan(p, me, open, held);
         section("Within your health", "Your health covers no prize that fits these filters right now.", reach, me, now);
         section("Needs more health or food", null, far, me, now);
         section("Prizes you hold now", null, held, me, now);
-        heading("Read at " + Scanner.time(p.getLong("snipesAt", 0)) + ". Gear prices are the ones in Settings.");
+        if (busy) heading("Still reading. This list is not complete yet.");
+        else heading("Read at " + Scanner.time(p.getLong("snipesAt", 0)) + ". Prices marked About come from Settings. The others are recent sales in the game.");
+    }
+
+    /** The best set of prizes for the health to spend, after ammo, gear wear and any prize given up. */
+    private void renderPlan(final SharedPreferences p, Core.Player me, java.util.List<JSONObject> open, java.util.List<JSONObject> held) {
+        JSONObject worn, prices;
+        try { worn = new JSONObject(p.getString("worn", "{}")); prices = new JSONObject(p.getString("goods", "{}")); }
+        catch (org.json.JSONException e) { return; }
+        double each = Core.hitCost(worn, prices, me.dodge, new Core.Worth() { public double of(String code) { return worth(p, code); } });
+        java.util.Map<String, Double> have = new java.util.HashMap<String, Double>();
+        for (JSONObject o : held) have.put(o.optString("k"), worth(p, o.optString("i")));
+        java.util.List<Core.Aim> aims = new java.util.ArrayList<Core.Aim>();
+        for (JSONObject o : open) {
+            Core.Aim a = new Core.Aim();
+            a.battle = o.optString("l"); a.whole = o.optBoolean("w"); a.damage = o.optLong("d"); a.closes = o.optLong("c"); a.row = o;
+            a.worth = worth(p, o.optString("i")) - (have.containsKey(o.optString("k")) ? have.get(o.optString("k")) : 0); // the better prize replaces the one held
+            aims.add(a);
+        }
+        int health = p.getInt("planHealth", 0);
+        Core.Plan plan = Core.plan(aims, me, health, each);
+        String cost = "Each hit costs about " + String.format("%.2f", each) + " coins in ammo and gear wear.";
+        if (plan.steps.isEmpty()) {
+            planBox.addView(text(aims.isEmpty() ? "No prizes fit your filters yet." : health > 0 ? "No prize is worth it for that much health."
+                    : "No prize pays with the health you will have in time. Type a higher number to plan with food.", 14, TEXT));
+            planBox.addView(text(cost, 14, DIM));
+            return;
+        }
+        planBox.addView(text("About " + String.format("%.1f", plan.net) + " coins of profit from " + plan.hits + (plan.hits == 1 ? " hit" : " hits")
+                + ", using " + Math.round(plan.hits * me.healthPerHit()) + " health", 16, TEXT));
+        int n = 0;
+        for (final Core.Step s : plan.steps) {
+            if (++n > 12) { planBox.addView(text("And " + (plan.steps.size() - 12) + " more.", 14, DIM)); break; }
+            StringBuilder what = new StringBuilder();
+            for (Core.Aim a : s.aims) what.append(what.length() == 0 ? "" : " + ").append(Core.RARITY[Core.rarity(a.row.optString("i"))]).append(' ')
+                    .append(Core.itemName(a.row.optString("i"))).append(a.whole ? " (battle)" : " (round)");
+            TextView t = text(n + ". " + s.hits + (s.hits == 1 ? " hit" : " hits") + ": " + what + "\n" + s.aims.get(0).row.optString("t") + ", by " + Scanner.time(s.closes), 15, TEXT);
+            t.setPadding(0, dp(10), 0, dp(4));
+            t.setMinHeight(dp(48));
+            t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                open(new Intent(Intent.ACTION_VIEW, Uri.parse(s.aims.get(0).battle)));
+            } });
+            planBox.addView(t);
+        }
+        planBox.addView(text(cost + " Hits are averages and other players can still pass you, so hit late and check the battle first.", 14, DIM));
     }
 
     /** A prize with no known price is ranked as at least the rarity below it. */
     private static double worth(SharedPreferences p, String code) {
+        double sold = Scanner.salePrice(p, code);
+        if (sold > 0) return sold;
         int v = 0;
         for (int k = Core.rarity(code); k >= 2 && v == 0; k--) v = Scanner.gearPrice(p, k);
         return v;
@@ -457,12 +622,137 @@ public class MainActivity extends Activity {
 
     private static String coins(double v) { return String.format(v < 1 ? "%.4f" : v < 10 ? "%.3f" : "%.2f", v); }
 
+    private static java.util.List<Core.Good> allGoods(SharedPreferences p) {
+        try { return Core.goods(new JSONObject(p.getString("recipes", "{}")), new JSONObject(p.getString("goods", "{}"))); }
+        catch (org.json.JSONException e) { return new java.util.ArrayList<Core.Good>(); }
+    }
+
+    private void title(LinearLayout parent, String s) {
+        TextView t = text(s, 20, TEXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(24);
+        parent.addView(t, lp);
+    }
+
+    /** What each factory's engine earns, whether another good would pay, and when storage fills. */
+    private void renderFactories(SharedPreferences p) {
+        factories.removeAllViews();
+        title(factories, "My factories");
+        if (!factoryProblem.isEmpty()) factories.addView(text(factoryProblem, 14, TEXT));
+        java.util.List<Core.Good> all = allGoods(p);
+        double concrete = 0, total = 0;
+        java.util.Map<String, Core.Good> by = new java.util.HashMap<String, Core.Good>();
+        for (Core.Good g : all) by.put(g.code, g);
+        try {
+            concrete = new JSONObject(p.getString("goods", "{}")).optDouble("concrete", 0);
+            JSONArray a = new JSONArray(p.getString("factories", "[]"));
+            if (a.length() == 0 || all.isEmpty()) { factories.addView(text("Your factories appear here after a refresh.", 14, DIM)); return; }
+            long now = System.currentTimeMillis();
+            Core.Good best = all.get(0);
+            for (int i = 0; i < a.length(); i++) {
+                Core.Factory f = Core.Factory.parse(a.getJSONObject(i), now);
+                Core.Good g = by.get(f.item);
+                double day = f.perDay(g), gain = f.perDay(best) - day;
+                total += day;
+                LinearLayout c = card(factories);
+                TextView t = text(f.name, 17, TEXT);
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                c.addView(t);
+                c.addView(text(Core.goodName(f.item) + ", engine level " + f.engine + ": " + (g == null ? "price unknown" : "about " + String.format("%.1f", day) + " coins a day"), 15, TEXT));
+                double cost = Core.CHANGE_CONCRETE * concrete, days = gain > 0 ? cost / gain : Double.MAX_VALUE;
+                if (g == best) c.addView(text("Already making the best good", 14, RARITY_COLOR[2]));
+                else if (g != null && days <= 14) c.addView(text(Core.goodName(best.code) + " would earn " + String.format("%.1f", gain) + " more a day. Changing costs about "
+                        + String.format("%.0f", cost) + " coins and pays back in " + (int) Math.ceil(days) + (days <= 1 ? " day" : " days"), 14, GOLD));
+                else if (g != null) c.addView(text("Keep it. " + Core.goodName(best.code) + " earns only " + String.format("%.2f", gain) + " more a day, and changing costs about " + String.format("%.0f", cost) + " coins", 14, DIM));
+                long full = f.fullAt();
+                String stored = "Storage " + Math.round(f.storedAt(now)) + " of " + Math.round(f.most());
+                c.addView(text(full <= now ? stored + ". Full: the engine has stopped" : stored + ", full " + when(full, now) + " or sooner if anyone works there", 14, full <= now ? RARITY_COLOR[6] : DIM));
+            }
+        } catch (org.json.JSONException e) { return; }
+        TextView sum = text("All engines together: about " + String.format("%.1f", total) + " coins a day. Your own work and your workers add to this. Production bonuses, wages and tax are not counted.", 14, DIM);
+        sum.setPadding(0, dp(8), 0, 0);
+        factories.addView(sum);
+    }
+
+    /** What a random craft costs and is worth, by rarity, with real sales if there is an API key. */
+    private void renderCrafting(final SharedPreferences p) {
+        crafting.removeAllViews();
+        title(crafting, "Crafting");
+        double scrap, steel;
+        try { JSONObject g = new JSONObject(p.getString("goods", "{}")); scrap = g.optDouble("scraps", 0); steel = g.optDouble("steel", 0); }
+        catch (org.json.JSONException e) { return; }
+        if (!(scrap > 0) || !(steel > 0)) { crafting.addView(text("Crafting costs appear here after a refresh.", 14, DIM)); return; }
+        if (!craftNote.isEmpty()) crafting.addView(text(craftNote, 14, TEXT));
+        boolean key = p.contains("apiKey") && !Core.keyRefused;
+        for (int r = 6; r >= 2; r--) {
+            final int rarity = r;
+            final String[] codes = Core.pieces(r);
+            double[] worth = new double[6];
+            int real = 0;
+            for (int i = 0; i < 6; i++) { worth[i] = worth(p, codes[i]); if (Scanner.salePrice(p, codes[i]) > 0) real++; }
+            double cost = Core.craftCost(r, scrap, steel, false), value = Core.craftWorth(worth), gain = value - cost;
+            boolean even = Math.abs(gain) < 0.02 * cost;
+            LinearLayout c = card(crafting), head = new LinearLayout(this);
+            TextView name = text(Core.RARITY[r], 17, RARITY_COLOR[r]);
+            name.setTypeface(Typeface.DEFAULT_BOLD);
+            head.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            head.addView(text(even ? "Breaks even" : (gain > 0 ? "Gains " : "Loses ") + String.format("%.1f", Math.abs(gain)), 16, even ? GOLD : gain > 0 ? RARITY_COLOR[2] : RARITY_COLOR[6]));
+            c.addView(head);
+            c.addView(text(String.format("%,d", Core.SCRAPS[r]) + " scraps + " + Core.STEEL[r] + " steel: costs " + String.format("%.1f", cost)
+                    + ", sells for " + (real == 6 ? "" : "about ") + String.format("%.1f", value) + " on average", 14, TEXT));
+            if (real == 6) {
+                int top = 0;
+                StringBuilder s = new StringBuilder();
+                for (int i = 0; i < 6; i++) {
+                    if (worth[i] > worth[top]) top = i;
+                    double d = Scanner.salesPerDay(p, codes[i]);
+                    s.append('\n').append(cap(Core.itemName(codes[i]))).append(": ").append(String.format(worth[i] < 100 ? "%.1f" : "%.0f", worth[i])).append(" coins")
+                            .append(d < 0 ? "" : ", " + (d >= 10 ? Math.round(d) + "" : String.format("%.1f", d)) + " sold a day");
+                }
+                double chosen = worth[top] - Core.craftCost(r, scrap, steel, true);
+                c.addView(text("Choosing the " + Core.itemName(codes[top]) + ": " + (chosen >= 0 ? "gains " : "loses ") + String.format("%.1f", Math.abs(chosen)) + s, 14, DIM));
+            } else if (key) {
+                Button b = new Button(this);
+                b.setText("Read real sales"); b.setAllCaps(false); b.setEnabled(!busy);
+                b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { readSales(codes, rarity); } });
+                c.addView(b);
+            }
+        }
+        TextView n = text("A random craft gives the weapon 30% of the time and each other piece 14%. " + (key ? "" : "Add an API key in Settings to see real prices and sales a day. ")
+                + "Prices marked about come from Settings. Market tax is not counted.", 14, DIM);
+        n.setPadding(0, dp(8), 0, 0);
+        crafting.addView(n);
+    }
+
+    private void readSales(final String[] codes, int rarity) {
+        if (busy) return;
+        busy = true;
+        check.setEnabled(false);
+        craftNote = "Reading " + Core.RARITY[rarity].toLowerCase() + " sales…";
+        renderCrafting(Scanner.prefs(this));
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() { public void run() {
+            final String bad = Scanner.readSales(Scanner.prefs(app), new Core(Core.patient(Core.NET, null)), java.util.Arrays.asList(codes));
+            runOnUiThread(new Runnable() { public void run() {
+                busy = false;
+                craftNote = bad;
+                check.setEnabled(true);
+                render();
+            } });
+        } }).start();
+    }
+
+    private static String when(long t, long now) {
+        if (t == Long.MAX_VALUE) return "never";
+        return (t - now < 20 * Core.HOUR ? "at " : new java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(new java.util.Date(t)) + " at ") + Scanner.time(t);
+    }
+
     /** Fills the Economy tab: is each finished good worth making, and what earns most per point of work? */
     private void renderGoods(SharedPreferences p) {
         goods.removeAllViews();
-        java.util.List<Core.Good> all;
-        try { all = Core.goods(new JSONObject(p.getString("recipes", "{}")), new JSONObject(p.getString("goods", "{}"))); }
-        catch (org.json.JSONException e) { return; }
+        title(goods, "What to make");
+        java.util.List<Core.Good> all = allGoods(p);
         if (!goodsProblem.isEmpty()) note(goodsProblem);
         if (all.isEmpty()) { if (goodsProblem.isEmpty()) note("Prices appear here after the first refresh."); return; }
         Core.Good top = all.get(0);
@@ -518,8 +808,10 @@ public class MainActivity extends Activity {
             TextView name = text(Core.RARITY[Core.rarity(code)] + " " + Core.itemName(code), 17, RARITY_COLOR[Core.rarity(code)]);
             name.setTypeface(Typeface.DEFAULT_BOLD);
             top.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            double sold = Scanner.salePrice(Scanner.prefs(this), code);
             int price = Scanner.gearPrice(Scanner.prefs(this), Core.rarity(code));
-            if (price > 0) top.addView(text("About " + price + " coins", 15, TEXT));
+            if (sold > 0) top.addView(text(String.format(sold < 100 ? "%.1f coins" : "%.0f coins", sold), 15, TEXT));
+            else if (price > 0) top.addView(text("About " + price + " coins", 15, TEXT));
             c.addView(top);
             if (d > 0) c.addView(text(cap(me.hitsText(d)) + " (" + String.format("%,d", d) + " damage)", 15, TEXT));
             long left = o.optLong("c") - now;
@@ -545,15 +837,29 @@ public class MainActivity extends Activity {
             long t = System.currentTimeMillis();
             int n = me.hitsAt(t);
             who.setText(me.name + ", level " + me.level);
-            stats.setText("About " + Math.round(me.perHit()) + " damage a hit\nHealth " + Math.round(me.healthAt(t)) + " of " + Math.round(me.maxHealth)
-                    + ", enough for about " + n + (n == 1 ? " hit" : " hits"));
+            android.text.SpannableStringBuilder all = new android.text.SpannableStringBuilder("About " + Math.round(me.perHit()) + " damage a hit, health for about " + n + (n == 1 ? " hit" : " hits"));
+            for (int i = 0; i < Core.BARS.length; i++) {
+                double[] b = me.bars[i];
+                if (b == null) continue;
+                double v = me.barAt(i, t);
+                boolean full = v >= b[1] - 1e-6;
+                int from = all.length();
+                all.append("\n").append(Core.BARS[i][1]).append(' ').append(String.format(b[1] < 20 ? "%.1f" : "%.0f", v)).append(" of ").append(String.valueOf(Math.round(b[1])));
+                all.append(full ? ": full, losing " + String.format(b[2] < 2 ? "%.1f" : "%.0f", b[2]) + " an hour" : ", full " + when(me.fullAt(i), t));
+                if (full) all.setSpan(new android.text.style.ForegroundColorSpan(GOLD), from, all.length(), 0);
+            }
+            stats.setText(all);
         }
+        keyState.setText(!p.contains("apiKey") ? "No key saved. The app works without one."
+                : Core.keyRefused ? "The game refused your saved key. The app is working without it. Paste a new one or remove it." : "Key saved.");
         String s = p.getString("status", "");
         if (!Scanner.on(this)) s = "Alerts are off. " + s;
         else if (p.getLong("next", 0) > System.currentTimeMillis()) s += "\nNext check at " + Scanner.time(p.getLong("next", 0));
         status.setText(s);
-        renderSnipes(p, me);
-        renderGoods(p);
+        page();
+    }
+
+    private void renderBattles(SharedPreferences p) {
         list.removeAllViews();
         try {
             JSONArray a = new JSONArray(p.getString("list", "[]"));

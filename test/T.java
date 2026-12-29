@@ -1,11 +1,13 @@
 package com.rog.lootalerts;
 import java.util.*;import org.json.*;
-public class T{static int bad=0;static void eq(Object a,Object b,String n){boolean ok=a.equals(b);if(!ok)bad++;System.out.println((ok?"ok   ":"FAIL ")+n+" "+a+(ok?"":" expected "+b));}
+public class T{static int bad=0;static Core[] CC={null};static void eq(Object a,Object b,String n){boolean ok=a.equals(b);if(!ok)bad++;System.out.println((ok?"ok   ":"FAIL ")+n+" "+a+(ok?"":" expected "+b));}
 static String item(int rank,int v,String u,String code){return "{\"user\":\""+u+"\",\"value\":"+v+",\"rank\":"+rank+(code==null?"":",\"lootItem\":{\"code\":\""+code+"\"}")+"}";}
 public static void main(String[] x)throws Exception{
- // minutes shown by the simulator at 23:55 for these leading scores
- int[][] s={{93,182},{278,16},{272,20},{186,82},{75,218},{134,134},{10,348},{140,128},{60,248},{288,8},{48,272},{8,352},{213,58},{49,270}};
- for(int[] k:s)eq(Core.ticksLeft(k[0])*2,k[1],"minutes at "+k[0]);
+ // one-sided rounds, where only the leader has scored
+ int[][] s={{0,368},{93,182},{272,20},{186,82},{134,134},{60,248}};
+ for(int[] k:s)eq(Core.ticksLeft(k[0],0)*2,k[1],"minutes at "+k[0]+" to 0");
+ // both sides' points speed a round up
+ eq(Core.ticksLeft(278,159)*2,10,"minutes at 278 to 159");eq(Core.ticksLeft(288,58)*2,6,"minutes at 288 to 58");eq(Core.pointsPerTick(302),4,"points at 300 to 2, as the game reports");eq(Core.pointsPerTick(598),6,"most points");
  // real battle captured 23:59 (hit details removed)
  String bt="{\"_id\":\"6b318f1856b90217667c81c5\",\"type\":\"resistance\",\"defender\":{\"country\":\"D\",\"wonRoundsCount\":0},\"attacker\":{\"country\":\"A\",\"wonRoundsCount\":0},\"isActive\":true,\"roundsToWin\":2,\"currentRound\":{\"_id\":\"6b318f1856b90217667c81cf\",\"isActive\":true,\"attacker\":{\"points\":2},\"defender\":{\"points\":47},\"live\":{\"ticksCount\":49,\"actualTickPoints\":1,\"nextTickAt\":\"2026-12-28T00:01:00.501Z\"}}}";
  final Set<String> given=new HashSet<>();final List<String> urls=new ArrayList<>();final int total=323;final String B=bt;
@@ -21,9 +23,12 @@ public static void main(String[] x)throws Exception{
    return "{\"result\":{\"data\":{\"items\":["+String.join(",",it)+"],\"itemCount\":"+total+next+"}}}";}catch(Exception e){throw new RuntimeException(e);}}});
  List<Core.Battle> bs=c.battles(c.countries(),Core.parseTime("2026-12-27T23:59:55"));
  Core.Battle b=bs.get(0);eq(b.attacker+" "+b.defender,"Aland Dland","names");eq(b.battleMayEnd,false,"may end");
- eq((b.closesAt-Core.parseTime("2026-12-28T00:01:00"))/120000+1,(long)Core.ticksLeft(47),"close");
- List<Core.Entry> r=c.ranking("roundId",b.roundId,"ME",5);eq(r.size(),323,"ranking size");
+ eq((b.closesAt-Core.parseTime("2026-12-28T00:01:00"))/120000+1,(long)Core.ticksLeft(47,2),"close");
+ final Core.Own own=new Core.Own(){public double damage(String id)throws java.io.IOException,JSONException{return CC[0].battleDamage(id,"ME");}};CC[0]=c;
+ List<Core.Entry> r=c.ranking(b,false,"ME",1,own);eq(r.size(),323,"ranking size");
  Set<String> us=new HashSet<>();for(Core.Entry e:r)us.add(e.user);eq(us.size(),323,"no duplicates");
+ int u1=urls.size();eq(c.ranking(b,false,"u1",3,own).size(),200,"reading stops once prizes are commoner than wanted");eq(urls.size()-u1,2,"two pages, not four");
+ u1=urls.size();List<Core.Entry> wr=c.ranking(b,true,"ME",3,own);eq(wr.get(wr.size()-1).value,212.0,"own battle damage is added");eq(urls.size()-u1,3,"two pages and one question");
  List<Core.Prize> p=Core.prizes(r,"ME",2,1500,false);
  eq(p.size(),1,"within 1500");eq(p.get(0).label()+p.get(0).extra,"Uncommon gloves101","cheapest counts own damage");
  p=Core.prizes(r,"ME",3,2000,false);eq(p.get(0).label()+p.get(0).extra,"Rare rifle1601","rare only");
@@ -40,18 +45,51 @@ public static void main(String[] x)throws Exception{
   return "{\"result\":{\"data\":{\"username\":\""+N.get(q.getString("userId"))+"\"}}}";}catch(Exception e){throw new RuntimeException(e);}}});
  eq(f.findPlayers("exampleplayer").size(),1,"exact name");eq(f.findPlayers("exampleplayir").size()>=1,true,"misspelt name suggests");eq(f.findPlayers("zzzzzzzz").size(),0,"unknown name");
  eq((b.battleClosesAt-b.closesAt)/60000,368L,"battle pool closes one full round later, as on the website");
- int before=urls.size();List<Core.Pool> ps=c.pools(bs,"ME",0,null);
+ int before=urls.size();List<Core.Pool> ps=c.pools(bs,"ME",0,2,own,null);
  eq(ps.size(),2,"pools");eq(ps.get(0).ranking.size(),323,"pages followed in order");eq(urls.size()-before,8,"one request a page");eq(ps.get(0).failed,false,"read ok");
- eq(c.pools(bs,"ME",b.closesAt,null).size(),1,"only pools closing in time are read");
+ eq(c.pools(bs,"ME",b.closesAt,2,own,null).size(),1,"only pools closing in time are read");
  eq(Core.held(ps.get(0).ranking,"u200"),"gloves2","held");eq(Core.held(ps.get(0).ranking,"ME")==null,true,"nothing held");
  List<Core.Prize> all=Core.prizes(ps.get(0).ranking,"ME",2,Long.MAX_VALUE,false);eq(all.size(),3,"one row per rarity");
  List<Core.Entry> few=new ArrayList<>();Core.Entry top=new Core.Entry();top.user="x";top.value=1000;top.code="gun";few.add(top);
- c.addOwnDamage(few,"B","ME");eq(Core.prizes(few,"ME",2,99999,true).get(0).extra,789L,"own damage below the prizes is counted");
+ Core.Entry mine=new Core.Entry();mine.user="ME";mine.value=212;few.add(mine);eq(Core.prizes(few,"ME",2,99999,true).get(0).extra,789L,"own damage below the prizes is counted");
  JSONObject items=new JSONObject("{\"iron\":{\"productionPoints\":1},\"limestone\":{\"productionPoints\":1},\"livestock\":{\"productionPoints\":20},\"steel\":{\"productionPoints\":10,\"productionNeeds\":{\"iron\":10}},\"concrete\":{\"productionPoints\":10,\"productionNeeds\":{\"limestone\":10}},\"steak\":{\"productionPoints\":20,\"productionNeeds\":{\"livestock\":1}},\"gun\":{}}");
  JSONObject price=new JSONObject("{\"iron\":0.106561,\"limestone\":0.099559,\"livestock\":1.704793,\"steel\":1.995292,\"concrete\":1.888924,\"steak\":3.7343,\"gun\":4}");
  Map<String,Core.Good> gs=new HashMap<>();List<Core.Good> gl=Core.goods(items,price);for(Core.Good g:gl)gs.put(g.code,g);
  eq(gl.get(0).code,"iron","best earner");eq(gl.size(),6,"goods");
  eq(String.format("%.3f",gs.get("steel").perWork()),"0.093","steel per work, as on the simulator");eq(String.format("%.3f",gs.get("concrete").perWork()),"0.089","concrete per work, as on the simulator");eq(String.format("%.3f",gs.get("steak").perWork()),"0.101","steak per work, as on the simulator");
  eq(String.format("%.3f",gs.get("steel").breakEven()),"2.131","steel cost");eq(String.format("%.3f",gs.get("steel").ratio()),"0.936","steel ratio");eq(String.format("%.3f",gs.get("steak").ratio()),"1.095","steak ratio");eq(gs.get("steel").recipe,"10 iron","recipe");eq(Core.goodName("cookedFish"),"Cooked fish","name");
+ final int[] n={0,0};Core.Http flaky=new Core.Http(){public String get(String u)throws java.io.IOException{n[0]++;if(n[0]==1)throw new Core.LimitReached(50);if(n[0]==2)throw new java.io.IOException("dropped");return "ok";}};
+ eq(Core.patient(flaky,new Core.Progress(){public void at(int d,int t,Core.Pool p){}public void waiting(int s){n[1]++;}}).get("x"),"ok","carries on after the limit and a dropped connection");eq(n[1],1,"tells the player it is waiting");
+ eq(Core.middlePrice(new JSONArray("[{\"money\":14,\"quantity\":1,\"item\":{\"state\":100,\"maxState\":100}},{\"money\":16,\"quantity\":1,\"item\":{\"state\":95,\"maxState\":100}},{\"money\":3,\"quantity\":1,\"item\":{\"state\":10,\"maxState\":100}},{\"money\":15,\"quantity\":1,\"item\":{\"state\":100,\"maxState\":100}}]")),15.0,"worn gear is left out of the price");eq(Core.middlePrice(null),0.0,"no sales");
+ eq(Core.gap(0,-1,0),1000L,"pace when the limit is unknown");eq(Core.gap(100,90,50000),250L,"quick while most is unused");eq(Core.gap(100,40,40000),2000L,"spread out after that");eq(Core.gap(100,20,60000),3000L,"slowest");
+ // a whole minute at this pace never touches the reserve
+ {double t=0;int left=100;long now=0;while(now<60000){now+=Core.gap(100,left,60000-now);left--;}eq(left>=Core.RESERVE-1,true,"reserve kept, "+left+" left");}
+ final int[] asked={0};Core.Http once=Core.remember(new Core.Http(){public String get(String u){asked[0]++;return u;}});once.get("a");once.get("a");once.get("b");eq(asked[0],2,"nothing is asked twice");
+ long h0=Core.parseTime("2026-12-28T23:11:00");eq(Core.hourMarks(h0,h0+48*60000),0L,"no refill before the hour");eq(Core.hourMarks(h0,h0+50*60000),1L,"one after it");
+ JSONObject cap=new JSONObject("{\"_id\":\"ME\",\"username\":\"x\",\"skills\":{\"energy\":{\"currentBarValue\":2,\"total\":180,\"hourlyBarRegen\":18},\"health\":{\"currentBarValue\":0.8,\"total\":120,\"hourlyBarRegen\":12},\"hunger\":{\"currentBarValue\":0.4,\"total\":4,\"hourlyBarRegen\":0.4},\"attack\":{\"total\":268},\"production\":{\"currentBarValue\":36,\"total\":51,\"hourlyBarRegen\":5.1},\"criticalChance\":{\"total\":23},\"criticalDamages\":{\"total\":142},\"armor\":{\"total\":47,\"totalAfterSoftCap\":54},\"precision\":{\"total\":69},\"dodge\":{\"total\":12,\"totalAfterSoftCap\":23}},\"stats\":{\"damagesCount\":108973}}");
+ Core.Player pc=Core.Player.load(Core.Player.parse(cap,h0).save().toString());
+ eq(pc.fullAt(1),Core.parseTime("2026-12-29T09:00:00"),"energy full at");eq(pc.fullAt(3),Core.parseTime("2026-12-29T02:00:00"),"entrepreneurship full at");eq(pc.fullAt(2),Core.parseTime("2026-12-29T08:00:00"),"hunger full at");eq(pc.fought,108973.0,"damage count kept");
+ JSONObject eqp=new JSONObject("{\"weapon\":{\"code\":\"rifle\",\"maxState\":100},\"ammo\":\"lightAmmo\",\"helmet\":{\"code\":\"helmet3\",\"maxState\":100},\"chest\":{\"code\":\"chest3\",\"maxState\":100},\"boots\":{\"code\":\"boots3\",\"maxState\":100},\"gloves\":{\"code\":\"gloves3\",\"maxState\":100},\"pants\":{\"code\":\"pants4\",\"maxState\":100}}"),mk=new JSONObject("{\"lightAmmo\":0.20556,\"scraps\":0.24408,\"steel\":1.99507}");
+ double hc=Core.hitCost(eqp,mk,pc.dodge,new Core.Worth(){public double of(String k){return Core.GEAR_PRICE[Core.rarity(k)];}});eq(String.format("%.3f",hc),String.format("%.3f",0.20556+(14-18*0.24408)/100*(1+4*0.77)+(55-54*0.24408)/100*0.77),"cost of a hit");System.out.println("   his hit costs "+hc+", health a hit "+pc.healthPerHit());
+ eq(String.format("%.1f %.1f %.1f",Core.craftCost(6,.24408,1.99507,false),Core.craftCost(6,.24408,1.99507,true),Core.craftCost(5,.24408,1.99507,false)),"419.7 483.6 150.5","craft costs");eq(Math.round(Core.craftWorth(new double[]{509,478,478,478,478,478})),487L,"mythic worth");eq(Arrays.toString(Core.pieces(6)),"[jet, helmet6, chest6, gloves6, pants6, boots6]","pieces");
+ eq(String.format("%.2f",Core.perDay(new JSONArray("[{\"createdAt\":\"2026-12-28T11:11:00.000Z\"},{\"createdAt\":\"2026-12-24T23:11:00.000Z\"}]"),h0)),"0.50","sales a day");eq(Core.perDay(new JSONArray(),h0),0.0,"no sales a day");eq(Core.perDay(new JSONArray("[{\"createdAt\":\"2026-12-28T23:10:00.000Z\"}]"),h0),1.0,"one fresh sale is not a flood");
+ Core.Factory fa=Core.Factory.parse(new JSONObject("{\"name\":\"F\",\"itemCode\":\"iron\",\"production\":9.22,\"activeUpgradeLevels\":{\"storage\":1,\"automatedEngine\":4}}"),h0);eq(fa.fullAt(),Core.parseTime("2026-12-30T23:00:00"),"storage full at");
+ // planner against trying every combination
+ {Random q=new Random(7);int wrong=0,pairs=0;for(int t=0;t<400;t++){List<Core.Aim> as=new ArrayList<>();int nb=1+q.nextInt(4);for(int i=0;i<nb;i++)for(int j=0;j<1+q.nextInt(3);j++){Core.Aim a=new Core.Aim();a.battle="b"+i;a.whole=q.nextBoolean();a.damage=1+q.nextInt(2500);a.closes=h0+(long)(q.nextInt(12)*Core.HOUR);a.worth=q.nextInt(20);as.add(a);}
+  boolean fix=q.nextBoolean();double hp=fix?5+q.nextInt(60):0;Core.Plan pl=Core.plan(as,pc,hp,hc);
+  // the plan must be possible: enough health by each closing time, one prize a list
+  int used=0;double net=0;Set<String> lists=new HashSet<>();for(Core.Step st:pl.steps){used+=st.hits;net+=st.net;if(used>(fix?(int)Math.floor(hp/pc.healthPerHit()):pc.hitsAt(st.closes)))wrong++;for(Core.Aim a:st.aims)if(!lists.add(a.battle+a.whole))wrong++;if(st.aims.size()==2)pairs++;}
+  if(used!=pl.hits||Math.abs(net-pl.net)>1e-6)wrong++;
+  if(fix){double peak=0;for(int m=0;m<1<<as.size();m++){Map<String,long[]> need=new HashMap<>();double w=0;boolean ok=true;for(int i=0;i<as.size();i++)if((m>>i&1)==1){Core.Aim a=as.get(i);long[] nd=need.computeIfAbsent(a.battle,k->new long[]{-1,-1});if(nd[a.whole?1:0]>=0)ok=false;nd[a.whole?1:0]=a.damage;w+=a.worth;}if(!ok)continue;int hits=0;for(long[] nd:need.values())hits+=pc.hitsFor(Math.max(nd[0],nd[1]));if(hits<=Math.floor(hp/pc.healthPerHit()))peak=Math.max(peak,w-hits*hc);}
+   if(Math.abs(peak-pl.net)>1e-6)wrong++;}}
+  eq(wrong,0,"400 random plans are possible, and the best when health is fixed");eq(pairs>0,true,"one set of hits can win two prizes");}
+ {List<Core.Aim> as=new ArrayList<>();Random q=new Random(1);for(int i=0;i<300;i++){Core.Aim a=new Core.Aim();a.battle="b"+i/6;a.whole=i%6>2;a.damage=1+q.nextInt(9000);a.closes=h0+i*600000L;a.worth=4+q.nextInt(100);as.add(a);}long z=System.nanoTime();Core.plan(as,pc,1400,hc);System.out.println("   planning 300 prizes takes "+(System.nanoTime()-z)/1000000+" ms");}
+ eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
+ final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+ sv.createContext("/",new com.sun.net.httpserver.HttpHandler(){public void handle(com.sun.net.httpserver.HttpExchange x)throws java.io.IOException{String k=x.getRequestHeaders().getFirst("X-API-Key"),pth=x.getRequestURI().getPath();got.add(pth+" "+k);int code="bad-key-123".equals(k)?401:pth.equals("/api/move")?302:200;if(code==302)x.getResponseHeaders().add("Location","/other/x");x.sendResponseHeaders(code,2);x.getResponseBody().write("ok".getBytes());x.close();}});sv.start();
+ String base="http://127.0.0.1:"+sv.getAddress().getPort();Core.keyGoesTo=base+"/api/";Core.apiKey="good-key-123";
+ Core.NET.get(base+"/api/a");Core.NET.get(base+"/other/a");try{Core.NET.get(base+"/api/move");}catch(java.io.IOException e){}
+ Core.apiKey="bad-key-123";Core.NET.get(base+"/api/b");eq(Core.keyRefused,true,"refused key is noticed");Core.NET.get(base+"/api/c");sv.stop(0);
+ eq(got.toString(),"[/api/a good-key-123, /other/a null, /api/move good-key-123, /api/b bad-key-123, /api/b null, /api/c null]","key goes only to the game, never follows a redirect, and is dropped if refused");
  for(String u:urls)if(u.length()>4000){bad++;System.out.println("long url");}
  System.out.println(bad==0?"ALL PASS":"FAILED "+bad);}}

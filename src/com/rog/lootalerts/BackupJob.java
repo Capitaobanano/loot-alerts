@@ -8,7 +8,7 @@ public class BackupJob extends JobService {
         long now = System.currentTimeMillis();
         if (!Scanner.on(app) || now < Scanner.prefs(app).getLong("next", 0) + 2 * Scanner.MIN) return false;
         new Thread(new Runnable() { public void run() {
-            try { Scanner.run(app, false); } finally { jobFinished(params, false); }
+            try { Scanner.run(app); } finally { jobFinished(params, false); }
         } }).start();
         return true;
     }
