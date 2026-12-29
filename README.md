@@ -5,7 +5,7 @@ An unofficial Android app for players of War Era. It reads the game's public API
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
 - **Economy**: what your factories earn, what crafting costs and sells for, and whether a finished good is worth making compared with its raw material
-- **Bars**: when health, energy, hunger and entrepreneurship are full
+- **Growth**: your net worth, damage, XP and other figures over time, and when health, energy and hunger are full
 - **Alerts**: an optional notification before a round closes
 
 It is not made or endorsed by War Era.
@@ -15,7 +15,7 @@ It is not made or endorsed by War Era.
 - It never asks for a password or login. An API key is optional: it stays in the app's private storage, is sent only to the game's API and is never needed.
 - It never fights, trades or does anything else in the game. Every request only reads data.
 - It has no ads, analytics or trackers.
-- It does not send data anywhere except the requests below. Your settings stay on your phone.
+- It does not send data anywhere except the requests below. Your settings and growth history stay on your phone.
 
 ## Every request it makes
 
@@ -28,14 +28,14 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `battleLootSummary.getByBattleAndUser` | Damage you have already dealt |
 | `country.getAllCountries` | Country names |
 | `search.searchAnything`, `user.getUserLite` | Find your player by name |
-| `user.getUserById` | Your public fighting stats and bars |
+| `user.getUserById` | Your public fighting stats, bars, wealth and progress |
 | `inventory.fetchCurrentEquipment` | Your equipped gear and ammo, for the cost of a hit |
 | `company.getCompanies`, `company.getById` | Your factories |
 | `itemTrading.getPrices` | Market prices |
 | `gameConfig.getGameConfig` | Recipes |
 | `transaction.getPaginatedTransactions` | Gear sale prices and sales a day, only if you add an API key |
 
-All of them are in the [official API documentation](https://api2.warera.io/docs/). The app reads the limit the game reports with each answer. It sends up to four requests a second while most of the allowance is unused, slows down after that, and always leaves the last 20 for the game itself. It never asks for the same thing twice in one refresh. Tapping a battle, or the simulator button, opens a link in your browser.
+All of them are in the [official API documentation](https://api2.warera.io/docs/). The app reads the limit the game reports with each answer. It sends up to four requests a second while most of the allowance is unused, slows down after that, and always leaves the last 20 for the game itself. It never asks for the same thing twice in one refresh. About every 15 minutes, if you allow it in Settings, it also loads slowly while closed: one request every two seconds for at most eight minutes, leaving at least half the allowance unused. Tapping a battle, or the simulator button, opens a link in your browser.
 
 ## Permissions
 
@@ -43,7 +43,7 @@ All of them are in the [official API documentation](https://api2.warera.io/docs/
 | --- | --- |
 | Internet, network state | Read the public API |
 | Notifications | Show alerts |
-| Alarms, start after reboot, keep awake | Check at the right time in the background |
+| Alarms, start after reboot, keep awake | Check at the right time and load prizes in the background |
 
 It cannot read your files, contacts, messages, location, camera or microphone.
 
@@ -73,6 +73,7 @@ The same code built with the same tools should give the same fingerprint. The si
 
 - **Damage per hit**: attack × (precision × (1 + crit chance × crit damage) + (1 − precision) × 0.5). Battle bonuses are not counted.
 - **Closing time**: the earliest possible. A side needs 300 points. A tick comes every 2 minutes and is worth 1 point, plus 1 for every 100 points both sides have scored together.
+- **Income**: the change in your net worth as the game counts it: money, factories, goods and gear. Spending and price changes move it too.
 - **Bars**: topped up once an hour, by a tenth.
 - **Cost of a hit**: one round of ammo, plus 1% wear on the weapon, and on other gear unless the hit is dodged. Wear is the price minus a third of the scrap value, which is what the game gives for gear that wears out.
 - **Plan**: at most one prize from each round and each battle, within the health you have when it closes. Hits in a round also count for its battle.

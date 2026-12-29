@@ -52,6 +52,8 @@ final class Core {
         double attack, precision, crit, critDamage, armor, dodge, health, maxHealth, regen;
         double fought;  // all damage ever dealt: it only changes when the player fights
         double[][] bars = new double[BARS.length][]; // {now, most, refill an hour}, or null if unknown
+        double[] grown = new double[GROWN.length]; // see GROWN
+        long created; // when the account was made
         long at; // when the bars were read
 
         static Player parse(JSONObject u, long now) throws JSONException {
@@ -78,9 +80,23 @@ final class Core {
             }
             JSONObject st = u.optJSONObject("stats");
             p.fought = st == null ? 0 : st.optDouble("damagesCount", 0);
+            p.created = parseTime(u.optString("createdAt"));
+            JSONObject w = st == null ? null : st.optJSONObject("wealth"), ranks = u.optJSONObject("rankings");
+            double[] g = p.grown;
+            if (w != null) {
+                g[WORTH] = w.optDouble("total", 0); g[MONEY] = w.optDouble("money", 0); g[COMPANIES] = w.optDouble("companies", 0);
+                g[ITEMS] = w.optDouble("items", 0); g[GEAR] = w.optDouble("equipments", 0) + w.optDouble("weapons", 0);
+            }
+            g[DAMAGE] = p.fought;
+            g[XP] = lv == null ? 0 : lv.optDouble("totalXp", 0);
+            g[WORKS] = st == null ? 0 : st.optDouble("worksCount", 0);
+            g[CASES] = opened(st, "case1") + opened(st, "case2");
+            g[RANK_WORTH] = rank(ranks, "userWealth"); g[RANK_DAMAGE] = rank(ranks, "userDamages"); g[RANK_LEVEL] = rank(ranks, "userLevel");
             p.at = now; // the game keeps the bars up to date itself; "updatedAt" also moves for other reasons
             return p;
         }
+        private static double opened(JSONObject st, String k) { JSONObject o = st == null ? null : st.optJSONObject(k); return o == null ? 0 : o.optDouble("openedCount", 0); }
+        private static double rank(JSONObject ranks, String k) { JSONObject o = ranks == null ? null : ranks.optJSONObject(k); return o == null ? 0 : o.optDouble("rank", 0); }
         private static double total(JSONObject s, String k) { JSONObject o = s.optJSONObject(k); return o == null ? 0 : o.optDouble("total", 0); }
         private static double capped(JSONObject s, String k) {
             JSONObject o = s.optJSONObject(k);
@@ -111,8 +127,9 @@ final class Core {
             return new JSONObject().put("id", id).put("name", name).put("level", level).put("attack", attack)
                     .put("precision", precision).put("crit", crit).put("critDamage", critDamage).put("armor", armor)
                     .put("dodge", dodge).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
-                    .put("fought", fought).put("bars", saveBars());
+                    .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown());
         }
+        private JSONArray saveGrown() throws JSONException { JSONArray a = new JSONArray(); for (double v : grown) a.put(v); return a; }
         private JSONArray saveBars() throws JSONException {
             JSONArray a = new JSONArray();
             for (double[] b : bars) a.put(b == null ? JSONObject.NULL : new JSONArray().put(b[0]).put(b[1]).put(b[2]));
@@ -127,6 +144,9 @@ final class Core {
                 p.critDamage = o.getDouble("critDamage"); p.armor = o.getDouble("armor"); p.dodge = o.getDouble("dodge");
                 p.health = o.getDouble("health"); p.maxHealth = o.getDouble("maxHealth"); p.regen = o.getDouble("regen"); p.at = o.getLong("at");
                 p.fought = o.optDouble("fought", 0);
+                p.created = o.optLong("created", 0);
+                JSONArray g = o.optJSONArray("grown");
+                for (int i = 0; g != null && i < p.grown.length; i++) p.grown[i] = g.optDouble(i, 0);
                 JSONArray a = o.optJSONArray("bars");
                 for (int i = 0; a != null && i < BARS.length; i++) {
                     JSONArray b = a.optJSONArray(i);
@@ -137,8 +157,57 @@ final class Core {
         }
     }
 
+    // ---- growth ----
+    static final int WORTH = 0, MONEY = 1, COMPANIES = 2, ITEMS = 3, GEAR = 4, DAMAGE = 5, XP = 6, WORKS = 7, CASES = 8, RANK_WORTH = 9, RANK_DAMAGE = 10, RANK_LEVEL = 11;
+    static final String[] GROWN = {"Net worth", "Money", "Factories", "Goods", "Gear", "Damage", "XP", "Works", "Cases opened", "Wealth rank", "Damage rank", "Level rank"};
+    static final long DAY = 86400000L;
+
+    /**
+     * Adds a reading to the history: {time, figures...}, oldest first. Keeps one an hour for eight days and one a day
+     * before that, so years of history stay small. The first reading is always kept.
+     */
+    static JSONArray addReading(JSONArray history, long at, double[] figures) throws JSONException {
+        JSONArray now = new JSONArray().put(at);
+        for (double v : figures) now.put(Math.round(v * 100) / 100.0);
+        JSONArray all = new JSONArray(), out = new JSONArray();
+        for (int i = 0; i < history.length(); i++) if (history.getJSONArray(i).getLong(0) < at) all.put(history.getJSONArray(i));
+        all.put(now);
+        for (int i = 0; i < all.length(); i++) {
+            long t = all.getJSONArray(i).getLong(0), size = at - t > 8 * DAY ? DAY : HOUR;
+            // keep the last reading of each hour or day
+            if (i == 0 || i == all.length() - 1 || all.getJSONArray(i + 1).getLong(0) / size != t / size) out.put(all.getJSONArray(i));
+        }
+        return out;
+    }
+
+    /** One figure at a moment, read along a straight line between the readings around it. NaN outside the history. */
+    static double figureAt(JSONArray history, int figure, long t) {
+        JSONArray before = null;
+        for (int i = 0; i < history.length(); i++) {
+            JSONArray r = history.optJSONArray(i);
+            long at = r.optLong(0);
+            if (at == t) return r.optDouble(figure + 1, 0);
+            if (at > t) {
+                if (before == null) return Double.NaN;
+                double a = before.optDouble(figure + 1, 0), b = r.optDouble(figure + 1, 0);
+                return a + (b - a) * (t - before.optLong(0)) / (double) (at - before.optLong(0));
+            }
+            before = r;
+        }
+        return Double.NaN;
+    }
+
+    /** How much a figure changed between two moments, counting only the part the history covers. NaN if none. */
+    static double change(JSONArray history, int figure, long from, long to) {
+        int n = history.length();
+        if (n < 2) return Double.NaN;
+        from = Math.max(from, history.optJSONArray(0).optLong(0));
+        to = Math.min(to, history.optJSONArray(n - 1).optLong(0));
+        return to <= from ? Double.NaN : figureAt(history, figure, to) - figureAt(history, figure, from);
+    }
+
     /** The game's name for each bar, and the name players see. */
-    static final String[][] BARS = {{"health", "Health"}, {"energy", "Energy"}, {"hunger", "Hunger"}, {"production", "Entrepreneurship"}};
+    static final String[][] BARS = {{"health", "Health"}, {"energy", "Energy"}, {"hunger", "Hunger"}};
     static final long HOUR = 3600000L;
 
     /** Bars and factory engines are topped up once an hour, so what counts is how many full hours strike in between. */
@@ -367,8 +436,8 @@ final class Core {
     /** Gives the player's own damage in a whole battle, asking the game only when it has to. */
     interface Own { double damage(String battleId) throws IOException, JSONException; }
 
-    /** Reads prize lists one page at a time, soonest to close first. closesBefore 0 means every battle. */
-    List<Pool> pools(List<Battle> battles, String userId, long closesBefore, int minRarity, Own own, Progress progress) throws JSONException {
+    /** Every open prize list closing in time, soonest first. closesBefore 0 means all of them. */
+    static List<Pool> pools(List<Battle> battles, long closesBefore) {
         List<Pool> pools = new ArrayList<Pool>();
         for (Battle b : battles) for (int w = 0; w < 2; w++) {
             Pool p = new Pool(); p.battle = b; p.whole = w == 1;
@@ -377,13 +446,23 @@ final class Core {
         Collections.sort(pools, new Comparator<Pool>() {
             public int compare(Pool p, Pool q) { return Long.compare(p.closesAt(), q.closesAt()); }
         });
+        return pools;
+    }
+
+    /** Reads prize lists one after another. */
+    void read(List<Pool> pools, String userId, int minRarity, Own own, Progress progress) throws JSONException {
         for (int i = 0; i < pools.size(); i++) {
             Pool p = pools.get(i);
             try { p.ranking = ranking(p.battle, p.whole, userId, minRarity, own); }
             catch (IOException e) { p.failed = true; }
             if (progress != null) progress.at(i + 1, pools.size(), p);
         }
-        return pools;
+    }
+
+    /** How long a prize list stays good enough to show. The nearer it closes, the faster it changes. */
+    static long goodFor(long closesIn) {
+        long min = 60000L;
+        return closesIn < 10 * min ? 2 * min : closesIn < 30 * min ? 8 * min : closesIn < 60 * min ? 16 * min : closesIn < 180 * min ? 30 * min : 60 * min;
     }
 
     /** The prize the player already holds in a ranking, or null. */
@@ -688,8 +767,7 @@ final class Core {
             if (me) return out;
             // The player is below the prizes, or has not fought here at all.
             if (extra == 0) {
-                double dealt;
-                try { dealt = own.damage(b.id); } catch (LimitReached e) { throw e; } catch (IOException e) { return out; }
+                double dealt = own.damage(b.id);
                 if (!(dealt > 0)) return out;
                 if (whole) {
                     Entry mine = new Entry();
@@ -752,6 +830,18 @@ final class Core {
         return Math.max(250, Math.min(3000, resetMs / Math.max(1, left - RESERVE)));
     }
 
+    /** Set while loading in the background: one request every two seconds, leaving half the allowance unused. */
+    static volatile boolean slow;
+    /** Bytes received since the app's process started, as sent over the network. */
+    static final java.util.concurrent.atomic.AtomicLong received = new java.util.concurrent.atomic.AtomicLong();
+
+    private static InputStream counted(InputStream in) {
+        return new java.io.FilterInputStream(in) {
+            @Override public int read() throws IOException { int b = super.read(); if (b >= 0) received.incrementAndGet(); return b; }
+            @Override public int read(byte[] b, int off, int len) throws IOException { int n = super.read(b, off, len); if (n > 0) received.addAndGet(n); return n; }
+        };
+    }
+
     /** Never asks the same thing twice during one refresh. */
     static Http remember(final Http http) {
         final Map<String, String> known = new HashMap<String, String>();
@@ -781,8 +871,11 @@ final class Core {
         }
         private String get(String url, String key) throws IOException {
             long now = System.currentTimeMillis();
+            boolean slow = Core.slow;
             if (now < blockedUntil) throw new LimitReached(blockedUntil - now);
+            if (slow && now < resetAt && left >= 0 && left < limit / 2) throw new LimitReached(resetAt - now);
             long gap = now >= resetAt ? gap(limit, limit > 0 ? limit : -1, 0) : gap(limit, left, resetAt - now);
+            if (slow) gap = Math.max(gap, 2000);
             try { Thread.sleep(Math.max(0, Math.min(gap, last + gap - now))); } catch (InterruptedException e) { throw new IOException("Stopped"); }
             last = System.currentTimeMillis();
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -790,7 +883,8 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/2.1 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.0 (personal Android app)");
+            c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
                 int code = c.getResponseCode();
@@ -802,7 +896,8 @@ final class Core {
                 if (code == 429 || (left >= 0 && left < RESERVE)) blockedUntil = System.currentTimeMillis() + (reset > 0 ? Math.min(reset, 900) : 60) * 1000;
                 if (code == 429) throw new LimitReached(Math.max(1000, blockedUntil - System.currentTimeMillis()));
                 if (code != 200) throw new IOException("The game server answered " + code);
-                InputStream in = c.getInputStream();
+                InputStream in = counted(c.getInputStream());
+                if ("gzip".equalsIgnoreCase(c.getContentEncoding())) in = new java.util.zip.GZIPInputStream(in, 8192);
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
                 int n;

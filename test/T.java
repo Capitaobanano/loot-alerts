@@ -45,9 +45,17 @@ public static void main(String[] x)throws Exception{
   return "{\"result\":{\"data\":{\"username\":\""+N.get(q.getString("userId"))+"\"}}}";}catch(Exception e){throw new RuntimeException(e);}}});
  eq(f.findPlayers("exampleplayer").size(),1,"exact name");eq(f.findPlayers("exampleplayir").size()>=1,true,"misspelt name suggests");eq(f.findPlayers("zzzzzzzz").size(),0,"unknown name");
  eq((b.battleClosesAt-b.closesAt)/60000,368L,"battle pool closes one full round later, as on the website");
- int before=urls.size();List<Core.Pool> ps=c.pools(bs,"ME",0,2,own,null);
+ int before=urls.size();List<Core.Pool> ps=Core.pools(bs,0);c.read(ps,"ME",2,own,null);
  eq(ps.size(),2,"pools");eq(ps.get(0).ranking.size(),323,"pages followed in order");eq(urls.size()-before,8,"one request a page");eq(ps.get(0).failed,false,"read ok");
- eq(c.pools(bs,"ME",b.closesAt,2,own,null).size(),1,"only pools closing in time are read");
+ eq(Core.pools(bs,b.closesAt).size(),1,"only pools closing in time are chosen");
+ {JSONArray h=new JSONArray();long g0=Core.parseTime("2026-01-01T00:10:00");double[] fg=new double[Core.GROWN.length];
+  for(int i=0;i<400*24*2;i++){fg[0]=100+i;fg[5]=i*10;h=Core.addReading(h,g0+i*1800000L,fg);}
+  long end=g0+(400*48-1)*1800000L;eq(h.length()<=8*24+395,true,"400 days of history stay small: "+h.length()+" readings, "+h.toString().length()/1024+" KB");
+  eq(h.getJSONArray(0).getLong(0),g0,"first reading kept");eq(h.getJSONArray(h.length()-1).getDouble(1),100.0+400*48-1,"last reading kept");
+  eq(Core.change(h,0,end-Core.DAY,end),48.0,"change in a day");eq(Core.change(h,5,end-30*Core.DAY,end-29*Core.DAY),480.0,"change on an old day");
+  eq(Core.change(h,0,g0-9*Core.DAY,g0+Core.DAY),48.0,"only the covered part counts");eq(Double.isNaN(Core.change(h,0,g0-9*Core.DAY,g0-Core.DAY)),true,"nothing before the history");
+  boolean up=true;for(int i=1;i<h.length();i++)up&=h.getJSONArray(i).getLong(0)>h.getJSONArray(i-1).getLong(0);eq(up,true,"in time order");
+  eq(Double.isNaN(Core.change(Core.addReading(new JSONArray(),g0,fg),0,0,end)),true,"one reading shows no change");}
  eq(Core.held(ps.get(0).ranking,"u200"),"gloves2","held");eq(Core.held(ps.get(0).ranking,"ME")==null,true,"nothing held");
  List<Core.Prize> all=Core.prizes(ps.get(0).ranking,"ME",2,Long.MAX_VALUE,false);eq(all.size(),3,"one row per rarity");
  List<Core.Entry> few=new ArrayList<>();Core.Entry top=new Core.Entry();top.user="x";top.value=1000;top.code="gun";few.add(top);
@@ -68,7 +76,7 @@ public static void main(String[] x)throws Exception{
  long h0=Core.parseTime("2026-12-28T23:11:00");eq(Core.hourMarks(h0,h0+48*60000),0L,"no refill before the hour");eq(Core.hourMarks(h0,h0+50*60000),1L,"one after it");
  JSONObject cap=new JSONObject("{\"_id\":\"ME\",\"username\":\"x\",\"skills\":{\"energy\":{\"currentBarValue\":2,\"total\":180,\"hourlyBarRegen\":18},\"health\":{\"currentBarValue\":0.8,\"total\":120,\"hourlyBarRegen\":12},\"hunger\":{\"currentBarValue\":0.4,\"total\":4,\"hourlyBarRegen\":0.4},\"attack\":{\"total\":268},\"production\":{\"currentBarValue\":36,\"total\":51,\"hourlyBarRegen\":5.1},\"criticalChance\":{\"total\":23},\"criticalDamages\":{\"total\":142},\"armor\":{\"total\":47,\"totalAfterSoftCap\":54},\"precision\":{\"total\":69},\"dodge\":{\"total\":12,\"totalAfterSoftCap\":23}},\"stats\":{\"damagesCount\":108973}}");
  Core.Player pc=Core.Player.load(Core.Player.parse(cap,h0).save().toString());
- eq(pc.fullAt(1),Core.parseTime("2026-12-29T09:00:00"),"energy full at");eq(pc.fullAt(3),Core.parseTime("2026-12-29T02:00:00"),"entrepreneurship full at");eq(pc.fullAt(2),Core.parseTime("2026-12-29T08:00:00"),"hunger full at");eq(pc.fought,108973.0,"damage count kept");
+ eq(pc.fullAt(1),Core.parseTime("2026-12-29T09:00:00"),"energy full at");eq(pc.bars.length,3,"only bars the game still has");eq(pc.fullAt(2),Core.parseTime("2026-12-29T08:00:00"),"hunger full at");eq(pc.fought,108973.0,"damage count kept");
  JSONObject eqp=new JSONObject("{\"weapon\":{\"code\":\"rifle\",\"maxState\":100},\"ammo\":\"lightAmmo\",\"helmet\":{\"code\":\"helmet3\",\"maxState\":100},\"chest\":{\"code\":\"chest3\",\"maxState\":100},\"boots\":{\"code\":\"boots3\",\"maxState\":100},\"gloves\":{\"code\":\"gloves3\",\"maxState\":100},\"pants\":{\"code\":\"pants4\",\"maxState\":100}}"),mk=new JSONObject("{\"lightAmmo\":0.20556,\"scraps\":0.24408,\"steel\":1.99507}");
  double hc=Core.hitCost(eqp,mk,pc.dodge,new Core.Worth(){public double of(String k){return Core.GEAR_PRICE[Core.rarity(k)];}});eq(String.format("%.3f",hc),String.format("%.3f",0.20556+(14-18*0.24408)/100*(1+4*0.77)+(55-54*0.24408)/100*0.77),"cost of a hit");System.out.println("   his hit costs "+hc+", health a hit "+pc.healthPerHit());
  eq(String.format("%.1f %.1f %.1f",Core.craftCost(6,.24408,1.99507,false),Core.craftCost(6,.24408,1.99507,true),Core.craftCost(5,.24408,1.99507,false)),"419.7 483.6 150.5","craft costs");eq(Math.round(Core.craftWorth(new double[]{509,478,478,478,478,478})),487L,"mythic worth");eq(Arrays.toString(Core.pieces(6)),"[jet, helmet6, chest6, gloves6, pants6, boots6]","pieces");
