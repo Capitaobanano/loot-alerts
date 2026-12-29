@@ -4,9 +4,11 @@ An unofficial Android app for players of War Era. It reads the game's public API
 
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
-- **Economy**: what your factories earn, what crafting costs and sells for, and whether a finished good is worth making compared with its raw material
-- **Growth**: your net worth, damage, XP and other figures over time, and when health, energy and hunger are full
-- **Alerts**: an optional notification before a round closes
+- **Gear**: whether each piece is worth more as scraps or on the market, whether to open or sell cases, and what crafting costs and sells for
+- **Economy**: what your factories earn, and whether a finished good is worth making compared with its raw material
+- **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave
+- **Alerts**: optional notifications before a round closes, when you lose a prize you held, when a bar or factory storage is about to fill, and when a price passes your limit
+- **Widget**: the next snipe that pays, on your home screen
 
 It is not made or endorsed by War Era.
 
@@ -15,7 +17,7 @@ It is not made or endorsed by War Era.
 - It never asks for a password or login. An API key is optional: it stays in the app's private storage, is sent only to the game's API and is never needed.
 - It never fights, trades or does anything else in the game. Every request only reads data.
 - It has no ads, analytics or trackers.
-- It does not send data anywhere except the requests below. Your settings and growth history stay on your phone.
+- It does not send data anywhere except the requests below. Your settings, growth history, profit log and gear list stay on your phone.
 
 ## Every request it makes
 
@@ -25,7 +27,7 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | --- | --- |
 | `battle.getBattles` | Open battles and scores |
 | `battleRanking.getRanking` | Prizes and the damage each needs |
-| `battleLootSummary.getByBattleAndUser` | Damage you have already dealt |
+| `battleLootSummary.getByBattleAndUser` | Damage you have dealt, and what each battle gave you |
 | `country.getAllCountries` | Country names |
 | `search.searchAnything`, `user.getUserLite` | Find your player by name |
 | `user.getUserById` | Your public fighting stats, bars, wealth and progress |
@@ -33,9 +35,9 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `company.getCompanies`, `company.getById` | Your factories |
 | `itemTrading.getPrices` | Market prices |
 | `gameConfig.getGameConfig` | Recipes |
-| `transaction.getPaginatedTransactions` | Gear sale prices and sales a day, only if you add an API key |
+| `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, recent case openings, and your own records of gear won, bought, crafted, sold and scrapped |
 
-All of them are in the [official API documentation](https://api2.warera.io/docs/). The app reads the limit the game reports with each answer. It sends up to four requests a second while most of the allowance is unused, slows down after that, and always leaves the last 20 for the game itself. It never asks for the same thing twice in one refresh. About every 15 minutes, if you allow it in Settings, it also loads slowly while closed: one request every two seconds for at most eight minutes, leaving at least half the allowance unused. Tapping a battle, or the simulator button, opens a link in your browser.
+All of them are in the [official API documentation](https://api2.warera.io/docs/). The app reads the limit the game reports with each answer. It sends up to four requests a second while most of the allowance is unused, slows down after that, and always leaves the last 20 for the game itself. It never asks for the same thing twice in one round. All of it is done by one worker, in `Worker.java`, and the screens only show what it saved. While the app is open it does a round every minute and a half, reading only what is due. About every 15 minutes, if you allow it in Settings, it also loads slowly while closed: one request every two seconds for at most eight minutes, leaving at least half the allowance unused. Tapping a battle, or the simulator button, opens a link in your browser.
 
 ## Permissions
 
@@ -77,6 +79,10 @@ The same code built with the same tools should give the same fingerprint. The si
 - **Bars**: topped up once an hour, by a tenth.
 - **Cost of a hit**: one round of ammo, plus 1% wear on the weapon, and on other gear unless the hit is dodged. Wear is the price minus a third of the scrap value, which is what the game gives for gear that wears out.
 - **Plan**: at most one prize from each round and each battle, within the health you have when it closes. Hits in a round also count for its battle.
+- **Scraps**: a piece gives a third of its scraps at the end of its life and all of them when new. A straight line is assumed in between.
+- **Sell or scrap**: the market price is the middle of recent sales within 10 or 20 points of the same condition, or an estimate between the last scraps and the price when new. A real price must differ by 5% and an estimate by 15% before it decides anything.
+- **Cases**: each piece counts for its sale price or its scraps, whichever is more.
+- **Snipe profit**: hits are charged at the cost of a hit when you made them. Prizes, cases and bounty count at today's prices.
 - **Crafting**: a random craft gives the weapon 30% of the time and each other piece 14%.
 - **Economy ratio**: sale price ÷ (ingredients at market price + work paid at what the raw material earns). Above 1 is worth making. Regional bonuses, wages and tax are not counted.
 

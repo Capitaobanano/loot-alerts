@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical"
+    android:background="@drawable/widget_back" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+  <LinearLayout android:id="@+id/snipe" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+      <TextView android:id="@+id/prize" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="15sp" android:textStyle="bold"
+          android:fontFamily="sans-serif-condensed" android:textColor="#E6EBF2" android:singleLine="true" android:ellipsize="end" android:text="Loot Alerts"/>
+      <TextView android:id="@+id/where" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#93A0B4" android:singleLine="true" android:ellipsize="end"/>
+    </LinearLayout>
+    <Chronometer android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:textSize="18sp" android:textStyle="bold"
+        android:fontFamily="monospace" android:textColor="#F0B64B" android:visibility="gone"/>
+  </LinearLayout>
+  <TextView android:id="@+id/health" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="12sp" android:textColor="#3DDC97" android:singleLine="true" android:ellipsize="end"/>
+</LinearLayout>

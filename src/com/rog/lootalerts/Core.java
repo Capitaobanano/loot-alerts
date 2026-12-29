@@ -53,6 +53,7 @@ final class Core {
         double fought;  // all damage ever dealt: it only changes when the player fights
         double[][] bars = new double[BARS.length][]; // {now, most, refill an hour}, or null if unknown
         double[] grown = new double[GROWN.length]; // see GROWN
+        JSONObject cases = new JSONObject(); // what the player's own cases gave: {case1: {common: 42, ...}, ...}
         long created; // when the account was made
         long at; // when the bars were read
 
@@ -91,6 +92,10 @@ final class Core {
             g[XP] = lv == null ? 0 : lv.optDouble("totalXp", 0);
             g[WORKS] = st == null ? 0 : st.optDouble("worksCount", 0);
             g[CASES] = opened(st, "case1") + opened(st, "case2");
+            for (String k : new String[]{"case1", "case2"}) {
+                JSONObject o = st == null ? null : st.optJSONObject(k);
+                if (o != null && o.optJSONObject("byRarity") != null) p.cases.put(k, o.getJSONObject("byRarity"));
+            }
             g[RANK_WORTH] = rank(ranks, "userWealth"); g[RANK_DAMAGE] = rank(ranks, "userDamages"); g[RANK_LEVEL] = rank(ranks, "userLevel");
             p.at = now; // the game keeps the bars up to date itself; "updatedAt" also moves for other reasons
             return p;
@@ -127,7 +132,7 @@ final class Core {
             return new JSONObject().put("id", id).put("name", name).put("level", level).put("attack", attack)
                     .put("precision", precision).put("crit", crit).put("critDamage", critDamage).put("armor", armor)
                     .put("dodge", dodge).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
-                    .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown());
+                    .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases);
         }
         private JSONArray saveGrown() throws JSONException { JSONArray a = new JSONArray(); for (double v : grown) a.put(v); return a; }
         private JSONArray saveBars() throws JSONException {
@@ -145,6 +150,7 @@ final class Core {
                 p.health = o.getDouble("health"); p.maxHealth = o.getDouble("maxHealth"); p.regen = o.getDouble("regen"); p.at = o.getLong("at");
                 p.fought = o.optDouble("fought", 0);
                 p.created = o.optLong("created", 0);
+                if (o.optJSONObject("cases") != null) p.cases = o.getJSONObject("cases");
                 JSONArray g = o.optJSONArray("grown");
                 for (int i = 0; g != null && i < p.grown.length; i++) p.grown[i] = g.optDouble(i, 0);
                 JSONArray a = o.optJSONArray("bars");
@@ -415,6 +421,7 @@ final class Core {
                         pause = e.waitMs + 500;
                         if (progress != null) progress.waiting((int) (pause / 1000) + 1);
                     } catch (KeyNeeded e) { throw e; }
+                    catch (NotFound e) { throw e; }
                     catch (IOException e) {
                         if (++drops > 2) throw e;
                         pause = 2000L * drops;
@@ -476,7 +483,7 @@ final class Core {
 
     /** One thing a factory can make, with what it costs and earns. */
     static final class Good {
-        String code, recipe = "";
+        String code, recipe = "", from; // from: the raw material, if there is only one
         double price, work, ingredients, rawRate;
         boolean raw;
         /** Coins earned per point of work when the ingredients are bought at market price. */
@@ -670,6 +677,7 @@ final class Core {
                     Good input = all.get(code);
                     if (input == null) { known = false; break; }
                     g.ingredients += amount * input.price;
+                    g.from = needs.length() == 1 ? code : null;
                     rawValue += amount * input.price; rawWork += amount * input.work;
                     g.recipe += (g.recipe.isEmpty() ? "" : " + ") + (long) amount + " " + goodName(code).toLowerCase(Locale.ROOT);
                 }
@@ -697,7 +705,7 @@ final class Core {
     }
     JSONObject prices() throws IOException, JSONException { return (JSONObject) call("itemTrading.getPrices", new JSONObject()); }
 
-    static final class Sales { double price, perDay; }
+    static final class Sales { double price, perDay; JSONArray points; }
     static final int SALES_READ = 100;
 
     /** Recent market sales of one piece of gear. Needs an API key. */
@@ -707,6 +715,7 @@ final class Core {
         Sales s = new Sales();
         s.price = middlePrice(items); // near-new pieces, like a prize or a fresh craft
         s.perDay = perDay(items, now);
+        s.points = points(items);
         return s;
     }
 
@@ -741,10 +750,247 @@ final class Core {
     }
 
     /** Damage the player has dealt in a whole battle. 0 if none. */
-    double battleDamage(String battleId, String userId) throws IOException, JSONException {
-        Object d = call("battleLootSummary.getByBattleAndUser", new JSONObject().put("battleId", battleId).put("userId", userId));
-        return d instanceof JSONObject ? ((JSONObject) d).optDouble("totalDmg", 0) : 0;
+    double battleDamage(String battleId, String userId) throws IOException, JSONException { return fight(battleId, userId).getDouble("dmg"); }
+
+    /** What the player did and won in one battle, cut down to what the app keeps. "dmg" is 0 if they did not fight in it. */
+    JSONObject fight(String battleId, String userId) throws IOException, JSONException {
+        Object d;
+        try { d = call("battleLootSummary.getByBattleAndUser", new JSONObject().put("battleId", battleId).put("userId", userId)); }
+        catch (NotFound e) { d = null; } // the game's answer for a battle the player is not in
+        return fight(d instanceof JSONObject ? (JSONObject) d : new JSONObject());
     }
+    static JSONObject fight(JSONObject d) throws JSONException {
+        JSONArray loot = new JSONArray(), all = d.optJSONArray("poolLoot");
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject o = all.optJSONObject(i), item = o == null ? null : o.optJSONObject("item");
+            if (item == null || !isGear(item.optString("code"))) continue;
+            loot.put(new JSONObject().put("id", item.optString("_id")).put("i", item.optString("code")).put("s", condition(item)).put("w", "battle".equals(o.optString("pool"))));
+        }
+        return new JSONObject().put("dmg", d.optDouble("totalDmg", 0)).put("hits", d.optInt("hits", 0)).put("c1", d.optInt("case1Count", 0)).put("c2", d.optInt("case2Count", 0))
+                .put("money", d.optDouble("totalMoneyFromBounty", 0) + d.optDouble("totalMoneyFromContract", 0)).put("loot", loot);
+    }
+
+    // ---- profit log ----
+    /** What a set of battles cost and gave. */
+    static final class Log {
+        int battles, hits, empty; double spent, emptySpent, gear, cases, money, health;
+        int caseCount; int[] won = new int[7]; double[] coins = new double[7];
+        double earned() { return gear + cases + money; }
+        double net() { return earned() - spent; }
+    }
+
+    /**
+     * Adds a new reading of a battle to what was saved before. Only the hits since then are charged, at what a hit
+     * costs now, so changing gear later does not change old costs.
+     */
+    static JSONObject addFight(JSONObject before, JSONObject read, double eachHit, double healthPerHit, long now) throws JSONException {
+        int more = Math.max(0, read.getInt("hits") - (before == null ? 0 : before.optInt("hits")));
+        JSONObject o = new JSONObject(read.toString());
+        o.put("cost", (before == null ? 0 : before.optDouble("cost", 0)) + more * eachHit);
+        o.put("hp", (before == null ? 0 : before.optDouble("hp", 0)) + more * healthPerHit);
+        o.put("at", before == null || more > 0 ? now : before.optLong("at", now)).put("t", before == null ? "" : before.optString("t")).put("read", now);
+        return o;
+    }
+
+    static Log log(JSONObject fights, long from, Worth worth, double case1, double case2) {
+        Log l = new Log();
+        java.util.Iterator<String> it = fights.keys();
+        while (it.hasNext()) {
+            JSONObject o = fights.optJSONObject(it.next());
+            if (o == null || o.optLong("at") < from) continue;
+            l.battles++; l.hits += o.optInt("hits"); l.spent += o.optDouble("cost", 0); l.health += o.optDouble("hp", 0);
+            l.money += o.optDouble("money", 0);
+            int n = o.optInt("c1") + o.optInt("c2");
+            l.caseCount += n; l.cases += o.optInt("c1") * case1 + o.optInt("c2") * case2;
+            JSONArray loot = o.optJSONArray("loot");
+            for (int i = 0; loot != null && i < loot.length(); i++) {
+                String code = loot.optJSONObject(i).optString("i");
+                double v = worth.of(code);
+                l.won[rarity(code)]++; l.coins[rarity(code)] += v; l.gear += v;
+            }
+            if (n == 0 && (loot == null || loot.length() == 0)) { l.empty++; l.emptySpent += o.optDouble("cost", 0); }
+        }
+        return l;
+    }
+
+    // ---- scrap or sell ----
+    static boolean isGear(String code) {
+        int r = rarity(code);
+        if (r > 0) for (String s : pieces(r)) if (s.equals(code)) return true;
+        return false;
+    }
+    /** How much of a piece is left, from 100 for new down to 0. */
+    static int condition(JSONObject item) { return (int) Math.max(0, Math.min(100, Math.round(100 * item.optDouble("state", 100) / Math.max(1, item.optDouble("maxState", 100))))); }
+
+    /** Scraps for dismantling. A third at the end of its life and all of them when new; a straight line is assumed in between. */
+    static double scrapsAt(int rarity, double condition) { return SCRAPS[rarity] * (1 + 2 * condition / 100) / 3; }
+
+    /** {condition, price} of each sale. */
+    static JSONArray points(JSONArray sales) {
+        JSONArray out = new JSONArray();
+        for (int i = 0; sales != null && i < sales.length(); i++) {
+            JSONObject s = sales.optJSONObject(i), item = s == null ? null : s.optJSONObject("item");
+            double each = s == null ? 0 : s.optDouble("money", 0) / Math.max(1, s.optDouble("quantity", 1));
+            if (item == null || !item.has("state") || !(each > 0)) continue;
+            out.put(new JSONArray().put(condition(item)).put(Math.round(each * 1000)));
+        }
+        return out;
+    }
+    /** The middle price of sales in much the same condition, or 0 if there are fewer than three. */
+    static double priceAt(JSONArray points, double condition) {
+        for (int near = 10; points != null && near <= 20; near += 10) {
+            List<Double> v = new ArrayList<Double>();
+            for (int i = 0; i < points.length(); i++) {
+                JSONArray q = points.optJSONArray(i);
+                if (q != null && Math.abs(q.optDouble(0) - condition) <= near) v.add(q.optDouble(1) / 1000);
+            }
+            if (v.size() < 3) continue;
+            Collections.sort(v);
+            int n = v.size();
+            return n % 2 == 1 ? v.get(n / 2) : (v.get(n / 2 - 1) + v.get(n / 2)) / 2;
+        }
+        return 0;
+    }
+    /** What a used piece might sell for when no such sales are known: between its last scraps and its price when new. */
+    static double usedPrice(int rarity, double condition, double whenNew, double scrap) {
+        double last = SCRAPS[rarity] / 3.0 * scrap;
+        return whenNew <= 0 ? 0 : last + Math.max(0, whenNew - last) * condition / 100;
+    }
+    static final int UNKNOWN = 0, SELL = 1, SCRAP = 2, EITHER = 3;
+    /** An estimated price has to differ by 15% before it decides anything, a real one by 5%. */
+    static int verdict(double scrapped, double sold, boolean real) {
+        double m = real ? 1.05 : 1.15;
+        return sold <= 0 || scrapped <= 0 ? UNKNOWN : sold > scrapped * m ? SELL : sold < scrapped / m ? SCRAP : EITHER;
+    }
+
+    /** Every piece of gear named inside a record, whatever its layout: {id, i: code, s: condition}. */
+    static List<JSONObject> gearIn(JSONObject record) throws JSONException {
+        List<JSONObject> out = new ArrayList<JSONObject>();
+        gather(record, out);
+        String code = record.optString("itemCode");
+        if (out.isEmpty() && isGear(code)) for (int i = 0; i < Math.max(1, Math.min(50, record.optInt("quantity", 1))); i++) out.add(new JSONObject().put("id", "").put("i", code).put("s", 100));
+        return out;
+    }
+    private static void gather(Object o, List<JSONObject> out) throws JSONException {
+        if (o instanceof JSONArray) { for (int i = 0; i < ((JSONArray) o).length(); i++) gather(((JSONArray) o).get(i), out); return; }
+        if (!(o instanceof JSONObject)) return;
+        JSONObject j = (JSONObject) o;
+        if (isGear(j.optString("code"))) {
+            for (int i = 0; i < Math.max(1, Math.min(50, j.optInt("quantity", 1))); i++) out.add(new JSONObject().put("id", j.optString("_id")).put("i", j.getString("code")).put("s", condition(j)));
+            return;
+        }
+        java.util.Iterator<String> it = j.keys();
+        while (it.hasNext()) gather(j.get(it.next()), out);
+    }
+
+    /** The player's own records that add or remove gear. */
+    static final String[] GEAR_RECORDS = {"battleLoot", "openCase", "craftItem", "itemMarket", "dismantleItem"};
+
+    /**
+     * Gear the player should still have: everything gained in their records, minus everything sold or dismantled.
+     * Records can come in any order. A piece that left is matched by its id, or else by the nearest of the same kind.
+     */
+    static JSONArray stillOwned(List<JSONObject> records, String userId) throws JSONException {
+        List<JSONObject> order = new ArrayList<JSONObject>(records);
+        Collections.sort(order, new Comparator<JSONObject>() { public int compare(JSONObject p, JSONObject q) {
+            int k = p.optString("createdAt").compareTo(q.optString("createdAt"));
+            return k != 0 ? k : Boolean.compare(leaves(p, ""), leaves(q, "")); // gained first within the same moment
+        } });
+        List<JSONObject> have = new ArrayList<JSONObject>();
+        for (JSONObject t : order) {
+            boolean out = leaves(t, userId);
+            int n = 0;
+            for (JSONObject g : gearIn(t)) {
+                if (out) take(have, g);
+                else have.add(g.put("k", g.optString("id").isEmpty() ? t.optString("_id") + "/" + n : g.optString("id")));
+                n++;
+            }
+        }
+        JSONArray a = new JSONArray();
+        for (JSONObject g : have) a.put(g);
+        return a;
+    }
+    private static boolean leaves(JSONObject t, String userId) {
+        String type = t.optString("transactionType");
+        return type.equals("dismantleItem") || type.equals("itemMarket") && userId.equals(t.optString("sellerId"));
+    }
+    /** Removes the piece itself, or the one of the same kind closest in condition. False if there is none. */
+    static boolean take(List<JSONObject> have, JSONObject g) {
+        int best = -1; double off = 1e9;
+        for (int i = 0; i < have.size(); i++) {
+            JSONObject h = have.get(i);
+            if (!h.optString("i").equals(g.optString("i"))) continue;
+            double d = !g.optString("id").isEmpty() && g.optString("id").equals(h.optString("id")) ? -1 : Math.abs(h.optDouble("s") - g.optDouble("s"));
+            if (d < off) { off = d; best = i; }
+        }
+        if (best >= 0) have.remove(best);
+        return best >= 0;
+    }
+
+    /** One kind of the player's own records, newest first. Follows the game's page order. */
+    boolean records(String userId, String type, int pages, List<JSONObject> out) throws IOException, JSONException {
+        String cur = null;
+        for (int page = 0; page < pages; page++) {
+            JSONObject in = new JSONObject().put("limit", 100).put("transactionType", type);
+            if (userId != null) in.put("userId", userId);
+            if (cur != null) in.put("cursor", cur);
+            JSONObject d = (JSONObject) call("transaction.getPaginatedTransactions", in);
+            JSONArray items = d.optJSONArray("items");
+            for (int i = 0; items != null && i < items.length(); i++) if (items.optJSONObject(i) != null) {
+                JSONObject t = items.getJSONObject(i);
+                if (!t.has("transactionType")) t.put("transactionType", type);
+                out.add(t);
+            }
+            cur = d.isNull("nextCursor") ? null : d.optString("nextCursor", null);
+            if (cur == null || cur.isEmpty() || items == null || items.length() == 0) return true;
+        }
+        return false;
+    }
+
+    // ---- cases ----
+    /** Counts what opened cases gave: {case1: {common: 5, ...}, ...}. Records it cannot read are left out. */
+    static JSONObject caseOdds(List<JSONObject> records) throws JSONException {
+        JSONObject out = new JSONObject();
+        for (JSONObject t : records) {
+            String text = t.toString(), which = text.contains("\"case1\"") ? "case1" : text.contains("\"case2\"") ? "case2" : null;
+            List<JSONObject> got = which == null ? new ArrayList<JSONObject>() : gearIn(t);
+            if (got.isEmpty()) continue;
+            if (!out.has(which)) out.put(which, new JSONObject());
+            for (JSONObject g : got) { String r = RARITY[rarity(g.optString("i"))].toLowerCase(Locale.ROOT); out.getJSONObject(which).put(r, out.getJSONObject(which).optInt(r) + 1); }
+        }
+        return out;
+    }
+    static int opened(JSONObject byRarity) {
+        int n = 0;
+        for (int r = 1; byRarity != null && r <= 6; r++) n += byRarity.optInt(RARITY[r].toLowerCase(Locale.ROOT));
+        return n;
+    }
+    /** Average worth of what a case gives. Each piece counts for its sale price or its scraps, whichever is more. */
+    static double caseWorth(JSONObject byRarity, Worth worth, double scrap) {
+        int n = opened(byRarity);
+        double v = 0;
+        for (int r = 1; n > 0 && r <= 6; r++) {
+            double each = 0;
+            for (String code : pieces(r)) each += Math.max(worth.of(code), SCRAPS[r] * scrap) / 6;
+            v += each * byRarity.optInt(RARITY[r].toLowerCase(Locale.ROOT)) / n;
+        }
+        return v;
+    }
+
+    // ---- alerts ----
+    /** Whether a price alert goes off now. It rings once, and again only after the price has moved back by 1%. */
+    static boolean rings(JSONObject alert, double price) throws JSONException {
+        double v = alert.getDouble("v");
+        boolean up = alert.getBoolean("up"), met = up ? price >= v : price <= v, armed = alert.optBoolean("armed", true);
+        if (!(price > 0)) return false;
+        if (armed && met) { alert.put("armed", false); return true; }
+        if (!armed && (up ? price < v * 0.99 : price > v * 1.01)) alert.put("armed", true);
+        return false;
+    }
+    /** Which side a finished good is on: 1 it beats its raw material, -1 it does not, or the side it was on if they are within 1%. */
+    static int side(double ratio, int before) { return ratio >= 1.01 ? 1 : ratio <= 0.99 ? -1 : before; }
+    /** How often a prize the player holds is checked. */
+    static long watchEvery(long closesIn) { return closesIn < 10 * 60000L ? 2 * 60000L : closesIn < 30 * 60000L ? 5 * 60000L : 10 * 60000L; }
 
     /**
      * The damage ranking of a battle's current round, or of the whole battle, down to the last prize worth showing.
@@ -812,6 +1058,7 @@ final class Core {
     static volatile boolean keyRefused;
     static String keyGoesTo = API; // changed only by the tests
 
+    static final class NotFound extends IOException { NotFound() { super("The game has no such record"); } }
     /** The game would not accept the key, or the request needs one. */
     static final class KeyNeeded extends IOException { KeyNeeded() { super("The game refused the request"); } }
 
@@ -830,8 +1077,6 @@ final class Core {
         return Math.max(250, Math.min(3000, resetMs / Math.max(1, left - RESERVE)));
     }
 
-    /** Set while loading in the background: one request every two seconds, leaving half the allowance unused. */
-    static volatile boolean slow;
     /** Bytes received since the app's process started, as sent over the network. */
     static final java.util.concurrent.atomic.AtomicLong received = new java.util.concurrent.atomic.AtomicLong();
 
@@ -855,23 +1100,26 @@ final class Core {
     }
 
     /** Paces requests, and stops well before the game's own limit. */
-    static final Http NET = new Http() {
+    static final Net NET = new Net();
+    static final class Net implements Http {
         private long last, blockedUntil, limit, left = -1, resetAt;
         private long header(HttpURLConnection c, String name) {
             try { return Long.parseLong(c.getHeaderField(name).trim()); } catch (Exception e) { return -1; }
         }
-        public synchronized String get(String url) throws IOException {
+        public String get(String url) throws IOException { return get(url, false); }
+        /** For the background: at most one request every two seconds, leaving half the allowance unused. */
+        String gently(String url) throws IOException { return get(url, true); }
+        private synchronized String get(String url, boolean slow) throws IOException {
             String key = keyRefused || !url.startsWith(keyGoesTo) ? null : apiKey;
-            try { return get(url, key); }
+            try { return get(url, key, slow); }
             catch (KeyNeeded e) {
                 if (key == null) throw e;
                 keyRefused = true; // carry on without it: most requests do not need one
-                return get(url, null);
+                return get(url, null, slow);
             }
         }
-        private String get(String url, String key) throws IOException {
+        private String get(String url, String key, boolean slow) throws IOException {
             long now = System.currentTimeMillis();
-            boolean slow = Core.slow;
             if (now < blockedUntil) throw new LimitReached(blockedUntil - now);
             if (slow && now < resetAt && left >= 0 && left < limit / 2) throw new LimitReached(resetAt - now);
             long gap = now >= resetAt ? gap(limit, limit > 0 ? limit : -1, 0) : gap(limit, left, resetAt - now);
@@ -883,7 +1131,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.0 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.1 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
@@ -895,6 +1143,11 @@ final class Core {
                 if (code == 401 || code == 403) throw new KeyNeeded();
                 if (code == 429 || (left >= 0 && left < RESERVE)) blockedUntil = System.currentTimeMillis() + (reset > 0 ? Math.min(reset, 900) : 60) * 1000;
                 if (code == 429) throw new LimitReached(Math.max(1000, blockedUntil - System.currentTimeMillis()));
+                if (code == 404) {
+                    InputStream e = c.getErrorStream();
+                    if (e != null) { byte[] b = new byte[2048]; while (e.read(b) > 0) { } e.close(); read = true; } // keeps the connection open
+                    throw new NotFound();
+                }
                 if (code != 200) throw new IOException("The game server answered " + code);
                 InputStream in = counted(c.getInputStream());
                 if ("gzip".equalsIgnoreCase(c.getContentEncoding())) in = new java.util.zip.GZIPInputStream(in, 8192);
@@ -907,5 +1160,5 @@ final class Core {
                 return out.toString("UTF-8");
             } finally { if (!read) c.disconnect(); }
         }
-    };
+    }
 }

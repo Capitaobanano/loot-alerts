@@ -24,7 +24,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class Scanner {
-    static final String CHANNEL = "closing";
+    static final String CHANNEL = "closing", OTHER = "other";
     static final long MIN = 60000L;
     static final long MAX_GAP = 30 * MIN;
     private static final Object LOCK = new Object();
@@ -37,160 +37,71 @@ final class Scanner {
         if (k == null ? Core.apiKey != null : !k.equals(Core.apiKey)) { Core.apiKey = k; Core.keyRefused = false; }
     }
 
-    /** Reads recent sales of these pieces, at most twice a day each. Only with an API key. */
-    static String readSales(SharedPreferences p, Core core, java.util.Collection<String> codes) {
-        if (Core.apiKey == null || Core.keyRefused) return "This needs a working API key.";
-        long now = System.currentTimeMillis();
-        try {
-            for (String code : new java.util.TreeSet<String>(codes)) {
-                JSONObject saved = new JSONObject(p.getString("sales", "{}")), one = saved.optJSONObject(code);
-                if (one != null && one.has("d") && now - one.optLong("at") < 12 * 60 * MIN) continue;
-                Core.Sales v = core.sales(code, now);
-                saved.put(code, new JSONObject().put("v", v.price).put("d", v.perDay).put("at", now));
-                p.edit().putString("sales", saved.toString()).apply();
-            }
-            return "";
-        } catch (Exception e) { return "Could not read all the sales: " + (e.getMessage() == null ? "no connection" : e.getMessage()); }
+    /** The saved sales, read from text only when they changed. Never change what this returns. */
+    private static final class Read { final String text; final JSONObject json; Read(String t, JSONObject j) { text = t; json = j; } }
+    private static volatile Read salesRead;
+    private static JSONObject sale(SharedPreferences p, String code) {
+        if (!p.contains("apiKey")) return null;
+        String text = p.getString("sales", "{}");
+        Read r = salesRead;
+        if (r == null || !r.text.equals(text)) {
+            try { r = new Read(text, new JSONObject(text)); } catch (org.json.JSONException e) { return null; }
+            salesRead = r;
+        }
+        JSONObject one = r.json.optJSONObject(code);
+        return one == null || System.currentTimeMillis() - one.optLong("at") > 7L * 24 * 60 * MIN ? null : one;
     }
 
     /** Sales a day of a piece of gear, or -1 if not read. */
-    static double salesPerDay(SharedPreferences p, String code) {
-        if (!p.contains("apiKey")) return -1;
-        try {
-            JSONObject one = new JSONObject(p.getString("sales", "{}")).optJSONObject(code);
-            return one == null || !one.has("d") || System.currentTimeMillis() - one.optLong("at") > 7L * 24 * 60 * MIN ? -1 : one.optDouble("d", -1);
-        } catch (org.json.JSONException e) { return -1; }
+    static double salesPerDay(SharedPreferences p, String code) { JSONObject one = sale(p, code); return one == null ? -1 : one.optDouble("d", -1); }
+
+    /** Recent sale price of a piece of gear when new, or 0 if there is none from the last week. */
+    static double salePrice(SharedPreferences p, String code) { JSONObject one = sale(p, code); return one == null ? 0 : one.optDouble("v", 0); }
+
+    /** Sale price of a used piece: {price or 0 if unknown, 1 if it comes from real sales in much the same condition}. */
+    static double[] usedPrice(SharedPreferences p, String code, double condition, double scrap) {
+        JSONObject one = sale(p, code);
+        double v = one == null ? 0 : Core.priceAt(one.optJSONArray("p"), condition);
+        if (v > 0) return new double[]{v, 1};
+        double fresh = salePrice(p, code);
+        return new double[]{Core.usedPrice(Core.rarity(code), condition, fresh > 0 ? fresh : gearPrice(p, Core.rarity(code)), scrap), 0};
     }
 
-    /** Recent sale price of a piece of gear, or 0 if there is none from the last week. */
-    static double salePrice(SharedPreferences p, String code) {
-        if (!p.contains("apiKey")) return 0;
-        try {
-            JSONObject one = new JSONObject(p.getString("sales", "{}")).optJSONObject(code);
-            return one == null || System.currentTimeMillis() - one.optLong("at") > 7L * 24 * 60 * MIN ? 0 : one.optDouble("v", 0);
-        } catch (org.json.JSONException e) { return 0; }
+    /** What a new piece is worth. A prize with no known price is ranked as at least the rarity below it. */
+    static double worth(SharedPreferences p, String code) {
+        double sold = salePrice(p, code);
+        if (sold > 0) return sold;
+        int v = 0;
+        for (int k = Core.rarity(code); k >= 2 && v == 0; k--) v = gearPrice(p, k);
+        return v;
     }
+    static Core.Worth worths(final SharedPreferences p) { return new Core.Worth() { public double of(String code) { return worth(p, code); } }; }
+
+    static JSONObject json(SharedPreferences p, String key) {
+        try { return new JSONObject(p.getString(key, "{}")); } catch (org.json.JSONException e) { return new JSONObject(); }
+    }
+    static JSONArray list(SharedPreferences p, String key) {
+        try { return new JSONArray(p.getString(key, "[]")); } catch (org.json.JSONException e) { return new JSONArray(); }
+    }
+    static double price(SharedPreferences p, String code) { return json(p, "goods").optDouble(code, 0); }
+    /** Coins one hit costs now, in ammo and wear. */
+    static double hitCost(SharedPreferences p, Core.Player me) { return Core.hitCost(json(p, "worn"), json(p, "goods"), me.dodge, worths(p)); }
 
     /** Gear price the player set for a rarity, or the starting one. */
     static int gearPrice(SharedPreferences p, int rarity) { return p.getInt("gear" + rarity, Core.GEAR_PRICE[rarity]); }
 
-    /** Told as soon as something new is saved and can be shown. */
-    interface Ready { void ready(); }
-
-    private static String why(Exception e) { return e.getMessage() == null ? "no connection" : e.getMessage(); }
-
-    /**
-     * A refresh while the app is open. Quick things come first, so the screen fills at once, then the prize lists that
-     * are missing or too old, soonest to close first. strict is for the Refresh button: only the last minute counts as new.
-     * Returns {problem with snipes, problem with prices, problem with factories}, "" for none.
-     */
-    static String[] refresh(Context c, boolean strict, Core.Progress progress, Ready ready) {
-        SharedPreferences p = prefs(c);
-        String user = p.getString("userId", null);
-        String[] bad = {"", "", ""};
-        if (user == null) return bad;
-        inFront = true; // a background load stops at its next request and leaves the rest to this one
-        try { synchronized (LISTS) {
-            Core.slow = false;
-            useKey(p);
-            Core core = new Core(Core.remember(Core.patient(Core.NET, progress)));
-            long now = System.currentTimeMillis();
-            try { refreshPlayer(c, core, user, now); } catch (Exception ignored) { } // the saved stats still work
-            try { prices(p, core, now); } catch (Exception e) { bad[1] = "Could not load prices: " + why(e); }
-            try { p.edit().putString("worn", core.worn(user).toString()).apply(); } catch (Exception ignored) { }
-            ready.ready();
-            List<Core.Battle> battles = null;
-            try {
-                now = System.currentTimeMillis();
-                battles = core.battles(countries(c, core, now), now);
-                saveBattles(p, battles, now);
-                Lists lists = new Lists(p, battles);
-                ready.ready();
-                bad[0] = lists.read(core, user, now, p.getInt("filterCloses", 60), strict, 0, progress);
-            } catch (Exception e) { bad[0] = "Could not load the prizes: " + why(e); }
-            ready.ready();
-            final long read = now;
-            now = System.currentTimeMillis();
-            try { recipes(p, core, now); } catch (Exception e) { bad[1] = "Could not load recipes: " + why(e); }
-            if (strict || now - p.getLong("factoriesAt", 0) > 10 * MIN) try { factories(p, core, user, now); } catch (Exception e) { bad[2] = "Could not load your factories: " + why(e); }
-            ready.ready();
-            if (battles != null) synchronized (LOCK) { scan(c, true, core, battles, read); }
-            ready.ready();
-            if (p.contains("apiKey") && !Core.keyRefused) try { // last, because the list already works without it
-                java.util.Set<String> codes = new java.util.TreeSet<String>();
-                JSONArray rows = new JSONArray(p.getString("snipes", "[]"));
-                for (int i = 0; i < rows.length(); i++) codes.add(rows.getJSONObject(i).getString("i"));
-                readSales(p, core, codes);
-            } catch (org.json.JSONException ignored) { }
-        } } finally { inFront = false; }
-        return bad;
-    }
-
-    private static void prices(SharedPreferences p, Core core, long now) throws Exception {
-        p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).apply();
-    }
-    private static void recipes(SharedPreferences p, Core core, long now) throws Exception {
-        if (!p.contains("recipes") || now - p.getLong("recipesAt", 0) > 24 * 60 * MIN)
-            p.edit().putString("recipes", core.recipes().toString()).putLong("recipesAt", now).apply();
-    }
-    private static void factories(SharedPreferences p, Core core, String user, long now) throws Exception {
-        p.edit().putString("factories", core.factories(user, now).toString()).putLong("factoriesAt", now).apply();
-    }
-
     // ---- loading in the background ----
-    /** Held by whichever load is running, so there is only ever one. */
-    private static final Object LISTS = new Object();
-    static volatile boolean inFront, stopLoad;
     static final int LOAD_OFF = 0, LOAD_WIFI = 1, LOAD_ANY = 2;
     static int loading(SharedPreferences p) { return p.getInt("load", LOAD_WIFI); }
 
-    /**
-     * A slow load while the app is closed: the player's figures, then the prize lists that need reading, one request
-     * every two seconds for at most eight minutes. It stops at once if the app is opened.
-     */
-    static void load(Context c) {
-        SharedPreferences p = prefs(c);
-        String user = p.getString("userId", null);
-        if (user == null || inFront || loading(p) == LOAD_OFF) return;
-        long bytes = Core.received.get(), started = System.currentTimeMillis();
-        String said;
-        synchronized (LISTS) {
-            stopLoad = false;
-            Core.slow = true;
-            useKey(p);
-            try {
-                Core core = new Core(Core.remember(new Core.Http() { public String get(String url) throws java.io.IOException {
-                    if (inFront || stopLoad) throw new Stopped();
-                    return Core.NET.get(url);
-                } }));
-                refreshPlayer(c, core, user, started);
-                if (started - p.getLong("goodsAt", 0) > 60 * MIN) prices(p, core, started);
-                if (started - p.getLong("factoriesAt", 0) > 180 * MIN) { recipes(p, core, started); factories(p, core, user, started); }
-                long now = System.currentTimeMillis();
-                List<Core.Battle> battles = core.battles(countries(c, core, now), now);
-                saveBattles(p, battles, now);
-                int within = p.getInt("filterCloses", 60);
-                new Lists(p, battles).read(core, user, now, within == 0 ? 0 : Math.max(within, 90), false, started + 8 * MIN, null);
-                said = "Last loaded at " + time(System.currentTimeMillis());
-            } catch (Stopped e) { said = "Paused at " + time(System.currentTimeMillis()) + " because the app was opened or the phone stopped it"; }
-            catch (Exception e) { said = "Stopped at " + time(System.currentTimeMillis()) + ": " + why(e); }
-            finally { Core.slow = false; }
-        }
-        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ENGLISH).format(new Date(started));
-        long used = (today.equals(p.getString("usedDay", "")) ? p.getLong("used", 0) : 0) + Core.received.get() - bytes;
-        p.edit().putString("loadSaid", said).putString("usedDay", today).putLong("used", used).apply();
-    }
-
-    private static final class Stopped extends java.io.IOException { Stopped() { super("Stopped"); } }
-
-    static final int LOAD_JOB = 2;
+    static final int LOAD_JOB = 2, FINISH_JOB = 3;
 
     /** Asks Android to run the background load about every 15 minutes, also after a restart. */
     static void planLoads(Context c) {
         JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         SharedPreferences p = prefs(c);
         int how = loading(p);
-        if (how == LOAD_OFF) { js.cancel(LOAD_JOB); p.edit().remove("planned").apply(); return; }
+        if (how == LOAD_OFF) { js.cancel(LOAD_JOB); js.cancel(FINISH_JOB); p.edit().remove("planned").apply(); return; }
         boolean there = false;
         for (JobInfo j : js.getAllPendingJobs()) there |= j.getId() == LOAD_JOB;
         if (there && p.getInt("planned", -1) == how) return; // asking again would restart the 15 minutes
@@ -199,148 +110,338 @@ final class Scanner {
         p.edit().putInt("planned", how).apply();
     }
 
+    /** Asks Android to finish what the worker was doing when the app was left. */
+    static void finishLater(Context c) {
+        int how = loading(prefs(c));
+        if (how == LOAD_OFF) return;
+        ((JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE)).schedule(new JobInfo.Builder(FINISH_JOB, new ComponentName(c, LoadJob.class))
+                .setRequiredNetworkType(how == LOAD_WIFI ? JobInfo.NETWORK_TYPE_UNMETERED : JobInfo.NETWORK_TYPE_ANY).build());
+    }
+
     /** The open battles, for the Battles tab. */
-    private static void saveBattles(SharedPreferences p, List<Core.Battle> battles, long now) throws org.json.JSONException {
+    static void saveBattles(SharedPreferences p, List<Core.Battle> battles, long now) throws org.json.JSONException {
         JSONArray list = new JSONArray();
         for (Core.Battle b : battles)
             list.put(new JSONObject().put("t", b.attacker + " vs " + b.defender).put("s", b.attPoints + " to " + b.defPoints)
-                    .put("c", b.closesAt).put("l", b.link()).put("r", b.roundId));
+                    .put("c", b.closesAt).put("l", b.link()).put("r", b.roundId).put("b", b.id));
         p.edit().putString("list", list.toString()).putLong("last", now).apply();
     }
 
     /** The player's damage in a battle, remembered until they fight again, or for an hour at most. */
-    private static Core.Own own(final SharedPreferences p, final Core core, final String user) {
+    static Core.Own own(final Context c, final Core core, final String user) {
+        final SharedPreferences p = prefs(c);
         final double fought = fought(p);
         return new Core.Own() { public double damage(String battleId) throws java.io.IOException, org.json.JSONException {
             synchronized (OWN) {
                 long now = System.currentTimeMillis();
-                JSONObject o = new JSONObject(p.getString("own", "{}"));
+                JSONObject o = json(p, "own");
                 if (!user.equals(o.optString("user")) || o.optDouble("fought", -2) != fought || now - o.optLong("at") > 60 * MIN)
                     o = new JSONObject().put("user", user).put("fought", fought).put("at", now).put("b", new JSONObject());
                 JSONObject b = o.getJSONObject("b");
                 if (b.has(battleId)) return b.getDouble(battleId);
-                double v = core.battleDamage(battleId, user);
+                JSONObject f = core.fight(battleId, user);
+                double v = f.getDouble("dmg");
                 b.put(battleId, v);
                 p.edit().putString("own", o.toString()).apply();
+                if (v > 0) noteFight(c, user, battleId, f);
                 return v;
             }
         } };
     }
     private static final Object OWN = new Object();
-    private static double fought(SharedPreferences p) { Core.Player me = player(p); return me == null ? -1 : me.fought; }
+    static double fought(SharedPreferences p) { Core.Player me = player(p); return me == null ? -1 : me.fought; }
 
+    // ---- profit log ----
+    /** What the player did and has, kept apart from the settings: "fights:", "items:", "gone:" and "past:", each with the player's id. */
+    static SharedPreferences log(Context c) { return c.getSharedPreferences("log", Context.MODE_PRIVATE); }
+    static final Object LOG = new Object();
+
+    static void noteFight(Context c, String user, String battleId, JSONObject read) throws org.json.JSONException {
+        SharedPreferences p = prefs(c), g = log(c);
+        Core.Player me = player(p);
+        if (me == null) return;
+        long now = System.currentTimeMillis();
+        synchronized (LOG) {
+            JSONObject all = json(g, "fights:" + user), before = all.optJSONObject(battleId);
+            JSONObject o = Core.addFight(before, read, hitCost(p, me), me.healthPerHit(), now);
+            if (before != null && before.has("ended")) o.put("ended", before.getLong("ended"));
+            if (o.optString("t").isEmpty()) {
+                JSONArray open = list(p, "list");
+                for (int i = 0; i < open.length(); i++) if (battleId.equals(open.getJSONObject(i).optString("b"))) o.put("t", open.getJSONObject(i).getString("t"));
+            }
+            all.put(battleId, o);
+            while (all.length() > 400) { // the oldest go first
+                String old = null; long t = Long.MAX_VALUE;
+                Iterator<String> it = all.keys();
+                while (it.hasNext()) { String k = it.next(); long at = all.getJSONObject(k).optLong("at"); if (at < t) { t = at; old = k; } }
+                all.remove(old);
+            }
+            g.edit().putString("fights:" + user, all.toString()).apply();
+        }
+    }
+
+    /** Reads again the battles the player fought in: now and then while they run, and twice after they end, because prizes come then. */
+    static void followFights(Context c, Core core, String user, List<Core.Battle> battles, long now) throws Exception {
+        java.util.Set<String> open = new java.util.HashSet<String>();
+        for (Core.Battle b : battles) open.add(b.id);
+        JSONObject all = json(log(c), "fights:" + user);
+        Iterator<String> it = all.keys();
+        while (it.hasNext()) {
+            String id = it.next();
+            JSONObject o = all.getJSONObject(id);
+            if (o.optBoolean("done")) continue;
+            boolean ended = !open.contains(id);
+            if (!ended && now - o.optLong("read") < 30 * MIN) continue;
+            if (ended && o.has("ended") && now - o.getLong("ended") < 2 * MIN) continue;
+            JSONObject f = core.fight(id, user);
+            if (f.getDouble("dmg") <= 0) continue;
+            noteFight(c, user, id, f);
+            if (ended) synchronized (LOG) {
+                JSONObject a = json(log(c), "fights:" + user);
+                if (o.has("ended")) a.getJSONObject(id).put("done", true); else a.getJSONObject(id).put("ended", now);
+                log(c).edit().putString("fights:" + user, a.toString()).apply();
+            }
+        }
+    }
+
+    // ---- the player's gear ----
     /**
-     * The saved prize lists. "snipes" holds the prizes, "reads" when and how each list was read, and "pools" every list
-     * open now, so the app can tell what is still unread.
+     * Every piece the app knows of: {k: key, i: code, s: condition, from}. from is "worn", "added" by hand, "past" for
+     * the records an API key opens, or "loot" for battle prizes when there is no key.
      */
-    private static final class Lists {
-        final SharedPreferences p;
-        final List<Core.Pool> open;
-        final Map<String, List<JSONObject>> rows = new HashMap<String, List<JSONObject>>();
-        final JSONObject reads;
-
-        /** Drops lists that have closed and moves the rest to their new closing times. */
-        Lists(SharedPreferences p, List<Core.Battle> battles) throws org.json.JSONException {
-            this.p = p;
-            open = Core.pools(battles, 0);
-            JSONArray saved = new JSONArray(p.getString("snipes", "[]"));
-            JSONObject before = new JSONObject(p.getString("reads", "{}"));
-            reads = new JSONObject();
-            JSONArray pools = new JSONArray();
-            for (Core.Pool pool : open) {
-                String k = key(pool);
-                pools.put(new JSONObject().put("k", k).put("c", pool.closesAt()));
-                if (!before.has(k)) continue;
-                reads.put(k, before.getJSONObject(k));
-                List<JSONObject> mine = new ArrayList<JSONObject>();
-                for (int i = 0; i < saved.length(); i++) {
-                    JSONObject o = saved.getJSONObject(i);
-                    if (k.equals(o.optString("k"))) mine.add(o.put("c", pool.closesAt()));
+    static List<JSONObject> gear(Context c) {
+        SharedPreferences p = prefs(c), g = log(c);
+        String user = p.getString("userId", "");
+        List<JSONObject> out = new ArrayList<JSONObject>(), found = new ArrayList<JSONObject>();
+        try {
+            JSONObject worn = json(p, "worn"), gone = json(g, "gone:" + user);
+            JSONObject past = json(g, "past:" + user);
+            boolean full = p.contains("apiKey") && past.has("items");
+            if (full) { JSONArray a = past.getJSONArray("items"); for (int i = 0; i < a.length(); i++) found.add(a.getJSONObject(i).put("from", "past")); }
+            else {
+                JSONObject fights = json(g, "fights:" + user);
+                Iterator<String> it = fights.keys();
+                while (it.hasNext()) {
+                    JSONArray a = fights.getJSONObject(it.next()).optJSONArray("loot");
+                    for (int i = 0; a != null && i < a.length(); i++) { JSONObject o = a.getJSONObject(i); found.add(o.put("k", o.getString("id")).put("from", "loot")); }
                 }
-                rows.put(k, mine);
             }
-            p.edit().putString("pools", pools.toString()).apply();
-            save();
-        }
-
-        void save() {
-            JSONArray out = new JSONArray();
-            for (List<JSONObject> l : rows.values()) for (JSONObject o : l) out.put(o);
-            p.edit().putString("snipes", out.toString()).putString("reads", reads.toString()).apply();
-        }
-
-        /** Whether a saved list can still be used, as far as its age goes. */
-        private boolean good(Core.Pool pool, long now, int rarity, boolean strict) {
-            JSONObject o = reads.optJSONObject(key(pool));
-            if (o == null || o.optInt("depth", 9) > rarity) return false;
-            long most = Core.goodFor(pool.closesAt() - now);
-            return now - o.optLong("at") <= (strict ? Math.min(MIN, most) : most);
-        }
-
-        /** After the player has fought, a list still holds only if their own place in it did not change. */
-        private boolean sameDamage(Core.Pool pool, double fought, Core.Own own) throws java.io.IOException, org.json.JSONException {
-            JSONObject o = reads.getJSONObject(key(pool));
-            if (o.optDouble("fought", -1) == fought) return true;
-            double dealt = own.damage(pool.battle.id), then = o.optDouble("mine", 0); // -1: the player is in this round
-            if (then < 0 || (then == 0 ? dealt > 0 : !pool.whole || Math.abs(dealt - then) >= 1)) return false;
-            o.put("fought", fought);
-            return true;
-        }
-
-        /** Reads every list that needs it, soonest to close first, until the given time (0 for no end). */
-        String read(Core core, final String user, final long now, int within, boolean strict, final long until, final Core.Progress progress) throws Exception {
-            final int rarity = p.getInt("filterRarity", 2);
-            final double fought = fought(p);
-            Core.Own own = own(p, core, user);
-            List<Core.Pool> need = new ArrayList<Core.Pool>();
-            for (Core.Pool pool : open) {
-                if (within != 0 && pool.closesAt() - now > within * MIN) continue;
-                if (!good(pool, now, rarity, strict)) { need.add(pool); continue; }
-                try { if (!sameDamage(pool, fought, own)) need.add(pool); }
-                catch (Stopped e) { throw e; }
-                catch (java.io.IOException e) { need.add(pool); }
+            for (String slot : new String[]{"weapon", "helmet", "chest", "gloves", "pants", "boots"}) {
+                JSONObject o = worn.optJSONObject(slot);
+                if (o == null || !Core.isGear(o.optString("code"))) continue;
+                JSONObject w = new JSONObject().put("id", o.optString("_id")).put("k", "worn " + slot).put("i", o.getString("code")).put("s", Core.condition(o)).put("from", "worn");
+                out.add(w);
+                if (full) Core.take(found, w); // the records list worn gear too
+                else for (Iterator<JSONObject> f = found.iterator(); f.hasNext();) if (w.getString("id").equals(f.next().optString("id"))) f.remove();
             }
-            int failed = 0;
-            long shown = System.currentTimeMillis();
-            try {
-                for (int i = 0; i < need.size(); i++) {
-                    if (until != 0 && System.currentTimeMillis() > until) break;
-                    Core.Pool pool = need.get(i);
-                    try { pool.ranking = core.ranking(pool.battle, pool.whole, user, rarity, own); }
-                    catch (Stopped e) { throw e; }
-                    catch (Core.LimitReached e) { if (until != 0) throw e; failed++; pool.failed = true; }
-                    catch (java.io.IOException e) { failed++; pool.failed = true; }
-                    if (!pool.failed) {
-                        List<JSONObject> l = new ArrayList<JSONObject>();
-                        addRows(l, pool, user, rarity);
-                        rows.put(key(pool), l);
-                        double mine = 0;
-                        for (Core.Entry e : pool.ranking) if (e.user.equals(user)) mine = pool.whole ? e.value : -1;
-                        reads.put(key(pool), new JSONObject().put("at", System.currentTimeMillis()).put("depth", rarity).put("fought", fought).put("mine", mine));
-                        pool.ranking = null; // read and no longer needed
-                    }
-                    if (System.currentTimeMillis() - shown > 1500) { shown = System.currentTimeMillis(); save(); }
-                    if (progress != null) progress.at(i + 1, need.size(), pool);
+            JSONArray mine = list(g, "items:" + user);
+            for (int i = mine.length() - 1; i >= 0; i--) out.add(mine.getJSONObject(i).put("from", "added"));
+            for (JSONObject o : found) if (!gone.has(o.getString("k"))) out.add(o);
+        } catch (org.json.JSONException ignored) { }
+        return out;
+    }
+    static void addGear(Context c, String code, int condition) {
+        String key = "items:" + prefs(c).getString("userId", "");
+        synchronized (LOG) { try {
+            JSONArray a = list(log(c), key);
+            a.put(new JSONObject().put("k", "m" + System.currentTimeMillis() + "/" + a.length()).put("i", code).put("s", condition));
+            log(c).edit().putString(key, a.toString()).apply();
+        } catch (org.json.JSONException ignored) { } }
+    }
+    /** Takes a piece off the list. Found pieces are remembered as gone, so they do not come back. */
+    static void dropGear(Context c, JSONObject item) {
+        String user = prefs(c).getString("userId", "");
+        synchronized (LOG) { try {
+            if (item.optString("from").equals("added")) {
+                JSONArray a = list(log(c), "items:" + user), left = new JSONArray();
+                for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).getString("k").equals(item.getString("k"))) left.put(a.getJSONObject(i));
+                log(c).edit().putString("items:" + user, left.toString()).apply();
+            } else log(c).edit().putString("gone:" + user, json(log(c), "gone:" + user).put(item.getString("k"), 1).toString()).apply();
+        } catch (org.json.JSONException ignored) { } }
+    }
+
+    // ---- prizes the player holds ----
+    static final Object HOLDS = new Object();
+    static String key(Core.Pool pool) { return pool.whole ? "b" + pool.battle.id : "r" + pool.battle.roundId; }
+
+    /** Notes the prize held in a list that was just read down to a rarity, and says so if a better one was lost. */
+    static void seen(Context c, Core.Pool pool, String user, int depth, Core.Own own) throws org.json.JSONException {
+        SharedPreferences p = prefs(c);
+        for (Core.Entry e : pool.ranking) if (e.user.equals(user)) { // puts the battle in the profit log
+            try { own.damage(pool.battle.id); } catch (java.io.IOException ignored) { } // the next reading will do it
+            break;
+        }
+        String k = key(pool), code = Core.held(pool.ranking, user);
+        long now = System.currentTimeMillis(), closes = pool.closesAt();
+        synchronized (HOLDS) {
+            JSONObject all = json(p, "holds"), old = all.optJSONObject(k);
+            int before = old == null ? 0 : Core.rarity(old.optString("i")), held = Core.rarity(code);
+            if (held == 0 && before == 0) return;
+            if (held < before && depth > before) return; // not read far enough down to be sure
+            if (held > 0) all.put(k, new JSONObject().put("i", code).put("at", now)); else all.remove(k);
+            p.edit().putString("holds", all.toString()).apply();
+            Core.Player me = player(p);
+            if (held >= before || me == null || !p.getBoolean("slip", true) || closes < now || quiet(p, now)) return;
+            Core.Prize back = null;
+            for (Core.Prize z : Core.prizes(pool.ranking, user, before, Long.MAX_VALUE, pool.whole)) if (back == null || z.extra < back.extra) back = z;
+            String lost = Core.RARITY[before] + " " + Core.itemName(old.optString("i"));
+            show(c, CHANNEL, ("slip" + k).hashCode(), "You lost the " + lost, back == null ? "No prize that good is left in reach." : back.label() + " again: " + me.hitsText(back.extra) + ".",
+                    pool.battle.attacker + " vs " + pool.battle.defender + (pool.whole ? ", whole battle" : ", this round") + ", closes " + time(closes) + " at the earliest\n" + healthText(me, closes),
+                    pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN));
+        }
+    }
+
+    /** Checks held prizes in battles closing within the hour, and battles the player has just fought in. Returns when to look again. */
+    private static long watch(Context c, Core core, List<Core.Battle> battles, String user, long now, long until) throws Exception {
+        SharedPreferences p = prefs(c);
+        long next = Long.MAX_VALUE;
+        double fought = fought(p);
+        boolean fresh = fought >= 0 && (long) fought != p.getLong("watched", -1);
+        Core.Own own = own(c, core, user);
+        JSONObject holds = json(p, "holds"), kept = new JSONObject();
+        boolean all = true;
+        for (Core.Pool pool : Core.pools(battles, 0)) {
+            String k = key(pool);
+            JSONObject h = holds.optJSONObject(k);
+            long left = pool.closesAt() - now;
+            if (h != null) kept.put(k, h);
+            if (left > 60 * MIN) { if (h != null) next = Math.min(next, pool.closesAt() - 60 * MIN); continue; }
+            boolean look = h != null && now - h.optLong("at") >= Core.watchEvery(left) - 20000;
+            if (System.currentTimeMillis() > until) { all = false; if (h != null) next = Math.min(next, now + MIN); continue; }
+            if (h == null && fresh) look = own.damage(pool.battle.id) > 0;
+            if (look) {
+                int depth = h == null ? 2 : Core.rarity(h.optString("i"));
+                pool.ranking = core.ranking(pool.battle, pool.whole, user, depth, own);
+                seen(c, pool, user, depth, own);
+                pool.ranking = null;
+            }
+            if (h != null || look) next = Math.min(next, now + Core.watchEvery(left));
+        }
+        synchronized (HOLDS) { // forget closed lists
+            JSONObject o = json(p, "holds"), out = new JSONObject();
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) { String k = it.next(); if (kept.has(k) || o.getJSONObject(k).optLong("at") >= now) out.put(k, o.get(k)); }
+            p.edit().putString("holds", out.toString()).apply();
+        }
+        if (fresh && all) p.edit().putLong("watched", (long) fought).apply();
+        return next;
+    }
+
+    // ---- bars, storage and prices ----
+    /** Tells once when a bar is about to fill or a factory's storage is. Returns when to look again. */
+    private static long fullSoon(Context c, Core core, String user, long now) throws Exception {
+        SharedPreferences p = prefs(c);
+        long next = Long.MAX_VALUE;
+        JSONObject told = json(p, "toldFull");
+        boolean quiet = quiet(p, now);
+        Core.Player me = player(p);
+        if (p.getBoolean("barsFull", true) && me != null) {
+            String title = "", more = "";
+            boolean full = true;
+            for (int i = 0; i < Core.BARS.length; i++) {
+                if (me.bars[i] == null) continue;
+                long at = me.fullAt(i);
+                if (at - now > 30 * MIN) { told.remove("bar" + i); next = Math.min(next, at - 30 * MIN + 5000); continue; }
+                if (quiet || told.has("bar" + i)) continue;
+                told.put("bar" + i, 1);
+                full &= at <= now;
+                title += (title.isEmpty() ? "" : " and ") + (title.isEmpty() ? Core.BARS[i][1] : Core.BARS[i][1].toLowerCase());
+                more += (more.isEmpty() ? "" : "\n") + Core.BARS[i][1] + (at <= now ? " is full" : " fills at " + time(at)) + ". After that you lose " + String.format(me.bars[i][2] < 2 ? "%.1f" : "%.0f", me.bars[i][2]) + " an hour.";
+            }
+            if (!title.isEmpty()) show(c, OTHER, 11, title + (title.contains(" and ") ? " are" : " is") + (full ? " full" : " almost full"), more.split("\n")[0], more, null, 120 * MIN);
+        }
+        if (p.getBoolean("storageFull", true)) {
+            for (int read = 0; read < 2; read++) {
+                JSONArray a = list(p, "factories");
+                String more = "";
+                int n = 0;
+                JSONObject mark = new JSONObject(told.toString());
+                for (int i = 0; i < a.length(); i++) {
+                    Core.Factory f = Core.Factory.parse(a.getJSONObject(i), now);
+                    long at = f.fullAt();
+                    String k = "store" + i;
+                    if (at - now > 120 * MIN) { mark.remove(k); if (at != Long.MAX_VALUE) next = Math.min(next, at - 120 * MIN + 5000); continue; }
+                    if (quiet || mark.has(k)) continue;
+                    mark.put(k, 1); n++;
+                    more += (n == 1 ? "" : "\n") + f.name + " (" + Core.goodName(f.item).toLowerCase() + ")" + (at <= now ? " is full and its engine has stopped" : " fills by " + time(at));
                 }
-            } finally { save(); } // whatever was read is kept, even if the load is cut short
-            if (failed == 0) { p.edit().putLong("snipesAt", now).apply(); return ""; }
-            if (failed == need.size()) return "Could not read the prizes. Try again in a minute.";
-            return failed + " of " + need.size() + " prize lists could not be read, so some prizes are missing. Tap Refresh to try again.";
+                if (n > 0 && now - p.getLong("factoriesAt", 0) > 5 * MIN && read == 0) { // make sure before saying so
+                    p.edit().putString("factories", core.factories(user, now).toString()).putLong("factoriesAt", now).apply();
+                    continue;
+                }
+                told = mark;
+                if (n > 0) show(c, OTHER, 12, n == 1 ? "A factory's storage is nearly full" : n + " factories are nearly full", more.split("\n")[0], more, null, 6 * 60 * MIN);
+                break;
+            }
         }
+        p.edit().putString("toldFull", told.toString()).apply();
+        return next;
     }
 
-    private static String key(Core.Pool pool) { return pool.whole ? "b" + pool.battle.id : "r" + pool.battle.roundId; }
-
-    private static void addRows(List<JSONObject> rows, Core.Pool pool, String user, int rarity) throws org.json.JSONException {
-        String held = Core.held(pool.ranking, user);
-        if (held != null) rows.add(row(pool, held, 0));
-        for (Core.Prize z : Core.prizes(pool.ranking, user, rarity, Long.MAX_VALUE, pool.whole)) rows.add(row(pool, z.code, z.extra));
+    /** Every open prize the player does not hold yet, inside the filters of the Snipes tab, for the planner. */
+    static List<Core.Aim> aims(SharedPreferences p, long now) {
+        int rarity = p.getInt("filterRarity", 2), within = p.getInt("filterCloses", 60), most = p.getInt("filterDamage", 0);
+        JSONArray a = list(p, "snipes");
+        List<JSONObject> open = new ArrayList<JSONObject>(), held = new ArrayList<JSONObject>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            long left = o.optLong("c") - now;
+            if (left <= 0 || within > 0 && left > within * MIN) continue;
+            if (o.optLong("d") == 0) held.add(o);
+            else if (Core.rarity(o.optString("i")) >= rarity && (most == 0 || o.optLong("d") <= most)) open.add(o);
+        }
+        return aims(p, open, held);
+    }
+    static List<Core.Aim> aims(SharedPreferences p, List<JSONObject> open, List<JSONObject> held) {
+        Map<String, Double> have = new HashMap<String, Double>();
+        for (JSONObject o : held) have.put(o.optString("k"), worth(p, o.optString("i")));
+        List<Core.Aim> aims = new ArrayList<Core.Aim>();
+        for (JSONObject o : open) {
+            Core.Aim a = new Core.Aim();
+            a.battle = o.optString("l"); a.whole = o.optBoolean("w"); a.damage = o.optLong("d"); a.closes = o.optLong("c"); a.row = o;
+            a.worth = worth(p, o.optString("i")) - (have.containsKey(o.optString("k")) ? have.get(o.optString("k")) : 0); // the better prize replaces the one held
+            aims.add(a);
+        }
+        return aims;
     }
 
-    private static JSONObject row(Core.Pool pool, String code, long extra) throws org.json.JSONException {
-        return new JSONObject().put("k", key(pool)).put("i", code).put("d", extra).put("w", pool.whole).put("c", pool.closesAt())
-                .put("t", pool.battle.attacker + " vs " + pool.battle.defender).put("l", pool.battle.link());
+    static final Object ALERTS = new Object();
+    static boolean watchesPrices(SharedPreferences p) { return p.getBoolean("flip", true) || list(p, "priceAlerts").length() > 0; }
+
+    /** The player's price alerts, and finished goods that start or stop beating their raw material for the player's factories. */
+    private static void priceAlerts(Context c, long now) throws Exception {
+        SharedPreferences p = prefs(c);
+        if (quiet(p, now)) return; // left armed, so they ring in the morning if still true
+        JSONObject prices = json(p, "goods");
+        synchronized (ALERTS) {
+            JSONArray a = list(p, "priceAlerts");
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                String code = o.getString("i");
+                double v = prices.optDouble(code, 0);
+                if (Core.rings(o, v)) show(c, OTHER, ("price" + code + o.getBoolean("up")).hashCode(), Core.goodName(code) + " is at " + String.format("%.4f", v),
+                        "You asked to know when it goes " + (o.getBoolean("up") ? "above " : "below ") + number(o.getDouble("v")) + ".", "Read at " + time(p.getLong("goodsAt", now)) + ".", null, 12 * 60 * MIN);
+            }
+            p.edit().putString("priceAlerts", a.toString()).apply();
+        }
+        if (!p.getBoolean("flip", true)) return;
+        java.util.Set<String> made = new java.util.HashSet<String>();
+        JSONArray f = list(p, "factories");
+        for (int i = 0; i < f.length(); i++) made.add(f.getJSONObject(i).optString("itemCode"));
+        JSONObject was = json(p, "sides");
+        for (Core.Good g : Core.goods(json(p, "recipes"), prices)) {
+            if (g.raw || g.from == null || !made.contains(g.from) && !made.contains(g.code)) continue;
+            int before = was.optInt(g.code), side = Core.side(g.ratio(), before);
+            was.put(g.code, side);
+            if (before == 0 || side == before) continue;
+            String a = Core.goodName(g.code), b = Core.goodName(g.from).toLowerCase();
+            show(c, OTHER, ("side" + g.code).hashCode(), side > 0 ? a + " now beats " + b : Core.goodName(g.from) + " now beats " + a.toLowerCase(),
+                    "Per work: " + a.toLowerCase() + " " + String.format("%.4f", g.perWork()) + ", " + b + " " + String.format("%.4f", g.rawRate) + ".",
+                    "Changing a factory costs " + Core.CHANGE_CONCRETE + " concrete, about " + String.format("%.0f", Core.CHANGE_CONCRETE * prices.optDouble("concrete", 0)) + " coins.", null, 12 * 60 * MIN);
+        }
+        p.edit().putString("sides", was.toString()).apply();
     }
+    static String number(double v) { return new java.text.DecimalFormat("0.####", new java.text.DecimalFormatSymbols(java.util.Locale.ENGLISH)).format(v); }
 
     /** One check in the background. */
     static void run(Context c) {
@@ -348,15 +449,22 @@ final class Scanner {
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lootalerts:scan");
         wl.acquire(90000);
         try {
-            synchronized (LOCK) {
-                useKey(prefs(c));
-                scan(c, false, new Core(Core.remember(Core.NET)), null, System.currentTimeMillis());
-            }
+            useKey(prefs(c));
+            scan(c, new Core(Core.remember(Core.NET)), null, System.currentTimeMillis());
+            Widget.update(c);
         } finally { if (wl.isHeld()) wl.release(); }
     }
 
-    /** Finds rounds to alert about. battles is null unless a refresh has just read them, at now. */
-    private static void scan(Context c, boolean fromUser, Core core, List<Core.Battle> battles, long now) {
+    /** Whether any kind of alert is on, so checks are needed. */
+    static boolean any(Context c) {
+        SharedPreferences p = prefs(c);
+        return on(c) || p.getBoolean("slip", true) || p.getBoolean("barsFull", true) || p.getBoolean("storageFull", true) || watchesPrices(p);
+    }
+
+    /** Every alert. battles is null unless the worker has just read them, at now. */
+    static void scan(Context c, Core core, List<Core.Battle> battles, long now) { synchronized (LOCK) { scanNow(c, core, battles, now); } }
+
+    private static void scanNow(Context c, Core core, List<Core.Battle> battles, long now) {
         SharedPreferences p = prefs(c);
         String user = p.getString("userId", null);
         if (user == null) {
@@ -368,31 +476,25 @@ final class Scanner {
         long next = now + MAX_GAP;
         String status;
         // Set a fallback first, so one failed or interrupted check never stops the alerts.
-        if (on(c)) schedule(c, now + 5 * MIN);
+        if (any(c)) schedule(c, now + 5 * MIN);
         try {
-            if (battles == null) { battles = core.battles(countries(c, core, now), now); saveBattles(p, battles, now); }
-            Core.Own own = own(p, core, user);
-            JSONObject alerted = new JSONObject(p.getString("alerted", "{}"));
-            int minRarity = p.getInt("rarity", 2);
             Core.Player me = player(p);
-            boolean fresh = false;
-            long max = 0;
+            if (me == null || !user.equals(me.id) || now - me.at > MIN) try { me = refreshPlayer(c, core, user, now); }
+            catch (Exception e) { if (me == null || !user.equals(me.id)) throw e; }
+            if (battles == null) { battles = core.battles(countries(c, core, now), now); saveBattles(p, battles, now); }
+            Core.Own own = own(c, core, user);
+            JSONObject alerted = json(p, "alerted");
+            int minRarity = p.getInt("rarity", 2);
+            long max = (long) (p.getInt("hits", 5) * me.perHit());
             boolean quiet = quiet(p, now);
             int found = 0, failed = 0;
             for (Core.Battle b : battles) {
+                if (!on(c)) break;
                 boolean due = b.closesAt - now <= lead;
                 List<Core.Prize> prizes = null;
-                boolean done = alerted.has(b.roundId);
-                boolean alert = due && on(c) && !done;
-                if (alert && System.currentTimeMillis() - started < 40000) {
+                boolean alert = due && !alerted.has(b.roundId);
+                if (alert && System.currentTimeMillis() - started < 30000) {
                     try {
-                        if (!fresh) { // stats once per check, and only when a round needs them
-                            fresh = true;
-                            if (!fromUser) try { me = refreshPlayer(c, core, user, now); }
-                            catch (Exception e) { if (me == null || !user.equals(me.id)) { fresh = false; throw e; } }
-                            if (me == null) throw new java.io.IOException("Stats not loaded");
-                            max = (long) (p.getInt("hits", 5) * me.perHit());
-                        }
                         prizes = Core.prizes(core.ranking(b, false, user, minRarity, own), user, minRarity, max, false);
                         if (b.battleMayEnd)
                             prizes.addAll(Core.prizes(core.ranking(b, true, user, minRarity, own), user, minRarity, max, true));
@@ -406,16 +508,24 @@ final class Scanner {
             }
             Iterator<String> it = alerted.keys();
             while (it.hasNext()) if (now - alerted.optLong(it.next()) > 24 * 60 * MIN) it.remove();
+            p.edit().putString("alerted", alerted.toString()).apply();
+            // The other alerts do not stop each other when one cannot be read.
+            if (p.getBoolean("slip", true)) try { next = Math.min(next, watch(c, core, battles, user, now, started + 45000)); }
+            catch (Exception e) { failed++; next = Math.min(next, now + 3 * MIN); }
+            try { next = Math.min(next, fullSoon(c, core, user, now)); } catch (Exception e) { failed++; }
+            if (watchesPrices(p)) try {
+                if (now - p.getLong("goodsAt", 0) > 15 * MIN) p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).apply();
+                priceAlerts(c, now);
+            } catch (Exception e) { failed++; }
             status = battles.size() + " battles checked at " + time(now)
                     + (failed > 0 ? ". " + failed + " could not be read, retrying soon" : "")
                     + (found > 0 ? ". " + found + (found == 1 ? " alert sent" : " alerts sent") : "");
-            p.edit().putString("alerted", alerted.toString()).apply();
         } catch (Exception e) {
             next = now + 5 * MIN;
             status = "Check failed at " + time(now) + ": " + (e.getMessage() == null ? "no connection" : e.getMessage());
         }
         p.edit().putString("status", status).apply();
-        if (on(c)) schedule(c, Math.max(next, System.currentTimeMillis() + MIN));
+        if (any(c)) schedule(c, Math.max(next, System.currentTimeMillis() + MIN));
     }
 
     static SharedPreferences growth(Context c) { return c.getSharedPreferences("growth", Context.MODE_PRIVATE); }
@@ -437,7 +547,7 @@ final class Scanner {
         return me;
     }
 
-    private static Map<String, String> countries(Context c, Core core, long now) throws Exception {
+    static Map<String, String> countries(Context c, Core core, long now) throws Exception {
         SharedPreferences p = prefs(c);
         Map<String, String> m = new HashMap<String, String>();
         String saved = p.getString("countries", null);
@@ -479,26 +589,27 @@ final class Scanner {
     static void channel(Context c) {
         try { // Android 8 classes, reached by name because the build kit is older
             Class<?> k = Class.forName("android.app.NotificationChannel");
-            Object ch = k.getConstructor(String.class, CharSequence.class, int.class)
-                    .newInstance(CHANNEL, "Battles closing soon", 4);
+            Object ch = k.getConstructor(String.class, CharSequence.class, int.class).newInstance(CHANNEL, "Battles and prizes", 4);
             k.getMethod("enableVibration", boolean.class).invoke(ch, true);
-            NotificationManager.class.getMethod("createNotificationChannel", k).invoke(manager(c), ch);
+            java.lang.reflect.Method add = NotificationManager.class.getMethod("createNotificationChannel", k);
+            add.invoke(manager(c), ch);
+            add.invoke(manager(c), k.getConstructor(String.class, CharSequence.class, int.class).newInstance(OTHER, "Bars, storage and prices", 3));
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
     static NotificationManager manager(Context c) { return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); }
 
-    static Notification.Builder builder(Context c) {
+    static Notification.Builder builder(Context c, String channel) {
         try {
             return (Notification.Builder) Notification.Builder.class
-                    .getConstructor(Context.class, String.class).newInstance(c, CHANNEL);
+                    .getConstructor(Context.class, String.class).newInstance(c, channel);
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
     static void notifyBattle(Context c, Core.Battle b, List<Core.Prize> prizes, Core.Player me) {
         Core.Prize first = prizes.get(0);
         long mins = Math.max(1, (b.closesAt - System.currentTimeMillis()) / MIN);
-        show(c, b.roundId.hashCode(), first.label() + ": " + me.hitsText(first.extra),
+        show(c, CHANNEL, b.roundId.hashCode(), first.label() + ": " + me.hitsText(first.extra),
                 b.attacker + " vs " + b.defender + ", closes in about " + mins + " min (" + time(b.closesAt) + ")",
                 describe(prizes, me) + "\n" + healthText(me, b.closesAt), b.link(), Math.max(MIN, b.closesAt - System.currentTimeMillis() + 10 * MIN));
     }
@@ -508,11 +619,12 @@ final class Scanner {
         return n < 1 ? "You won't have the health for a hit by then without food." : "You'll have health for about " + n + (n == 1 ? " hit" : " hits") + " by then.";
     }
 
-    static void show(Context c, int id, String title, String text, String more, String link, long ttl) {
+    /** Tapping it opens the link, or the app if there is none. */
+    static void show(Context c, String channel, int id, String title, String text, String more, String link, long ttl) {
         channel(c);
-        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent open = (link == null ? new Intent(c, MainActivity.class) : new Intent(Intent.ACTION_VIEW, Uri.parse(link))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder n = builder(c).setSmallIcon(R.drawable.ic_stat).setColor(0xFFF0B64B)
+        Notification.Builder n = builder(c, channel).setSmallIcon(R.drawable.ic_stat).setColor(0xFFF0B64B)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text + "\n" + more))
                 .setContentIntent(pi).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER);

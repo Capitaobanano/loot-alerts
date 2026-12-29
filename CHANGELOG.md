@@ -1,5 +1,16 @@
 # Changes
 
+## 3.1 (29 December 2026)
+
+- Fixed: prize lists went missing for battles you had not fought in. The game answers "not found" there, and the app took that for a failed read.
+- Faster: one worker does all the reading, whether the app is open, in the background or closed. Screens only show what is saved, so they open at once and stay usable. While the app is open, new data comes in by itself.
+- New: Gear tab with a scrap calculator. It compares scraps with the market price for the gear you wear, prizes you win and pieces you add. With an API key it builds the list from your own records.
+- New: open or sell cases, from what your own cases gave, or from recent openings by all players if you have an API key.
+- New: snipe profit in the Growth tab: what your battles cost in ammo and wear, and what they gave.
+- New alerts: when you lose a prize you held, when a bar or factory storage is about to fill, when a price passes a limit you set, and when a finished good starts or stops beating its raw material.
+- New: home screen widget with the next snipe that pays, its countdown and your health.
+- With an API key, gear sales are now read in the background.
+
 ## 3.0 (29 December 2026)
 
 - New: prizes load slowly in the background while the app is closed, on Wi-Fi only unless you change it in Settings. Saved prizes show as soon as the app opens, and only old ones are read again.
