@@ -35,7 +35,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding;
     private ScrollView scroll;
     private Chart chart;
     private int current;
@@ -298,6 +298,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         battery.addView(two, below(8));
 
         Runnable reread = new Runnable() { public void run() { reread(false); } };
+        holding = column();
+        pages[SNIPES].addView(holding);
         LinearLayout f = panel(pages[SNIPES], null, 0);
         if (!p.contains("lighter")) p.edit().putBoolean("lighter", true).putInt("filterCloses", 60).apply(); // fewer requests by default
         boolean known = false;
@@ -355,7 +357,7 @@ public class MainActivity extends Activity implements Worker.Screen {
 
         LinearLayout set = panel(page, "Alerts", GOLD);
         row(set, "Before battles close", toggle("on", true, "Tell me before battles close"));
-        row(set, "When I lose a prize I held", toggle("slip", true, "Tell me when I lose a prize I held"));
+        row(set, "When a prize I hold is in danger or lost", toggle("slip", true, "Tell me when a prize I hold is in danger or lost"));
         row(set, "When a bar is about to fill", toggle("barsFull", true, "Tell me when health, energy or hunger is about to fill"));
         row(set, "When factory storage fills", toggle("storageFull", true, "Tell me two hours before factory storage is full"));
         row(set, "When steel or another good starts to beat its raw material", toggle("flip", true, "Tell me when a finished good starts or stops beating its raw material"));
@@ -624,11 +626,13 @@ public class MainActivity extends Activity implements Worker.Screen {
     private static String cap(String s) { return s.substring(0, 1).toUpperCase() + s.substring(1); }
 
     // ---- Snipes ----
-    /** Fills the Snipes tab: prizes your health covers, then the rest, then those you hold. */
+    /** Fills the Snipes tab: the prizes you hold, then those your health covers, then the rest. */
     private void renderSnipes(final SharedPreferences p, final Core.Player me) {
         if (current != SNIPES) return;
         snipes.removeAllViews();
         planBox.removeAllViews();
+        holding.removeAllViews();
+        if (me != null) renderHolds(p, me);
         String problem = p.getString("badSnipes", "");
         if (!problem.isEmpty()) note(snipes, problem, RED);
         if (me == null || !p.contains("snipes")) { if (problem.isEmpty()) note(snipes, "Prizes appear here as they load.", TEXT); return; }
@@ -665,15 +669,73 @@ public class MainActivity extends Activity implements Worker.Screen {
             }
             return Long.compare(x.optLong("d"), y.optLong("d"));
         } };
-        java.util.Collections.sort(reach, order); java.util.Collections.sort(far, order); java.util.Collections.sort(held, order);
+        java.util.Collections.sort(reach, order); java.util.Collections.sort(far, order);
         java.util.List<JSONObject> open = new java.util.ArrayList<JSONObject>(reach);
         open.addAll(far);
         renderPlan(p, me, open, held);
         if (unread > 0) note(snipes, unread + (unread == 1 ? " prize list is" : " prize lists are") + " not read yet" + ".", GOLD);
         section(p, "Within your health", GREEN, "Your health covers no prize that fits these filters right now.", reach, me, now, reads);
         section(p, "Needs more health or food", GOLD, null, far, me, now, reads);
-        section(p, "Prizes you hold now", BLUE, null, held, me, now, reads);
         note(snipes, "Prices with ~ come from Settings. The others are recent sales in the game.", DIM);
+    }
+
+    static final String[] RISK = {"CHECKING", "SAFE", "WATCH", "DANGER"};
+    static final int[] RISK_COLOR = {DIM, GREEN, GOLD, RED};
+
+    /** Every prize held in an open battle, whatever the filters, riskiest first. */
+    private void renderHolds(SharedPreferences p, final Core.Player me) {
+        final long now = System.currentTimeMillis();
+        JSONObject holds = Scanner.json(p, "holds");
+        JSONArray pools = Scanner.list(p, "pools");
+        java.util.List<JSONObject> all = new java.util.ArrayList<JSONObject>();
+        for (int i = 0; i < pools.length(); i++) {
+            JSONObject h = holds.optJSONObject(pools.optJSONObject(i).optString("k"));
+            if (h == null || !h.has("t")) continue;
+            try { h.put("c", pools.optJSONObject(i).optLong("c")); } catch (org.json.JSONException e) { continue; }
+            if (h.optLong("c") > now - 10 * Scanner.MIN) all.add(h);
+        }
+        if (all.isEmpty()) return;
+        java.util.Collections.sort(all, new java.util.Comparator<JSONObject>() { public int compare(JSONObject x, JSONObject y) {
+            int k = y.optInt("risk") - x.optInt("risk");
+            return k != 0 ? k : Long.compare(x.optLong("c"), y.optLong("c"));
+        } });
+        LinearLayout box = panel(holding, "Prizes you hold (" + all.size() + ")", all.get(0).optInt("risk") == Core.DANGER ? RED : BLUE);
+        int n = 0;
+        for (JSONObject h : all) {
+            if (++n > 20) { note(box, "And " + (all.size() - 20) + " more.", DIM); break; }
+            int k = Core.rarity(h.optString("i")), risk = h.optInt("risk"), cushion = h.optInt("cush");
+            long closes = h.optLong("c"), lost = h.optLong("lost"), old = (now - h.optLong("at")) / Scanner.MIN;
+            if (n > 1) line(box, 6, 4);
+            LinearLayout r = across();
+            LinearLayout name = column();
+            name.addView(label(SHORT[k] + " " + Core.itemName(h.optString("i")), 14, RARITY_COLOR[k]));
+            name.addView(text(h.optString("t") + (h.optBoolean("w") ? ", whole battle" : ", this round"), 12, DIM));
+            r.addView(name, share(1));
+            LinearLayout state = column();
+            TextView a = label(RISK[risk], 14, RISK_COLOR[risk]), b = text((closes <= now ? "closing now" : "closes in " + left(closes - now)), 12, DIM);
+            a.setGravity(Gravity.RIGHT); b.setGravity(Gravity.RIGHT); b.setSingleLine();
+            state.addView(a); state.addView(b);
+            r.addView(state, new LinearLayout.LayoutParams(dp(110), -2));
+            LinearLayout one = column();
+            one.setMinimumHeight(dp(48));
+            one.addView(r);
+            StringBuilder s = new StringBuilder();
+            if (!h.has("cush")) s.append("Not read closely yet.");
+            else {
+                s.append(cushion == 1 ? "Lost if 1 player passes you." : "Lost if " + cushion + " players pass you.");
+                if (h.optLong("gap") > 0) s.append(" The next needs ").append(Chart.number(h.optLong("gap"))).append(" damage.");
+                if (h.optInt("near") > 0) s.append(" ").append(h.optInt("near")).append(h.optInt("near") == 1 ? " is" : " are").append(" within 3 of your hits.");
+                if (risk == Core.CHECKING) s.append(" Their pace shows after the next reading.");
+                else if (risk == Core.DANGER) s.append(" At this pace, lost at about ").append(Scanner.time(lost)).append(".");
+                else s.append(h.optInt("gain") == 0 ? " Nobody is on pace to pass you before it closes." : " " + h.optInt("gain") + (h.optInt("gain") == 1 ? " is" : " are") + " on pace to pass you before it closes.");
+                s.append(" ").append(Scanner.safer(h, me));
+            }
+            if (old >= 3) s.append(" Read ").append(old).append("m ago.");
+            one.addView(text(s.toString(), 13, risk == Core.DANGER ? TEXT : DIM));
+            one.setOnClickListener(opens(h.optString("l")));
+            box.addView(one);
+        }
+        note(box, "Based on how fast players behind you gained in the last minutes. Someone new can still hit hard at the end, so SAFE is not a promise. Rounds can also run past the time shown.", DIM);
     }
 
     /** The best set of prizes for the health to spend, after ammo, gear wear and any prize given up. */

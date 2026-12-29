@@ -7,7 +7,7 @@ An unofficial Android app for players of War Era. It reads the game's public API
 - **Gear**: whether each piece is worth more as scraps or on the market, whether to open or sell cases, and what crafting costs and sells for
 - **Economy**: what your factories earn, and whether a finished good is worth making compared with its raw material
 - **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave
-- **Alerts**: optional notifications before a round closes, when you lose a prize you held, when a bar or factory storage is about to fill, and when a price passes your limit
+- **Alerts**: optional notifications before a round closes, when a prize you hold is in danger or lost, when a bar or factory storage is about to fill, and when a price passes your limit
 - **Widget**: the next snipe that pays, on your home screen
 
 It is not made or endorsed by War Era.
@@ -79,6 +79,7 @@ The same code built with the same tools should give the same fingerprint. The si
 - **Bars**: topped up once an hour, by a tenth.
 - **Cost of a hit**: one round of ammo, plus 1% wear on the weapon, and on other gear unless the hit is dodged. Wear is the price minus a third of the scrap value, which is what the game gives for gear that wears out.
 - **Plan**: at most one prize from each round and each battle, within the health you have when it closes. Hits in a round also count for its battle.
+- **Prizes you hold**: a prize is lost when enough players pass you to push you below its last place. The app compares two readings, up to about 12 minutes apart, and assumes everyone behind you keeps that pace. DANGER means enough of them pass you before the earliest closing time. WATCH means a cushion of one or two players, half the cushion gaining, or enough players within three of your hits. Someone new can always hit hard at the end.
 - **Scraps**: a piece gives a third of its scraps at the end of its life and all of them when new. A straight line is assumed in between.
 - **Sell or scrap**: the market price is the middle of recent sales within 10 or 20 points of the same condition, or an estimate between the last scraps and the price when new. A real price must differ by 5% and an estimate by 15% before it decides anything.
 - **Cases**: each piece counts for its sale price or its scraps, whichever is more.
@@ -89,3 +90,9 @@ The same code built with the same tools should give the same fingerprint. The si
 ## Licence
 
 MIT. See `LICENSE`.
+
+## Releases
+
+Each version that reaches the `main` branch is published under [Releases](https://github.com/Capitaobanano/loot-alerts/releases) by `.github/workflows/build.yml`, once the owner has added the signing key. The tests must pass, and the app must carry the owner's signature, or nothing is published. A version is published once: to make a new release, raise `versionCode` and `versionName` in `AndroidManifest.xml` and add its notes to `CHANGELOG.md`.
+
+The key is a repository secret named `SIGNING_KEY`: the `key.jks` file as base64 text. Never commit it.

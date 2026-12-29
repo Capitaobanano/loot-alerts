@@ -14,3 +14,49 @@ jobs:
         with:
           name: loot-alerts-unofficial-build
           path: out/Loot Alerts.apk
+
+  # Publishes the signed app once for every new version. Does nothing until the SIGNING_KEY secret exists.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide whether to publish
+        id: check
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          version=$(sed -n 's/.*versionName="\([0-9.]*\)".*/\1/p' AndroidManifest.xml)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -z "$SIGNING_KEY" ]; then echo "::notice::No SIGNING_KEY secret, so nothing is published."
+          elif gh release view "v$version" >/dev/null 2>&1; then echo "::notice::Version $version is already published."
+          else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.check.outputs.go == 'yes'
+        run: sudo apt-get update && sudo apt-get install -y aapt apksigner zipalign dalvik-exchange libandroid-23-java libandroid-json-java openjdk-21-jdk-headless
+      - name: Build with the owner's key
+        if: steps.check.outputs.go == 'yes'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          printf '%s' "$SIGNING_KEY" | base64 -d -i > key.jks
+          bash build.sh
+          rm key.jks
+          # The signature phones already know. Another one could not update an installed app.
+          apksigner verify --print-certs "out/Loot Alerts.apk" | grep -q 547a60e24671d14da78f297cee1f6cc4ef039ebe56f751a1a693f227ad231390
+      - name: Publish
+        if: steps.check.outputs.go == 'yes'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          cp "out/Loot Alerts.apk" "Loot-Alerts-$VERSION.apk"
+          awk -v v="## $VERSION " 'index($0, "## ") == 1 { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
+          printf '\nCode fingerprint (SHA-256 of classes.dex): `%s`\n' "$(sha256sum out/classes.dex | cut -d' ' -f1)" >> notes.md
+          gh release create "v$VERSION" "Loot-Alerts-$VERSION.apk" --title "Loot Alerts $VERSION" --notes-file notes.md --target "$GITHUB_SHA"

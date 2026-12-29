@@ -278,9 +278,22 @@ final class Scanner {
             int before = old == null ? 0 : Core.rarity(old.optString("i")), held = Core.rarity(code);
             if (held == 0 && before == 0) return;
             if (held < before && depth > before) return; // not read far enough down to be sure
-            if (held > 0) all.put(k, new JSONObject().put("i", code).put("at", now)); else all.remove(k);
-            p.edit().putString("holds", all.toString()).apply();
             Core.Player me = player(p);
+            if (held > 0) {
+                JSONObject g = depth <= held ? Core.guard(pool.ranking, user, now, closes, me == null ? 0 : 3 * me.perHit(), old)
+                        : before == held ? new JSONObject(old.toString()) : new JSONObject(); // not read far enough down
+                g.put("i", code).put("at", now).put("w", pool.whole).put("t", pool.battle.attacker + " vs " + pool.battle.defender).put("l", pool.battle.link());
+                boolean told = before == held && old.optBoolean("told") && g.optInt("risk") != Core.SAFE;
+                if (g.optInt("risk") == Core.DANGER && !told && held >= before && me != null && p.getBoolean("slip", true) && closes > now && !quiet(p, now)) {
+                    told = true;
+                    show(c, CHANNEL, ("slip" + k).hashCode(), "Your " + Core.RARITY[held] + " " + Core.itemName(code) + " is in danger",
+                            "At this pace you lose it at about " + time(g.optLong("lost")) + ".",
+                            pool.battle.attacker + " vs " + pool.battle.defender + (pool.whole ? ", whole battle" : ", this round") + ", closes " + time(closes) + " at the earliest\n"
+                            + safer(g, me) + "\n" + healthText(me, closes), pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN));
+                }
+                all.put(k, g.put("told", told));
+            } else all.remove(k);
+            p.edit().putString("holds", all.toString()).apply();
             if (held >= before || me == null || !p.getBoolean("slip", true) || closes < now || quiet(p, now)) return;
             Core.Prize back = null;
             for (Core.Prize z : Core.prizes(pool.ranking, user, before, Long.MAX_VALUE, pool.whole)) if (back == null || z.extra < back.extra) back = z;
@@ -290,6 +303,13 @@ final class Scanner {
                     pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN));
         }
     }
+
+    /** What it takes to be safer, or how things stand if the player is first. */
+    static String safer(JSONObject g, Core.Player me) {
+        int n = g.optInt("upN");
+        return n == 0 ? "You are first." : cap(me.hitsText(g.optLong("up"))) + " would move you up " + n + (n == 1 ? " place." : " places.");
+    }
+    private static String cap(String s) { return s.substring(0, 1).toUpperCase() + s.substring(1); }
 
     /** Checks held prizes in battles closing within the hour, and battles the player has just fought in. Returns when to look again. */
     private static long watch(Context c, Core core, List<Core.Battle> battles, String user, long now, long until) throws Exception {
@@ -305,8 +325,9 @@ final class Scanner {
             JSONObject h = holds.optJSONObject(k);
             long left = pool.closesAt() - now;
             if (h != null) kept.put(k, h);
-            if (left > 60 * MIN) { if (h != null) next = Math.min(next, pool.closesAt() - 60 * MIN); continue; }
-            boolean look = h != null && now - h.optLong("at") >= Core.watchEvery(left) - 20000;
+            boolean bare = h != null && !h.has("cush"); // never read far enough down to say how safe it is
+            if (left > 60 * MIN && !bare) { if (h != null) next = Math.min(next, pool.closesAt() - 60 * MIN); continue; }
+            boolean look = bare || h != null && now - h.optLong("at") >= Core.watchEvery(left) - 20000;
             if (System.currentTimeMillis() > until) { all = false; if (h != null) next = Math.min(next, now + MIN); continue; }
             if (h == null && fresh) look = own.damage(pool.battle.id) > 0;
             if (look) {

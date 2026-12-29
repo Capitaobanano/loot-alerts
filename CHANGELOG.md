@@ -1,5 +1,12 @@
 # Changes
 
+## 3.2 (29 December 2026)
+
+- New: "Prizes you hold" at the top of the Snipes tab. For each prize it shows how many players must pass you before you lose it, how much damage the next one needs, whether players are on pace to pass you before it closes, and how many hits would move you up. The riskiest comes first.
+- New alert: a prize you hold is in danger, sent before you lose it.
+- Fixed: the alert for a lost prize could name the wrong piece.
+- For developers: GitHub can publish the signed app by itself for every new version. See "Releases" in the README.
+
 ## 3.1 (29 December 2026)
 
 - Fixed: prize lists went missing for battles you had not fought in. The game answers "not found" there, and the app took that for a failed read.

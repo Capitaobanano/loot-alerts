@@ -989,6 +989,60 @@ final class Core {
     }
     /** Which side a finished good is on: 1 it beats its raw material, -1 it does not, or the side it was on if they are within 1%. */
     static int side(double ratio, int before) { return ratio >= 1.01 ? 1 : ratio <= 0.99 ? -1 : before; }
+    // ---- how safe a held prize is ----
+    static final int CHECKING = 0, SAFE = 1, WATCH = 2, DANGER = 3;
+    private static final long PACE = 90000; // shortest time between two readings that says anything about pace
+
+    /**
+     * How close the player is to losing a held prize. The ranking must be read down past the last prize of that rarity.
+     * cush: players who must pass before it is lost. gap: damage the next one needs. upN, up: places that can be gained and
+     * the damage for it. gain: players who pass by closing time at their pace. lost: when enough of them have passed, or 0.
+     * risk is one of the four above. It is never SAFE while enough players are within a few hits (few, in damage). Pace compares with a reading from up to about 12 minutes ago, kept in the result.
+     */
+    static JSONObject guard(List<Entry> ranking, String userId, long now, long closes, double few, JSONObject before) throws JSONException {
+        int me = -1, cushion = 1;
+        for (int i = 0; i < ranking.size() && me < 0; i++) if (ranking.get(i).user.equals(userId)) me = i;
+        JSONObject o = new JSONObject();
+        if (me < 0) return o;
+        Entry own = ranking.get(me);
+        for (int i = me + 1; i < ranking.size(); i++) if (rarity(ranking.get(i).code) >= rarity(own.code)) cushion++;
+        List<Entry> below = ranking.subList(me + 1, Math.min(ranking.size(), me + 1 + Math.max(60, cushion + 20)));
+        int up = Math.min(5, me);
+        o.put("cush", cushion).put("gap", below.isEmpty() ? -1 : (long) (own.value - below.get(0).value) + 1)
+                .put("upN", up).put("up", up == 0 ? 0 : (long) (ranking.get(me - up).value - own.value) + 1);
+
+        JSONObject v = new JSONObject();
+        for (Entry e : below) v.put(e.user, e.value);
+        JSONObject read = new JSONObject().put("at", now).put("v", v).put("low", below.isEmpty() ? 0 : below.get(below.size() - 1).value);
+        JSONObject base = before == null ? null : before.optJSONObject("base"), last = before == null ? null : before.optJSONObject("last");
+        if (base == null) base = read;
+        else if (now - base.getLong("at") > 12 * 60000L && last != null && now - last.getLong("at") >= PACE) base = last;
+        o.put("base", base).put("last", read);
+
+        int near = 0;
+        for (Entry e : below) if (own.value - e.value < few) near++;
+        o.put("near", near);
+        long dt = now - base.getLong("at"), left = Math.max(0, closes - now);
+        if (dt < PACE) { // no pace yet, so keep what an earlier reading said if the place is the same
+            boolean same = before != null && before.optInt("cush") == cushion && before.optInt("risk") != CHECKING;
+            return o.put("risk", same ? before.getInt("risk") : CHECKING).put("lost", same ? before.optLong("lost") : 0).put("gain", same ? before.optInt("gain") : 0);
+        }
+        List<Double> passes = new ArrayList<Double>(); // time until each player below passes, at their pace since the base reading
+        JSONObject then = base.getJSONObject("v");
+        for (Entry e : below) {
+            double was = then.has(e.user) ? then.getDouble(e.user) : Math.min(e.value, base.getDouble("low")); // came from further down
+            double pace = (e.value - was) / dt;
+            if (pace > 0) passes.add((own.value - e.value + 1) / pace);
+        }
+        Collections.sort(passes);
+        int gaining = 0;
+        for (double t : passes) if (t <= left) gaining++;
+        double lost = passes.size() >= cushion ? passes.get(cushion - 1) : Double.MAX_VALUE;
+        // A round can run past its earliest closing time, so a loss soon after it still needs watching.
+        int risk = lost <= left ? DANGER : cushion <= 2 || near >= cushion || gaining * 2 >= cushion || lost <= left * 1.5 ? WATCH : SAFE;
+        return o.put("risk", risk).put("lost", lost < 7 * 24 * 3600000.0 ? now + (long) lost : 0).put("gain", gaining);
+    }
+
     /** How often a prize the player holds is checked. */
     static long watchEvery(long closesIn) { return closesIn < 10 * 60000L ? 2 * 60000L : closesIn < 30 * 60000L ? 5 * 60000L : 10 * 60000L; }
 
@@ -1131,7 +1185,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.1 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.2 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
