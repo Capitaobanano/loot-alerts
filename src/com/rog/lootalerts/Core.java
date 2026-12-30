@@ -59,6 +59,7 @@ final class Core {
         double[][] bars = new double[BARS.length][]; // {now, most, refill an hour}, or null if unknown
         double[] grown = new double[GROWN.length]; // see GROWN
         JSONObject cases = new JSONObject(); // what the player's own cases gave: {case1: {common: 42, ...}, ...}
+        double week; // damage in this week's ranking
         long created; // when the account was made
         long at; // when the bars were read
 
@@ -94,6 +95,8 @@ final class Core {
                 g[ITEMS] = w.optDouble("items", 0); g[GEAR] = w.optDouble("equipments", 0) + w.optDouble("weapons", 0);
             }
             g[DAMAGE] = p.fought;
+            JSONObject wk = ranks == null ? null : ranks.optJSONObject("weeklyUserDamages");
+            p.week = wk == null ? 0 : wk.optDouble("value", 0);
             g[XP] = lv == null ? 0 : lv.optDouble("totalXp", 0);
             g[WORKS] = st == null ? 0 : st.optDouble("worksCount", 0);
             g[CASES] = opened(st, "case1") + opened(st, "case2");
@@ -143,7 +146,7 @@ final class Core {
             return new JSONObject().put("id", id).put("name", name).put("level", level).put("attack", attack)
                     .put("precision", precision).put("crit", crit).put("critDamage", critDamage).put("armor", armor)
                     .put("dodge", dodge).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
-                    .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases);
+                    .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases).put("week", week);
         }
         private JSONArray saveGrown() throws JSONException { JSONArray a = new JSONArray(); for (double v : grown) a.put(v); return a; }
         private JSONArray saveBars() throws JSONException {
@@ -161,6 +164,7 @@ final class Core {
                 p.health = o.getDouble("health"); p.maxHealth = o.getDouble("maxHealth"); p.regen = o.getDouble("regen"); p.at = o.getLong("at");
                 p.fought = o.optDouble("fought", 0);
                 p.created = o.optLong("created", 0);
+                p.week = o.optDouble("week", 0);
                 if (o.optJSONObject("cases") != null) p.cases = o.getJSONObject("cases");
                 JSONArray g = o.optJSONArray("grown");
                 for (int i = 0; g != null && i < p.grown.length; i++) p.grown[i] = g.optDouble(i, 0);
@@ -1116,6 +1120,110 @@ final class Core {
     }
     /** Which side a finished good is on: 1 it beats its raw material, -1 it does not, or the side it was on if they are within 1%. */
     static int side(double ratio, int before) { return ratio >= 1.01 ? 1 : ratio <= 0.99 ? -1 : before; }
+    // ---- weekly league ----
+    /** The league runs from Monday 00:00 to Sunday 24:00 UTC. */
+    static long weekStart(long now) { long d = now / DAY; return (d - (d + 3) % 7) * DAY; }
+
+    /** What places 1 to 8 pay compared with the first, from a Level 5 league: 150, 105, 75, 54, 42, 30, 21 and 15 coins. */
+    static final double[] LEAGUE_COINS = {1, 0.7, 0.5, 0.36, 0.28, 0.2, 0.14, 0.1}, LEAGUE_CASES = {1, 0.75, 0.5}, LEAGUE_ELITE = {1, 0.5};
+    static int prize(double first, double[] shares, int place) { return place < 1 || place > shares.length ? 0 : (int) Math.round(first * shares[place - 1]); }
+
+    /** Share of full health one cooked fish gives back, the most any food does. */
+    static final double FOOD = 0.2;
+    /** Hits a player could make until a time by spending all health and food, refills included. */
+    static int hitsUntil(Player p, long now, long end) {
+        double h = p.healthAt(now) + p.regen * hourMarks(now, end);
+        if (p.bars[2] != null) h += (p.barAt(2, now) + p.bars[2][2] * hourMarks(now, end)) * FOOD * p.maxHealth;
+        return (int) Math.floor(h / p.healthPerHit());
+    }
+
+    /** The first hour at which a player's health and food are enough for some damage, or 0 if not before the end. */
+    static long enoughAt(Player p, long damage, long now, long end) {
+        for (long t = now; t <= end; t = (t / HOUR + 1) * HOUR) if (hitsUntil(p, now, t) * p.perHit() >= damage) return t;
+        return 0;
+    }
+
+    /** One player in the league group. */
+    static final class Rival {
+        String id, name; Player p; double week, pace; /* damage per millisecond */ long at;
+        JSONObject gear; boolean me;
+        double at(long now, long t) { return week + pace * Math.max(0, t - now); }
+        double most(long now, long end) { return week + (p == null ? 0 : hitsUntil(p, now, end) * p.perHit()); }
+    }
+
+    /** Damage per millisecond: over the last day if readings go back at least 12 hours, or else since the week or the account began. */
+    static double pace(JSONArray readings, double week, long now, long created) {
+        for (int i = 0; readings != null && i < readings.length(); i++) {
+            JSONArray r = readings.optJSONArray(i);
+            long age = r == null ? 0 : now - r.optLong(0);
+            if (age <= DAY + HOUR && age >= 12 * HOUR && r.optLong(0) >= weekStart(now)) return Math.max(0, week - r.optDouble(1)) / age;
+        }
+        return week / Math.max(6 * HOUR, now - Math.max(weekStart(now), created));
+    }
+    /** Keeps about one reading an hour for a day. */
+    static JSONArray addWeekReading(JSONArray before, double week, long now) throws JSONException {
+        JSONArray out = new JSONArray();
+        long last = 0;
+        for (int i = 0; before != null && i < before.length(); i++) {
+            JSONArray r = before.getJSONArray(i);
+            if (r.getLong(0) < weekStart(now) || now - r.getLong(0) > DAY + HOUR) continue;
+            out.put(r); last = r.getLong(0);
+        }
+        if (now - last >= HOUR - 60000) out.put(new JSONArray().put(now).put(week));
+        return out;
+    }
+
+    /** Best first. */
+    static void rank(List<Rival> group) {
+        Collections.sort(group, new Comparator<Rival>() { public int compare(Rival p, Rival q) { return Double.compare(q.week, p.week); } });
+    }
+    static final int NOW = 0, AT_PACE = 1, AT_MOST = 2;
+    /**
+     * Damage the player still has to do for a place. NOW: to be there this moment. AT_PACE: to be there at the end if
+     * everyone else keeps their pace. AT_MOST: to be there at the end whatever the others do with their health and food.
+     */
+    static long forPlace(List<Rival> group, int place, int how, long now, long end) {
+        List<Double> others = new ArrayList<Double>();
+        double mine = 0;
+        for (Rival r : group) if (r.me) mine = r.week; else others.add(how == NOW ? r.week : how == AT_PACE ? r.at(now, end) : r.most(now, end));
+        Collections.sort(others, Collections.reverseOrder());
+        return place > others.size() ? 0 : (long) Math.max(0, Math.floor(others.get(place - 1) - mine) + 1);
+    }
+    static int place(List<Rival> group) {
+        int n = 1; double mine = 0;
+        for (Rival r : group) if (r.me) mine = r.week;
+        for (Rival r : group) if (!r.me && r.week > mine) n++;
+        return n;
+    }
+    /** When two players meet at their paces, or 0 if they do not before the end. */
+    static long meet(Rival ahead, Rival behind, long now, long end) {
+        double closing = behind.pace - ahead.pace;
+        if (closing <= 0) return 0;
+        double t = (ahead.week - behind.week + 1) / closing;
+        return t > end - now ? 0 : now + (long) Math.max(0, t);
+    }
+    /** How dangerous a player behind is: DANGER passes at the current paces, WATCH could with all health and food, SAFE cannot. */
+    static int threat(Rival me, Rival other, long now, long end) {
+        return other.week > me.week ? CHECKING : meet(me, other, now, end) > 0 ? DANGER : other.most(now, end) > me.week ? WATCH : SAFE;
+    }
+
+    /** The player with exactly this name, a profile link or an id: {id, name}, or null. */
+    String[] rival(String text) throws IOException, JSONException {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:^|/)([0-9a-f]{24})(?:$|[/?#])").matcher(text);
+        if (m.find()) {
+            Object u = call("user.getUserLite", new JSONObject().put("userId", m.group(1)));
+            return u instanceof JSONObject ? new String[]{m.group(1), ((JSONObject) u).optString("username")} : null;
+        }
+        for (String[] one : search(text, text)) if (one[1].equalsIgnoreCase(text)) return one;
+        return null;
+    }
+    /** Splits typed or pasted names. */
+    static List<String> names(String text) {
+        List<String> out = new ArrayList<String>();
+        for (String s : text.split("[,;\\n\\t]+")) { s = s.trim().replaceFirst("^#\\d+\\s+", ""); if (!s.isEmpty() && !out.contains(s) && out.size() < 15) out.add(s); }
+        return out;
+    }
+
     // ---- how safe a held prize is ----
     static final int CHECKING = 0, SAFE = 1, WATCH = 2, DANGER = 3;
     private static final long PACE = 90000; // shortest time between two readings that says anything about pace
@@ -1312,7 +1420,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.6 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.7 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

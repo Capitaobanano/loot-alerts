@@ -80,6 +80,7 @@ final class Worker {
             round(c);
         }
     }
+    static volatile boolean leagueFirst;
     static void stopBackground() { stop = true; }
 
     private static final class Stopped extends java.io.IOException { Stopped() { super("Stopped"); } }
@@ -138,6 +139,11 @@ final class Worker {
             } catch (Exception e) { serious(e); }
             tell();
 
+            // With the League tab open or new names to find, the league goes before the long prize lists.
+            JSONArray ask = Scanner.league(c).optJSONArray("ask");
+            boolean first = leagueFirst || ask != null && ask.length() > 0;
+            if (first) league(c, core, me, hard);
+            doing = "Checking battles…";
             List<Core.Battle> battles = null;
             long read = 0;
             try {
@@ -166,6 +172,7 @@ final class Worker {
                 try { Scanner.followFights(c, core, user, battles, System.currentTimeMillis()); } catch (Exception e) { serious(e); }
                 tell();
             }
+            if (!first && !enough(started)) league(c, core, me, hard);
             if (p.contains("apiKey") && !Core.keyRefused) withKey(c, core, user, started);
             said = "Last loaded at " + Scanner.time(System.currentTimeMillis());
         } catch (Stopped e) { said = "Paused at " + Scanner.time(System.currentTimeMillis()) + " because the phone stopped it"; }
@@ -182,6 +189,56 @@ final class Worker {
 
     /** Whether something read at a time is due again. Ages are in seconds: with the app open, and without. */
     private static boolean due(long at, long now, boolean hard, long open, long closed) { return now - at > (hard ? 5 : inFront() ? open : closed) * 1000; }
+
+    /** Looks up new rivals and reads everyone in the league group: damage and build often, gear now and then. */
+    private static void league(Context c, Core core, Core.Player me, boolean hard) throws Exception {
+        long now = System.currentTimeMillis();
+        JSONObject o = Scanner.league(c);
+        JSONArray ask = o.optJSONArray("ask"), rivals = o.optJSONArray("rivals");
+        if (me == null || rivals == null) return;
+        boolean fresh = ask != null && ask.length() > 0;
+        if (fresh) {
+            doing = "Finding your league rivals";
+            tell();
+            JSONArray lost = new JSONArray(), later = new JSONArray();
+            for (int i = 0; i < ask.length(); i++) {
+                String[] r = null;
+                try { r = core.rival(ask.getString(i)); if (r == null) lost.put(ask.getString(i)); }
+                catch (Core.NotFound e) { lost.put(ask.getString(i)); }
+                catch (Exception e) { serious(e); later.put(ask.getString(i)); }
+                boolean twice = r != null && r[0].equals(me.id);
+                for (int j = 0; r != null && j < rivals.length(); j++) twice |= rivals.getJSONObject(j).getString("id").equals(r[0]);
+                if (r != null && !twice) rivals.put(new JSONObject().put("id", r[0]).put("name", r[1]));
+            }
+            synchronized (Scanner.LOG) {
+                JSONObject now2 = Scanner.league(c);
+                if (!String.valueOf(now2.opt("ask")).equals(String.valueOf(ask))) return; // the names were changed meanwhile
+                Scanner.saveLeague(c, now2.put("rivals", rivals).put("ask", later).put("lost", lost));
+            }
+        } else if (!due(o.optLong("read"), now, hard, 180, 1800)) return;
+        doing = "Reading your league";
+        JSONObject data = o.optJSONObject("data") == null ? new JSONObject() : o.getJSONObject("data"), next = new JSONObject();
+        boolean gear = due(o.optLong("gearAt"), now, false, 1800, 10800);
+        JSONObject mine = data.optJSONObject(me.id);
+        next.put(me.id, new JSONObject().put("r", Core.addWeekReading(mine == null ? null : mine.optJSONArray("r"), me.week, now)));
+        for (int i = 0; i < rivals.length(); i++) {
+            String id = rivals.getJSONObject(i).getString("id");
+            JSONObject d = data.optJSONObject(id) == null ? new JSONObject() : data.getJSONObject(id);
+            try {
+                Core.Player r = core.player(id, now);
+                d.put("p", r.save()).put("week", r.week).put("at", now).put("r", Core.addWeekReading(d.optJSONArray("r"), r.week, now));
+                if (gear || !d.has("gear")) d.put("gear", core.worn(id));
+            } catch (Exception e) { serious(e); }
+            next.put(id, d);
+        }
+        synchronized (Scanner.LOG) {
+            JSONObject a = Scanner.league(c);
+            if (gear) a.put("gearAt", now);
+            Scanner.saveLeague(c, a.put("data", next).put("read", now));
+        }
+        Scanner.leagueAlerts(c, now);
+        tell();
+    }
 
     /** What an API key adds: the player's own records, what cases give, and real gear sales. All of it changes slowly. */
     private static void withKey(Context c, Core core, String user, long started) throws Exception {

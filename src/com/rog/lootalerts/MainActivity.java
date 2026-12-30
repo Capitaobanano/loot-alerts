@@ -26,23 +26,24 @@ public class MainActivity extends Activity implements Worker.Screen {
     static final int[] RARITY_COLOR = {0, DIM, 0xFF4CC38A, BLUE, PURPLE, GOLD, RED};
     static final String[] SHORT = {"", "Com", "Unc", "Rare", "Epic", "Leg", "Mythic"};
     static final int[] CLOSES = {0, 5, 15, 30, 60};
-    static final String[] TABS = {"Snipes", "Battles", "Gear", "Growth", "Economy", "Settings"};
-    static final int[] TAB_COLOR = {GOLD, RED, PURPLE, GREEN, GOLD, BLUE};
-    static final int SNIPES = 0, BATTLES = 1, GEAR = 2, GROWTH = 3, ECONOMY = 4, SETTINGS = 5;
+    static final String[] TABS = {"Snipes", "Battles", "League", "Gear", "Growth", "Eco", "Set"};
+    static final int[] TAB_COLOR = {GOLD, RED, BLUE, PURPLE, GREEN, GOLD, BLUE};
+    static final int SNIPES = 0, BATTLES = 1, LEAGUE = 2, GEAR = 3, GROWTH = 4, ECONOMY = 5, SETTINGS = 6;
+    private static final float[] TAB_WIDTH = {49, 55, 51, 42, 55, 40, 40};
     private final android.os.Handler clock = new android.os.Handler();
     private final Runnable minute = new Runnable() { public void run() { render(); clock.postDelayed(this, 30000); } };
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote;
     private ScrollView scroll;
     private Chart chart;
     private int current;
     private long drawn; private boolean waiting; // when the screen was last drawn, and whether a drawing is on its way
     private TextView status, strip, keyState, graphNote, loadState, playerName;
     private TextView maxNote; // the hit limit in damage
-    private EditText max, alertPrice, addStat, addCrit;
+    private EditText max, alertPrice, addStat, addCrit, rivals;
     private Button check;
 
     // ---- building blocks ----
@@ -240,8 +241,9 @@ public class MainActivity extends Activity implements Worker.Screen {
             tabs[i].setGravity(Gravity.CENTER);
             tabs[i].setMinHeight(dp(48));
             tabs[i].setOnClickListener(new View.OnClickListener() { public void onClick(View v) { tab(n); } });
-            LinearLayout.LayoutParams lp = share(1);
-            if (i > 0) lp.leftMargin = dp(4);
+            LinearLayout.LayoutParams lp = share(TAB_WIDTH[i]);
+            if (i > 0) lp.leftMargin = dp(3);
+            tabs[i].setContentDescription(i == SETTINGS ? "Settings" : i == ECONOMY ? "Economy" : TABS[i]);
             bar.addView(tabs[i], lp);
             pages[i] = column();
         }
@@ -271,6 +273,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         buildSnipes(p);
         list = column();
         pages[BATTLES].addView(list);
+        buildLeague(p);
         buildGear(p);
         buildGrowth();
         factories = column(); goods = column();
@@ -331,7 +334,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         tiles = column();
         pages[GROWTH].addView(tiles);
         LinearLayout l = panel(pages[GROWTH], "Snipe profit", GOLD);
-        choose(l, null, new String[]{"24 h", "7 days", "30 days", "All"}, new int[]{1, 7, 30, 0}, "logDays", 7, new int[]{GOLD}, null);
+        choose(l, null, new String[]{"Today", "24 h", "7 days", "30 days", "All"}, new int[]{-1, 1, 7, 30, 0}, "logDays", 7, new int[]{GOLD}, null);
         logBox = column();
         l.addView(logBox);
         LinearLayout g = panel(pages[GROWTH], "Growth", GREEN);
@@ -359,6 +362,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         LinearLayout set = panel(page, "Alerts", GOLD);
         row(set, "Before battles close", toggle("on", true, "Tell me before battles close"));
         row(set, "When a prize I hold is in danger or lost", toggle("slip", true, "Tell me when a prize I hold is in danger or lost"));
+        row(set, "When I may lose, or lose, my league place", toggle("league", true, "Tell me when I may lose or lose my league place"));
         row(set, "When a bar is about to fill", toggle("barsFull", true, "Tell me when health, energy or hunger is about to fill"));
         row(set, "When factory storage fills", toggle("storageFull", true, "Tell me two hours before factory storage is full"));
         row(set, "When steel or another good starts to beat its raw material", toggle("flip", true, "Tell me when a finished good starts or stops beating its raw material"));
@@ -563,6 +567,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void tab(int n) {
         boolean moved = current != n;
         current = n;
+        Worker.leagueFirst = n == LEAGUE;
         for (int i = 0; i < TABS.length; i++) {
             pages[i].setVisibility(i == n ? View.VISIBLE : View.GONE);
             int color = TAB_COLOR[i];
@@ -579,6 +584,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         SharedPreferences p = Scanner.prefs(this);
         if (current == SNIPES) renderSnipes(p, Scanner.player(p));
         else if (current == BATTLES) renderBattles(p);
+        else if (current == LEAGUE) renderLeague(p);
         else if (current == GEAR) { renderGear(p); renderCases(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
         else if (current == ECONOMY) { renderFactories(p); renderPriceAlerts(p); renderGoods(p); }
@@ -903,6 +909,187 @@ public class MainActivity extends Activity implements Worker.Screen {
         note(list, "The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.", DIM);
     }
 
+    // ---- League ----
+    private void buildLeague(final SharedPreferences p) {
+        leagueBox = column();
+        pages[LEAGUE].addView(leagueBox);
+        LinearLayout box = panel(pages[LEAGUE], "Your group this week", BLUE);
+        leagueNote = column();
+        box.addView(leagueNote);
+        rivals = new EditText(this);
+        rivals.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        style(rivals, "Names, separated by commas", "Names of the other players in your league group");
+        rivals.setSingleLine(false);
+        rivals.setMinLines(3);
+        rivals.setGravity(Gravity.TOP);
+        rivals.setPadding(dp(10), dp(8), dp(10), dp(8));
+        JSONArray known = Scanner.league(this).optJSONArray("rivals");
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; known != null && i < known.length(); i++) s.append(i == 0 ? "" : ", ").append(known.optJSONObject(i).optString("name"));
+        rivals.setText(s.toString());
+        box.addView(rivals, below(8));
+        box.addView(button("Save names", new View.OnClickListener() { public void onClick(View v) {
+            Scanner.leagueNames(MainActivity.this, Core.names(rivals.getText().toString()));
+            if (Scanner.any(MainActivity.this)) Scanner.start(MainActivity.this);
+            render();
+            reread(false);
+        } }), below(8));
+        LinearLayout pay = panel(pages[LEAGUE], "What first place pays", GOLD);
+        note(pay, "Copy these from the League tab in the game. The other places follow from them. The starting numbers are from a Level 5 league.", DIM);
+        LinearLayout r = new LinearLayout(this);
+        String[] names = {"Coins", "Cases", "Elite cases"}, keys = {"leagueCoins", "leagueCases", "leagueElite"};
+        int[] start = {150, 16, 2};
+        for (int i = 0; i < 3; i++) {
+            final String key = keys[i];
+            LinearLayout.LayoutParams lp = share(1);
+            if (i > 0) lp.leftMargin = dp(8);
+            r.addView(named(names[i], field(p.getInt(key, start[i]), "0", names[i] + " for first place", 6, new Number() { public void changed(int v) { p.edit().putInt(key, v).apply(); if (current == LEAGUE) renderLeague(p); } })), lp);
+        }
+        pay.addView(r, below(8));
+    }
+
+    private static String nth(int n) { return n + (n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th"); }
+
+    private void renderLeague(final SharedPreferences p) {
+        leagueBox.removeAllViews(); leagueNote.removeAllViews();
+        long now = System.currentTimeMillis(), end = Core.weekStart(now) + 7 * Core.DAY;
+        Core.Player me = Scanner.player(p);
+        JSONObject o = Scanner.league(this);
+        JSONArray lost = o.optJSONArray("lost"), ask = o.optJSONArray("ask");
+        java.util.List<Core.Rival> all = me == null ? new java.util.ArrayList<Core.Rival>() : Scanner.group(this, me, now);
+        note(leagueNote, "War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game. Groups change every Monday at 00:00 UTC, and the list then starts empty.", DIM);
+        if (ask != null && ask.length() > 0) note(leagueNote, "Looking up " + ask.length() + (ask.length() == 1 ? " name…" : " names…"), GOLD);
+        for (int i = 0; lost != null && i < lost.length(); i++) note(leagueNote, "No player is called \"" + lost.optString(i) + "\". Check the spelling.", RED);
+        if (all.size() < 2) {
+            LinearLayout box = panel(leagueBox, "Weekly league", BLUE);
+            note(box, me == null ? "Your league appears here once your stats are loaded." : "Add the players in your group below. The app then follows their damage, build and gear, and works out what each place takes.", TEXT);
+            return;
+        }
+        Core.Rival mine = null;
+        for (Core.Rival r : all) if (r.me) mine = r;
+        final int place = Core.place(all);
+        double each = Scanner.hitCost(p, me);
+        int myHits = Core.hitsUntil(me, now, end);
+        double myMost = myHits * me.perHit();
+
+        LinearLayout box = panel(leagueBox, "Weekly league", BLUE);
+        LinearLayout sum = across();
+        fact(sum, "Your place", nth(place) + " of " + all.size(), place <= 3 ? GOLD : TEXT);
+        fact(sum, "Damage", Core.brief(Math.round(mine.week)), TEXT);
+        fact(sum, "Ends in", (end - now >= Core.DAY ? (end - now) / Core.DAY + "d " + (end - now) % Core.DAY / Core.HOUR + "h" : left(end - now)), TEXT);
+        box.addView(sum, below(8));
+        if (all.size() < 10) note(box, "You entered " + (all.size() - 1) + " of 9 rivals. Places can be wrong until all are in.", GOLD);
+        long keep = Core.forPlace(all, place, Core.AT_PACE, now, end), sure = Core.forPlace(all, place, Core.AT_MOST, now, end);
+        note(box, "To still be " + nth(place) + " at the end: " + (keep == 0 ? "nothing more, if everyone keeps their pace." : me.needText(keep) + " more, if everyone keeps their pace."), keep == 0 ? GREEN : TEXT);
+        note(box, sure == 0 ? "Nobody behind you can catch up any more, even with all their health and food." : "To be out of everyone's reach: " + me.needText(sure) + " more." + (sure > myMost ? " That is more than your health and food allow." : ""), sure == 0 ? GREEN : TEXT);
+        for (int k = place - 1; k >= 1; k = k > 1 ? 1 : 0) {
+            long d = Core.forPlace(all, k, Core.NOW, now, end), by = Core.enoughAt(me, d, now, end);
+            note(box, "To pass " + nth(k) + " now: " + me.needText(d) + ". " + (by == 0 ? "Your health and food do not allow that before the end." : by == now ? "You have the health and food for it now." : "Your health and food allow that from " + Scanner.day(by) + "."), TEXT);
+        }
+        note(box, "Until the end you can do about " + Core.need(Math.round(myMost)) + " more damage (" + myHits + " hits) with all your health and food. Your pace is " + Core.brief(Math.round(mine.pace * Core.DAY)) + " a day.", DIM);
+
+        LinearLayout t = panel(leagueBox, "What each place takes", GOLD);
+        LinearLayout h = across();
+        h.addView(label("Place", 12, DIM), share(1));
+        cell(label("Pays", 12, DIM), h, 62); cell(label("Take now", 12, DIM), h, 82); cell(label("Hold to end", 12, DIM), h, 88);
+        t.addView(h);
+        double c1 = Scanner.price(p, "case1"), c2 = Scanner.price(p, "case2"), best = 0;
+        int bestPlace = 0;
+        for (int k = 8; k >= 1; k--) {
+            double pays = pays(p, k, c1, c2);
+            long hold = Core.forPlace(all, k, Core.AT_PACE, now, end);
+            double net = pays - me.hitsFor(hold) * each * (hold == 0 ? 0 : 1);
+            if (hold <= myMost && net > best) { best = net; bestPlace = k; }
+        }
+        for (int k = 1; k <= 8; k++) {
+            long take = Core.forPlace(all, k, Core.NOW, now, end), hold = Core.forPlace(all, k, Core.AT_PACE, now, end);
+            boolean far = hold > myMost;
+            line(t, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(48));
+            LinearLayout name = column();
+            name.addView(label(nth(k), 14, k == place ? GREEN : k <= 3 ? GOLD : TEXT));
+            if (k == place) name.addView(text("you", 12, GREEN));
+            else if (far) name.addView(text("too far", 12, RED));
+            else if (k == bestPlace) name.addView(text("best value", 12, GOLD));
+            r.addView(name, share(1));
+            int cases = Core.prize(p.getInt("leagueCases", 16), Core.LEAGUE_CASES, k), elite = Core.prize(p.getInt("leagueElite", 2), Core.LEAGUE_ELITE, k);
+            two(r, amount(pays(p, k, c1, c2)), cases + elite == 0 ? "" : cases + (elite > 0 ? "+" + elite : "") + " cases", 62, TEXT);
+            two(r, take == 0 ? "0" : Core.need(take), take == 0 ? "" : Core.need(me.hitsFor(take)) + (me.hitsFor(take) == 1 ? " hit" : " hits"), 82, take == 0 ? GREEN : TEXT);
+            two(r, hold == 0 ? "0" : Core.need(hold), hold == 0 ? "" : Core.need(me.hitsFor(hold)) + (me.hitsFor(hold) == 1 ? " hit" : " hits"), 88, hold == 0 ? GREEN : far ? RED : TEXT);
+            t.addView(r);
+        }
+        if (bestPlace > 0) note(t, "Best value: " + nth(bestPlace) + ", worth about " + amount(best) + " coins after ammo and gear wear.", GOLD);
+        note(t, "Pays is in coins, with cases at today's price. Take now is the damage to be there this moment. Hold to end also covers what the others will add at their pace. Hits are averages, so watch the damage.", DIM);
+
+        LinearLayout g = panel(leagueBox, "Your rivals", RED);
+        int n = 0;
+        for (Core.Rival r : all) {
+            n++;
+            if (n > 1) line(g, 5, 4);
+            rival(g, r, mine, n, me, now, end);
+        }
+        note(g, "Tap a player for their build and gear. DANGER: passes you before the end at both paces. WATCH: could, by spending all health and food. SAFE: cannot. The most a player can do assumes cooked fish, their gear now and no battle bonus, so it is an estimate.", DIM);
+    }
+
+    /** Coins and cases of a place at today's prices. */
+    private double pays(SharedPreferences p, int k, double case1, double case2) {
+        return Core.prize(p.getInt("leagueCoins", 150), Core.LEAGUE_COINS, k) + Core.prize(p.getInt("leagueCases", 16), Core.LEAGUE_CASES, k) * case1 + Core.prize(p.getInt("leagueElite", 2), Core.LEAGUE_ELITE, k) * case2;
+    }
+    private void two(LinearLayout r, String top, String under, int width, int color) {
+        LinearLayout l = column();
+        TextView a = number(top, 13, color);
+        a.setGravity(Gravity.RIGHT);
+        l.addView(a);
+        if (!under.isEmpty()) { TextView b = text(under, 12, DIM); b.setGravity(Gravity.RIGHT); l.addView(b); }
+        r.addView(l, new LinearLayout.LayoutParams(dp(width), -2));
+    }
+
+    private void rival(LinearLayout g, final Core.Rival r, Core.Rival mine, int n, Core.Player me, long now, long end) {
+        final String key = "league " + r.id;
+        LinearLayout top = across();
+        top.setMinimumHeight(dp(48));
+        LinearLayout name = column();
+        name.addView(text(n + ". " + r.name, 14, r.me ? GREEN : TEXT));
+        long gap = Math.round(r.week - mine.week);
+        name.addView(text(r.me ? "you" : gap >= 0 ? Core.need(gap) + " ahead" : Core.need(-gap) + " behind", 12, DIM));
+        top.addView(name, share(1));
+        int risk = r.me ? 0 : Core.threat(mine, r, now, end);
+        two(top, Core.brief(Math.round(r.week)), Core.brief(Math.round(r.pace * Core.DAY)) + "/day", 74, TEXT);
+        cell(label(r.me ? "" : r.week > mine.week ? "AHEAD" : RISK[risk], 13, r.week > mine.week ? BLUE : RISK_COLOR[risk]), top, 66);
+        g.addView(top);
+        if (r.me) return;
+        long meets = r.week > mine.week ? Core.meet(r, mine, now, end) : Core.meet(mine, r, now, end);
+        if (meets > 0) note(g, (r.week > mine.week ? "At both paces you pass them " : "At both paces they pass you ") + Scanner.day(meets) + ".", r.week > mine.week ? GREEN : RED);
+        final LinearLayout more = column();
+        if (r.p == null) note(more, "Not read yet.", DIM);
+        else {
+            int hits = Core.hitsUntil(r.p, now, end);
+            note(more, "Level " + r.p.level + ". " + Math.round(r.p.attack) + " attack, " + Math.round(100 * r.p.precision) + "% precision, " + Math.round(100 * r.p.crit) + "% crit, " + Math.round(100 * r.p.critDamage) + "% crit damage, "
+                    + Math.round(100 * r.p.armor) + "% armor, " + Math.round(100 * r.p.dodge) + "% dodge.", TEXT);
+            note(more, "About " + Core.need(Math.round(r.p.perHit())) + " a hit, against your " + Core.need(Math.round(me.perHit())) + ". Health now: " + Math.round(r.p.healthAt(now)) + " of " + Math.round(r.p.maxHealth) + ", " + r.p.hitsAt(now) + (r.p.hitsAt(now) == 1 ? " hit." : " hits."), TEXT);
+            double most = hits * r.p.perHit();
+            note(more, "The most they can add until the end: about " + Core.need(Math.round(most)) + " damage (" + hits + " hits)." + (r.week > mine.week ? "" : r.week + most > mine.week ? " Enough to pass you, unless you add " + me.needText(Math.round(r.week + most - mine.week) + 1) + "." : " Not enough to pass you."), TEXT);
+            StringBuilder s = new StringBuilder();
+            for (String slot : new String[]{"weapon", "helmet", "chest", "gloves", "pants", "boots"}) {
+                JSONObject i = r.gear == null ? null : r.gear.optJSONObject(slot);
+                if (i == null || !Core.isGear(i.optString("code"))) continue;
+                String c = i.optString("code"), st = Core.statsText(c, Core.stats(i));
+                s.append(s.length() == 0 ? "" : "\n").append(Core.RARITY[Core.rarity(c)]).append(" ").append(Core.itemName(c)).append(st.isEmpty() ? "" : ": " + st).append(", ").append(Core.condition(i)).append("% left");
+            }
+            String ammo = r.gear == null ? "" : r.gear.optString("ammo", "");
+            note(more, s.length() == 0 ? "No gear worn." : s + (ammo.isEmpty() || ammo.equals("null") ? "\nNo ammo" : "\n" + Core.goodName(ammo)), DIM);
+            note(more, "Read at " + Scanner.time(r.at) + ".", DIM);
+        }
+        more.setVisibility(opened.contains(key) ? View.VISIBLE : View.GONE);
+        g.addView(more);
+        top.setOnClickListener(new View.OnClickListener() { public void onClick(View x) {
+            boolean show = opened.add(key);
+            if (!show) opened.remove(key);
+            more.setVisibility(show ? View.VISIBLE : View.GONE);
+        } });
+    }
+
     // ---- Gear ----
     private void buildGear(final SharedPreferences p) {
         LinearLayout mine = panel(pages[GEAR], "Scrap or sell", PURPLE);
@@ -1090,11 +1277,20 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     // ---- Snipe profit ----
+    /** Start of the chosen time. Today, -1, starts at midnight on this phone. */
+    private static long since(int days) {
+        if (days == 0) return 0;
+        if (days > 0) return System.currentTimeMillis() - days * Core.DAY;
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0); c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
     private void renderLog(SharedPreferences p) {
         logBox.removeAllViews();
         int days = p.getInt("logDays", 7);
         JSONObject fights = Scanner.json(Scanner.log(this), "fights:" + p.getString("userId", ""));
-        Core.Log l = Core.log(fights, days == 0 ? 0 : System.currentTimeMillis() - days * Core.DAY, Scanner.priced(p), Scanner.price(p, "case1"), Scanner.price(p, "case2"));
+        Core.Log l = Core.log(fights, since(days), Scanner.priced(p), Scanner.price(p, "case1"), Scanner.price(p, "case2"));
+        if (l.battles == 0 && days == -1 && fights.length() > 0) { note(logBox, "No battles yet today.", TEXT); return; }
         if (l.battles == 0) { note(logBox, "Battles you fight in are logged here from now on. Prizes are added when a round or battle ends.", TEXT); return; }
         LinearLayout sum = across();
         fact(sum, "Profit", String.format("%+.1f", l.net()), l.net() >= 0 ? GREEN : RED);

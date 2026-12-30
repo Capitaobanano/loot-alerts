@@ -274,6 +274,80 @@ final class Scanner {
         } catch (org.json.JSONException ignored) { } }
     }
 
+    // ---- weekly league ----
+    /** {week, rivals: [{id, name}], ask: [names to look up], lost: [names not found], data: {id: {p, week, at, r: readings, gear}}}. A new week starts empty, because the groups change. */
+    static JSONObject league(Context c) {
+        JSONObject o = json(log(c), "league:" + prefs(c).getString("userId", ""));
+        return o.optLong("week") == Core.weekStart(System.currentTimeMillis()) ? o : new JSONObject();
+    }
+    static void saveLeague(Context c, JSONObject o) throws org.json.JSONException {
+        log(c).edit().putString("league:" + prefs(c).getString("userId", ""), o.put("week", Core.weekStart(System.currentTimeMillis())).toString()).apply();
+    }
+    static void leagueNames(Context c, List<String> names) {
+        synchronized (LOG) { try {
+            JSONObject o = league(c);
+            JSONArray keep = new JSONArray(), ask = new JSONArray(), was = o.optJSONArray("rivals");
+            for (String n : names) {
+                boolean known = false;
+                for (int i = 0; was != null && i < was.length() && !known; i++) if (was.getJSONObject(i).getString("name").equalsIgnoreCase(n)) { keep.put(was.getJSONObject(i)); known = true; }
+                if (!known) ask.put(n);
+            }
+            o.remove("lost");
+            saveLeague(c, o.put("rivals", keep).put("ask", ask));
+        } catch (org.json.JSONException ignored) { } }
+    }
+
+    /** The group as far as it is known, best first, with the player in it. */
+    static List<Core.Rival> group(Context c, Core.Player me, long now) {
+        List<Core.Rival> out = new ArrayList<Core.Rival>();
+        JSONObject o = league(c), data = o.optJSONObject("data");
+        JSONArray rivals = o.optJSONArray("rivals");
+        Core.Rival m = new Core.Rival();
+        m.me = true; m.id = me.id; m.name = me.name; m.p = me; m.week = me.week; m.at = me.at;
+        JSONObject mine = data == null ? null : data.optJSONObject(me.id);
+        m.pace = Core.pace(mine == null ? null : mine.optJSONArray("r"), m.week, now, me.created);
+        out.add(m);
+        for (int i = 0; rivals != null && i < rivals.length(); i++) {
+            JSONObject one = rivals.optJSONObject(i), d = data == null ? null : data.optJSONObject(one.optString("id"));
+            if (d == null || one.optString("id").equals(me.id)) continue;
+            Core.Rival r = new Core.Rival();
+            r.id = one.optString("id"); r.name = one.optString("name"); r.week = d.optDouble("week", 0); r.at = d.optLong("at");
+            r.p = d.optJSONObject("p") == null ? null : Core.Player.load(d.optJSONObject("p").toString());
+            r.gear = d.optJSONObject("gear");
+            r.pace = Core.pace(d.optJSONArray("r"), r.week, now, r.p == null ? 0 : r.p.created);
+            out.add(r);
+        }
+        Core.rank(out);
+        return out;
+    }
+
+    /** Tells once when the player drops a paying place, and once for each player who is on pace to pass. */
+    static void leagueAlerts(Context c, long now) throws org.json.JSONException {
+        SharedPreferences p = prefs(c);
+        Core.Player me = player(p);
+        if (me == null || !p.getBoolean("league", true) || quiet(p, now)) return;
+        List<Core.Rival> group = group(c, me, now);
+        if (group.size() < 2) return;
+        long end = Core.weekStart(now) + 7 * Core.DAY;
+        int place = Core.place(group);
+        Core.Rival mine = null;
+        for (Core.Rival r : group) if (r.me) mine = r;
+        synchronized (LOG) {
+            JSONObject o = league(c), told = o.optJSONObject("told") == null ? new JSONObject() : o.getJSONObject("told");
+            int before = told.optInt("place", 0), size = told.optInt("size", 0);
+            if (before > 0 && size == group.size() && place > before && before <= 8)
+                show(c, CHANNEL, 31, "You dropped to place " + place + " in the league", "To be " + before + (before == 1 ? "st" : before == 2 ? "nd" : before == 3 ? "rd" : "th") + " again: " + me.needText(Core.forPlace(group, before, Core.NOW, now, end)) + ".", healthText(me, now), null, 12 * 60 * MIN);
+            else if (place <= 8 && mine.week > 0) for (Core.Rival r : group) {
+                if (r.me || told.has(r.id) || Core.threat(mine, r, now, end) != Core.DANGER) continue;
+                told.put(r.id, 1);
+                show(c, CHANNEL, 32, r.name + " may pass you in the league", "At both paces, " + day(Core.meet(mine, r, now, end)) + ".", "They are " + Core.need(Math.round(mine.week - r.week)) + " damage behind your place " + place + ".", null, 12 * 60 * MIN);
+                break; // one at a time
+            }
+            saveLeague(c, o.put("told", told.put("place", place).put("size", group.size())));
+        }
+    }
+    static String day(long t) { return new java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(new java.util.Date(t)) + " at about " + time(t); }
+
     // ---- prizes the player holds ----
     static final Object HOLDS = new Object();
     static String key(Core.Pool pool) { return pool.whole ? "b" + pool.battle.id : "r" + pool.battle.roundId; }
@@ -492,7 +566,7 @@ final class Scanner {
     /** Whether any kind of alert is on, so checks are needed. */
     static boolean any(Context c) {
         SharedPreferences p = prefs(c);
-        return on(c) || p.getBoolean("slip", true) || p.getBoolean("barsFull", true) || p.getBoolean("storageFull", true) || watchesPrices(p);
+        return on(c) || p.getBoolean("slip", true) || p.getBoolean("league", true) && league(c).optJSONArray("rivals") != null || p.getBoolean("barsFull", true) || p.getBoolean("storageFull", true) || watchesPrices(p);
     }
 
     /** Every alert. battles is null unless the worker has just read them, at now. */

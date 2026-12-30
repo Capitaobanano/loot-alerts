@@ -1,5 +1,13 @@
 # Changes
 
+## 3.7 (30 December 2026)
+
+- New: League tab for the weekly league. It shows your place, what each of the eight paying places is worth, and the damage and average hits to take it now or to hold it until the end.
+- For every rival it shows their weekly damage, pace, build, gear and average hit, the most they could still do with their health and food, and when they would pass you. Each is marked DANGER, WATCH or SAFE.
+- War Era's public data does not list league groups, so you type the names of your rivals once a week. The list empties when a new league starts on Monday at 00:00 UTC.
+- New alert: you dropped a paying place in the league, or someone is on pace to pass you.
+- Snipe profit has "Today", counted from midnight on your phone.
+
 ## 3.6 (30 December 2026)
 
 - Fixed: the scrap calculator priced every piece at the average of all sales, whatever its stats. It now compares each piece only with sales of the same stats, and shows those stats and the sales it used.

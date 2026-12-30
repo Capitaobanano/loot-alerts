@@ -4,6 +4,7 @@ An unofficial Android app for players of War Era. It reads the game's public API
 
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
+- **League**: your place in the weekly league, what each paying place takes, and whether the rivals you enter can pass you
 - **Gear**: whether each piece is worth more as scraps or on the market, whether to open or sell cases, and what crafting costs and sells for
 - **Economy**: what your factories earn, and whether a finished good is worth making compared with its raw material
 - **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave
@@ -29,9 +30,9 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `battleRanking.getRanking` | Prizes and the damage each needs |
 | `battleLootSummary.getByBattleAndUser` | Damage you have dealt, and what each battle gave you |
 | `country.getAllCountries` | Country names |
-| `search.searchAnything`, `user.getUserLite` | Find your player by name |
-| `user.getUserById` | Your public fighting stats, bars, wealth and progress |
-| `inventory.fetchCurrentEquipment` | Your equipped gear and ammo, for the cost of a hit |
+| `search.searchAnything`, `user.getUserLite` | Find your player, and the league rivals you enter, by name |
+| `user.getUserById` | Your public fighting stats, bars, wealth and progress, and the weekly damage and stats of league rivals |
+| `inventory.fetchCurrentEquipment` | Your equipped gear and ammo, for the cost of a hit, and what league rivals wear |
 | `company.getCompanies`, `company.getById` | Your factories |
 | `itemTrading.getPrices` | Market prices |
 | `gameConfig.getGameConfig` | Recipes |
@@ -80,6 +81,7 @@ The same code built with the same tools should give the same fingerprint. The si
 - **Cost of a hit**: one round of ammo, plus 1% wear on the weapon, and on other gear unless the hit is dodged. Wear is the price minus a third of the scrap value, which is what the game gives for gear that wears out.
 - **Plan**: at most one prize from each round and each battle, within the health you have when it closes. Hits in a round also count for its battle.
 - **Prizes you hold**: a prize is lost when enough players pass you to push you below its last place. The app compares two readings, up to about 12 minutes apart, and assumes everyone behind you keeps that pace. DANGER means enough of them pass you before the earliest closing time. WATCH means a cushion of one or two players, half the cushion gaining, or enough players within three of your hits. Someone new can always hit hard at the end.
+- **League**: the public data does not list league groups, so you enter the names each week. Pace is the damage of the last day, or the average since Monday until there are 12 hours of readings. The most a player can still do is all their health now, every hourly refill until Monday at 00:00 UTC, and all their food as cooked fish, at their average hit without battle bonuses. The prizes for places 2 to 8 follow from first place in the same shares as in a Level 5 league (100, 70, 50, 36, 28, 20, 14 and 10%).
 - **Scraps**: the scrap calculator only counts spare pieces at full durability. Equipped and worn ones are left out, because they give fewer scraps and sell differently. The cost of a hit still assumes a worn-out piece gives a third of its scraps.
 - **Sell or scrap**: the market price is the middle of the five newest sales at full durability with exactly the same stats. If there is only one it uses that, and if there is none it uses the closest stats. Both are marked with ~. The live offers on the market are not in the public data, so the cheapest one can differ. Whenever the market pays more than the scraps it says SELL, otherwise SCRAP. For cases, a price from real openings must differ by 5% and one from your own openings by 15%.
 - **Cases**: each piece counts for its sale price or its scraps, whichever is more.
