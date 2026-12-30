@@ -46,7 +46,7 @@ public class Widget extends AppWidgetProvider {
             int k = Core.rarity(o.optString("i"));
             v.setTextViewText(R.id.prize, (Core.RARITY[k] + " " + Core.itemName(o.optString("i"))).toUpperCase() + "  " + s.hits + (s.hits == 1 ? " HIT" : " HITS"));
             v.setTextColor(R.id.prize, MainActivity.RARITY_COLOR[k]);
-            v.setTextViewText(R.id.where, o.optString("t"));
+            v.setTextViewText(R.id.where, Core.need(s.damage) + " damage, " + o.optString("t"));
             v.setViewVisibility(R.id.time, View.VISIBLE);
             v.setChronometer(R.id.time, SystemClock.elapsedRealtime() + s.closes - now, null, true);
             v.setBoolean(R.id.time, "setCountDown", true);
@@ -57,7 +57,7 @@ public class Widget extends AppWidgetProvider {
                     new Intent(c, Widget.class).setAction("next"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
         if (s == null) v.setOnClickPendingIntent(R.id.snipe, PendingIntent.getActivity(c, 21, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        v.setTextViewText(R.id.health, me == null ? "" : Math.round(me.healthAt(now)) + "/" + Math.round(me.maxHealth) + " HP, " + me.hitsAt(now) + (me.hitsAt(now) == 1 ? " hit" : " hits")
+        v.setTextViewText(R.id.health, me == null ? "" : Math.round(me.healthAt(now)) + "/" + Math.round(me.maxHealth) + " HP, " + me.hitsAt(now) + (me.hitsAt(now) == 1 ? " hit" : " hits") + " (" + Core.brief(Math.round(me.damageAt(now))) + " damage)"
                 + (p.getLong("last", 0) > 0 ? ". Read " + Scanner.time(p.getLong("last", 0)) : ""));
         return v;
     }

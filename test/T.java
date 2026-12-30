@@ -37,7 +37,7 @@ public static void main(String[] x)throws Exception{
  JSONObject u0=new JSONObject("{\"_id\":\"ME\",\"username\":\"ExamplePlayer\",\"leveling\":{\"level\":14},\"updatedAt\":\"2026-12-28T00:20:28.403Z\",\"skills\":{\"health\":{\"currentBarValue\":0.6,\"total\":120,\"hourlyBarRegen\":12},\"attack\":{\"total\":256},\"criticalChance\":{\"total\":24},\"criticalDamages\":{\"total\":133},\"armor\":{\"total\":25,\"totalAfterSoftCap\":38},\"precision\":{\"total\":64},\"dodge\":{\"total\":11,\"totalAfterSoftCap\":22}}}");
  long t0=Core.parseTime("2026-12-28T00:20:28");
  Core.Player me=Core.Player.load(Core.Player.parse(u0,t0+60000).save().toString());
- eq(Math.round(me.perHit()),262L,"damage a hit");eq(me.hitsText(47),"1 hit is enough","47");eq(me.hitsText(200),"about 1 hit","200");eq(me.hitsText(1731),"about 7 hits","1731");
+ eq(Math.round(me.perHit()),262L,"damage a hit");
  eq(Math.round(me.healthPerHit()*100),484L,"health a hit x100");eq(me.hitsAt(t0),0,"hits now");eq(me.hitsAt(t0+3600000),2,"hits in 1h");eq(me.hitsAt(t0+20*3600000L),24,"hits full");
  final Map<String,String> N=new HashMap<>();N.put("1","ExamplePlayer");N.put("2","ExamplePlayers");
  Core f=new Core(new Core.Http(){public String get(String u){try{JSONObject q=new JSONObject(java.net.URLDecoder.decode(u.substring(u.indexOf("input=")+6),"UTF-8"));
@@ -123,6 +123,15 @@ public static void main(String[] x)throws Exception{
   List<Core.Entry> nw=rk.of(9000,8000,5000,4900,4800,4700,1000);for(int i=3;i<6;i++)nw.get(i).user="new"+i;eq(Core.guard(nw,"ME",5*M,cl,0,a).getInt("risk"),3,"players who came from below the list count");
   List<Core.Entry> thin=rk.of(9000,8000,5000,4000);thin.get(3).code="boots2";eq(Core.guard(thin,"ME",5*M,cl,0,Core.guard(thin,"ME",0,cl,0,null)).getInt("risk"),2,"last place with the prize is never called safe");
   eq(Core.guard(rk.of(9000,8000,5000,4990,4980,4970,1000),"ME",5*M,cl,600,Core.guard(rk.of(9000,8000,5000,4990,4980,4970,1000),"ME",0,cl,600,null)).getInt("risk"),2,"rivals a hit behind are not safe, even when they pause");}
+ eq(Core.need(4441)+" "+Core.need(999999)+" "+Core.need(1234501)+" "+Core.brief(950)+" "+Core.brief(4441)+" "+Core.brief(13001),"4,441 999,999 1.24M 950 4.5K 13.1K","damage is never rounded down");
+ eq(me.needText(1731)+"|"+me.needText(47),"1,731 damage (about 7 hits)|47 damage (1 hit)","damage with hits");
+ eq(Core.sellOrScrap(10,10.01)+" "+Core.sellOrScrap(10,9.99)+" "+Core.sellOrScrap(10,10)+" "+Core.sellOrScrap(10,0),"1 2 2 0","sell whenever the market pays more");
+ {List<Core.Piece> gp=new ArrayList<>();double[][] z={{3,13,14},{2,4.4,4},{4,20,60},{1,1.3,0},{5,100,90},{3,9,12}};for(double[] y:z){Core.Piece q=new Core.Piece();q.rarity=(int)y[0];q.scrapped=y[1];q.sold=y[2];q.does=Core.sellOrScrap(y[1],y[2]);gp.add(q);}
+  class S{String of(int a,int b,int c){StringBuilder t=new StringBuilder();for(Core.Piece q:Core.sift(gp,a,b,c))t.append(gp.indexOf(q));return t.toString();}}S sf=new S();
+  eq(sf.of(0,0,0)+" "+sf.of(3,0,0)+" "+sf.of(5,0,0)+" "+sf.of(0,2,0)+" "+sf.of(3,1,2),"012345 05 4 14 05","filters");
+  eq(sf.of(0,0,1)+" "+sf.of(0,0,-1),"420513 310524","by rarity, both ways");
+  eq(sf.of(0,0,2)+" "+sf.of(0,0,-2),"420513 315024","by scraps");eq(sf.of(0,0,3)+" "+sf.of(0,0,-3),"420513 150243","by market, no price always last");
+  eq(sf.of(0,0,4)+" "+sf.of(0,0,-4),"250413 412503","by what to do, biggest gain first, no price last");}
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
  sv.createContext("/",new com.sun.net.httpserver.HttpHandler(){public void handle(com.sun.net.httpserver.HttpExchange x)throws java.io.IOException{String k=x.getRequestHeaders().getFirst("X-API-Key"),pth=x.getRequestURI().getPath();got.add(pth+" "+k);int code="bad-key-123".equals(k)?401:pth.equals("/api/move")?302:200;if(code==302)x.getResponseHeaders().add("Location","/other/x");x.sendResponseHeaders(code,2);x.getResponseBody().write("ok".getBytes());x.close();}});sv.start();

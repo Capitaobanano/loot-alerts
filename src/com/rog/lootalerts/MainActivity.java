@@ -41,6 +41,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private int current;
     private long drawn; private boolean waiting; // when the screen was last drawn, and whether a drawing is on its way
     private TextView status, strip, keyState, graphNote, loadState, playerName;
+    private TextView maxNote; // the hit limit in damage
     private EditText max, addState, alertPrice;
     private Button check;
 
@@ -308,7 +309,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         choose(f, "Prizes", new String[]{"Any", "Rare+", "Epic+", "Leg+", "Myth"}, new int[]{2, 3, 4, 5, 6}, "filterRarity", 2,
                 new int[]{TEXT, BLUE, PURPLE, GOLD, RED}, reread);
         choose(f, "Closes", new String[]{"Any", "5m", "15m", "30m", "1h"}, CLOSES, "filterCloses", 60, new int[]{GOLD}, reread);
-        choose(f, "Sort", new String[]{"Value", "Fewest hits", "Soonest"}, new int[]{0, 1, 2}, "filterSort", 0, new int[]{GOLD}, null);
+        choose(f, "Sort", new String[]{"Value", "Least dmg", "Soonest"}, new int[]{0, 1, 2}, "filterSort", 0, new int[]{GOLD}, null);
         LinearLayout boxes = across();
         LinearLayout.LayoutParams right = share(1); right.leftMargin = dp(8);
         boxes.addView(named("Most damage", field(p.getInt("filterDamage", 0), "No limit", "Most damage needed", 9, new Number() { public void changed(int v) {
@@ -368,6 +369,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         row(set, "How long before closing", spinner(leadNames, li, "lead", LEADS));
         max = field(p.getInt("hits", 5), "5", "Most hits I will spend", 3, null);
         row(set, "Most hits I will spend", max);
+        maxNote = text("", 12, DIM);
+        set.addView(maxNote);
         row(set, "Lowest prize", spinner(new String[]{"Uncommon", "Rare", "Epic", "Legendary", "Mythic"}, p.getInt("rarity", 2) - 2, "rarity", new int[]{2, 3, 4, 5, 6}));
         row(set, "Quiet hours", spinner(new String[]{"Off", "23:00 to 07:00", "00:00 to 08:00", "01:00 to 09:00"}, p.getInt("quiet", 0), "quiet", null));
         Button test = button("Send a test alert", null);
@@ -489,7 +492,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         box.setPadding(dp(20), dp(8), dp(20), 0);
         box.addView(in);
         new android.app.AlertDialog.Builder(this).setTitle("Your name in the game")
-                .setMessage(problem == null ? "The app reads your public stats to work out how many hits each prize needs." : problem)
+                .setMessage(problem == null ? "The app reads your public stats to work out how much damage and how many hits each prize needs." : problem)
                 .setView(box).setNegativeButton("Cancel", null)
                 .setPositiveButton("Find me", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
                     String name = in.getText().toString().trim();
@@ -597,7 +600,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
             part(s, Math.round(me.healthAt(now)) + "/" + Math.round(me.maxHealth) + " HP", GREEN);
             part(s, n + (n == 1 ? " HIT" : " HITS"), GOLD);
-            part(s, Math.round(me.perHit()) + " DMG", RED);
+            part(s, Core.brief(Math.round(me.damageAt(now))) + " DMG", RED);
+            maxNote.setText("For you about " + Core.need(Math.round(p.getInt("hits", 5) * me.perHit())) + " damage. " + me.spread());
             if (me.bars[1] != null) part(s, Math.round(me.barAt(1, now)) + " EN", BLUE);
             strip.setText(s);
         }
@@ -723,8 +727,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             if (!h.has("cush")) s.append("Not read closely yet.");
             else {
                 s.append(cushion == 1 ? "Lost if 1 player passes you." : "Lost if " + cushion + " players pass you.");
-                if (h.optLong("gap") > 0) s.append(" The next needs ").append(Chart.number(h.optLong("gap"))).append(" damage.");
-                if (h.optInt("near") > 0) s.append(" ").append(h.optInt("near")).append(h.optInt("near") == 1 ? " is" : " are").append(" within 3 of your hits.");
+                if (h.optLong("gap") > 0) s.append(" The next needs ").append(Core.need(h.optLong("gap"))).append(" damage.");
+                if (h.optInt("near") > 0) s.append(" ").append(h.optInt("near")).append(h.optInt("near") == 1 ? " is" : " are").append(" within ").append(Core.need(Math.round(3 * me.perHit()))).append(" damage of you, about 3 hits.");
                 if (risk == Core.CHECKING) s.append(" Their pace shows after the next reading.");
                 else if (risk == Core.DANGER) s.append(" At this pace, lost at about ").append(Scanner.time(lost)).append(".");
                 else s.append(h.optInt("gain") == 0 ? " Nobody is on pace to pass you before it closes." : " " + h.optInt("gain") + (h.optInt("gain") == 1 ? " is" : " are") + " on pace to pass you before it closes.");
@@ -744,7 +748,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         java.util.List<Core.Aim> aims = Scanner.aims(p, open, held);
         int health = p.getInt("planHealth", 0);
         Core.Plan plan = Core.plan(aims, me, health, each);
-        String cost = "Each hit costs about " + String.format("%.2f", each) + " coins in ammo and gear wear.";
+        String cost = "Each hit costs about " + String.format("%.2f", each) + " coins in ammo and gear wear, or " + String.format("%.2f", each / Math.max(1, me.perHit()) * 1000) + " for each 1,000 damage. " + me.spread();
         if (plan.steps.isEmpty()) {
             note(planBox, aims.isEmpty() ? "No prizes fit your filters yet." : health > 0 ? "No prize is worth it for that much health."
                     : "No prize pays with the health you will have in time. Type a higher number in Health to spend to plan with food.", TEXT);
@@ -753,6 +757,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         }
         LinearLayout sum = across();
         fact(sum, "Profit", "+" + String.format("%.1f", plan.net), GREEN);
+        long damage = 0;
+        for (Core.Step s : plan.steps) damage += s.damage;
+        fact(sum, "Damage", Core.brief(damage), TEXT);
         fact(sum, "Hits", String.valueOf(plan.hits), GOLD);
         fact(sum, "Health", String.valueOf(Math.round(plan.hits * me.healthPerHit())), RED);
         planBox.addView(sum, below(8));
@@ -774,13 +781,17 @@ public class MainActivity extends Activity implements Worker.Screen {
             r.addView(what, share(1));
             LinearLayout by = column();
             by.setGravity(Gravity.RIGHT);
-            by.addView(number(s.hits + (s.hits == 1 ? " hit" : " hits"), 14, TEXT));
-            by.addView(text("by " + Scanner.time(s.closes), 12, DIM));
+            TextView hits = number(s.hits + (s.hits == 1 ? " hit" : " hits"), 14, TEXT);
+            hits.setGravity(Gravity.RIGHT);
+            by.addView(hits);
+            TextView need = text(Core.need(s.damage) + " dmg", 13, GOLD), when = text("by " + Scanner.time(s.closes), 12, DIM);
+            need.setGravity(Gravity.RIGHT); when.setGravity(Gravity.RIGHT);
+            by.addView(need); by.addView(when);
             r.addView(by, new LinearLayout.LayoutParams(-2, -2));
             r.setOnClickListener(opens(s.aims.get(0).battle));
             planBox.addView(r);
         }
-        note(planBox, cost + " Hits are averages and other players can still pass you, so hit late and check the battle first.", DIM);
+        note(planBox, cost + " So watch the damage rather than the hits: stop once you have done it. Other players can still pass you, so hit late and check the battle first.", DIM);
     }
     private void fact(LinearLayout parent, String name, String value, int color) {
         LinearLayout l = column();
@@ -820,7 +831,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             name.addView(where);
             r.addView(name, share(1));
             LinearLayout hits = column();
-            TextView a = number(d == 0 ? "held" : String.valueOf(d <= me.attack * 0.5 ? 1 : me.hitsFor(d)), 15, TEXT), b = text(d == 0 ? "" : Chart.number(d) + " dmg", 12, DIM);
+            TextView a = number(d == 0 ? "held" : String.valueOf(d <= me.attack * 0.5 ? 1 : me.hitsFor(d)), 15, TEXT), b = text(d == 0 ? "" : Core.need(d) + " dmg", 12, DIM);
             a.setGravity(Gravity.RIGHT); b.setGravity(Gravity.RIGHT); b.setSingleLine();
             hits.addView(a); hits.addView(b);
             r.addView(hits, new LinearLayout.LayoutParams(dp(HITS_W), -2));
@@ -872,7 +883,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                     java.util.Set<Integer> done = new java.util.HashSet<Integer>();
                     for (JSONObject z : got) {
                         int k = Core.rarity(z.optString("i")), n = me.hitsFor(z.optLong("d"));
-                        if (done.add(k)) part(s, SHORT[k] + " " + n, RARITY_COLOR[k]);
+                        if (done.add(k)) part(s, SHORT[k] + " " + n + " (" + Core.brief(z.optLong("d")) + ")", RARITY_COLOR[k]);
                     }
                     TextView v = text("", 12, DIM);
                     v.setText(s);
@@ -889,13 +900,16 @@ public class MainActivity extends Activity implements Worker.Screen {
             }
             if (first) note(box, "Battles appear here once they are loaded.", DIM);
         } catch (org.json.JSONException ignored) { }
-        note(list, "The colored numbers are the hits needed for the cheapest prize of each rarity, in the round or the whole battle.", DIM);
+        note(list, "The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.", DIM);
     }
 
     // ---- Gear ----
     private void buildGear(final SharedPreferences p) {
+        LinearLayout mine = panel(pages[GEAR], "Scrap or sell", PURPLE);
+        choose(mine, null, new String[]{"All", "Com", "Unc", "Rare", "Epic", "Leg+"}, new int[]{0, 1, 2, 3, 4, 5}, "gearRarity", 0, new int[]{TEXT, TEXT, RARITY_COLOR[2], BLUE, PURPLE, GOLD}, null);
+        choose(mine, null, new String[]{"All", "Sell", "Scrap"}, new int[]{0, Core.SELL, Core.SCRAP}, "gearDo", 0, new int[]{TEXT, GREEN, GOLD}, null);
         gearList = column();
-        pages[GEAR].addView(gearList);
+        mine.addView(gearList);
         LinearLayout add = panel(pages[GEAR], "Add a piece", BLUE);
         choose(add, null, new String[]{"Com", "Unc", "Rare", "Epic", "Leg", "Myth"}, new int[]{1, 2, 3, 4, 5, 6}, "addRarity", 3, new int[]{TEXT, RARITY_COLOR[2], BLUE, PURPLE, GOLD, RED}, null);
         choose(add, null, new String[]{"Weapon", "Helmet", "Chest"}, new int[]{0, 1, 2}, "addPiece", 0, new int[]{TEXT}, null);
@@ -917,31 +931,61 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     private static String amount(double v) { return String.format(v < 100 ? "%.1f" : "%.0f", v); }
+    /** With two decimals below ten, so that two close prices do not look the same. */
+    private static String close(double v) { return v < 10 ? String.format("%.2f", v) : amount(v); }
     static final String[] VERDICT = {"?", "SELL", "SCRAP", "EITHER"};
     static final int[] VERDICT_COLOR = {DIM, GREEN, GOLD, BLUE};
+
+    /** A column title of the scrap calculator. Taps go: highest first, lowest first, unsorted. */
+    private TextView sorter(final SharedPreferences p, String name, final int by) {
+        final int now = p.getInt("gearSort", 0);
+        TextView t = label(name + (now == by ? " \u25BC" : now == -by ? " \u25B2" : ""), 12, Math.abs(now) == by ? PURPLE : DIM);
+        t.setMinHeight(dp(48));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setContentDescription("Sort by " + name);
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            p.edit().putInt("gearSort", now == by ? -by : now == -by ? 0 : by).apply();
+            render();
+        } });
+        return t;
+    }
+    private void sortCell(TextView t, LinearLayout r, int width) { t.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL); r.addView(t, new LinearLayout.LayoutParams(dp(width), -2)); }
 
     /** Whether each piece is worth more on the market or as scraps. */
     private void renderGear(final SharedPreferences p) {
         gearList.removeAllViews();
-        LinearLayout box = panel(gearList, "Scrap or sell", PURPLE);
+        LinearLayout box = gearList;
         double scrap = Scanner.price(p, "scraps");
-        java.util.List<JSONObject> all = Scanner.gear(this);
+        java.util.List<Core.Piece> all = new java.util.ArrayList<Core.Piece>();
+        for (JSONObject o : Scanner.gear(this)) {
+            Core.Piece q = new Core.Piece();
+            q.item = o;
+            q.rarity = Core.rarity(o.optString("i"));
+            q.scraps = Core.scrapsAt(q.rarity, o.optInt("s"));
+            q.scrapped = q.scraps * scrap;
+            double[] sold = Scanner.usedPrice(p, o.optString("i"), o.optInt("s"), scrap);
+            q.sold = sold[0]; q.real = sold[1] == 1;
+            q.does = Core.sellOrScrap(q.scrapped, q.sold);
+            all.add(q);
+        }
         if (!(scrap > 0) || all.isEmpty()) note(box, "Your gear appears here once it is loaded.", DIM);
         else {
+            java.util.List<Core.Piece> rows = Core.sift(all, p.getInt("gearRarity", 0), p.getInt("gearDo", 0), p.getInt("gearSort", 0));
             LinearLayout h = across();
-            h.addView(label("Piece", 12, DIM), share(1));
-            cell(label("Scraps", 12, DIM), h, 56); cell(label("Market", 12, DIM), h, 62); cell(label("Do", 12, DIM), h, 58);
+            h.addView(sorter(p, "Piece", Core.BY_RARITY), share(1));
+            sortCell(sorter(p, "Scraps", Core.BY_SCRAPS), h, 60); sortCell(sorter(p, "Market", Core.BY_MARKET), h, 66); sortCell(sorter(p, "Do", Core.BY_DO), h, 54);
             box.addView(h);
+            if (rows.isEmpty()) note(box, "None of your " + all.size() + (all.size() == 1 ? " piece fits" : " pieces fit") + " these filters.", TEXT);
             boolean guessed = false;
             int shown = 0;
-            for (final JSONObject o : all) {
-                if (++shown > 60) { note(box, "And " + (all.size() - 60) + " more.", DIM); break; }
+            for (Core.Piece q : rows) {
+                if (++shown > 60) { note(box, "And " + (rows.size() - 60) + " more. Use the filters to narrow the list.", DIM); break; }
+                final JSONObject o = q.item;
                 String code = o.optString("i"), from = o.optString("from");
                 final String key = o.optString("k");
-                int k = Core.rarity(code), left = o.optInt("s");
-                double n = Core.scrapsAt(k, left), scrapped = n * scrap, sold[] = Scanner.usedPrice(p, code, left, scrap);
-                int v = Core.verdict(scrapped, sold[0], sold[1] == 1);
-                guessed |= sold[1] == 0;
+                int k = q.rarity, left = o.optInt("s"), v = q.does;
+                double n = q.scraps, scrapped = q.scrapped, sold[] = {q.sold, q.real ? 1 : 0};
+                guessed |= !q.real && q.sold > 0;
                 line(box, 3, 3);
                 LinearLayout r = across();
                 r.setMinimumHeight(dp(48));
@@ -949,12 +993,12 @@ public class MainActivity extends Activity implements Worker.Screen {
                 name.addView(label(SHORT[k] + " " + Core.itemName(code), 14, RARITY_COLOR[k]));
                 name.addView(text(left + "%, " + (from.equals("worn") ? "wearing" : from.equals("loot") ? "won" : from.equals("past") ? "in your bag" : "added"), 12, DIM));
                 r.addView(name, share(1));
-                cell(number(amount(scrapped), 13, TEXT), r, 56);
-                cell(number(sold[0] <= 0 ? "?" : (sold[1] == 0 ? "~" : "") + amount(sold[0]), 13, TEXT), r, 62);
-                cell(label(VERDICT[v], 14, VERDICT_COLOR[v]), r, 58);
+                cell(number(close(scrapped), 13, TEXT), r, 60);
+                cell(number(sold[0] <= 0 ? "?" : (sold[1] == 0 ? "~" : "") + close(sold[0]), 13, TEXT), r, 66);
+                cell(label(VERDICT[v], 14, VERDICT_COLOR[v]), r, 54);
                 box.addView(r);
                 final LinearLayout more = column();
-                more.addView(text("Scraps now: " + Math.round(n) + ", worth " + amount(scrapped) + " coins. Sell it only above " + amount(scrapped) + "."
+                more.addView(text("Scraps now: " + Math.round(n) + ", worth " + close(scrapped) + " coins. Sell it only above " + close(scrapped) + "."
                         + (sold[1] == 1 ? " Market is the middle price of recent sales in much the same condition." : sold[0] > 0 ? " Market is an estimate, so check the price in the game first." : " No price is known for this piece."), 12, DIM));
                 if (!from.equals("worn")) more.addView(button("Take off the list", new View.OnClickListener() { public void onClick(View x) { Scanner.dropGear(MainActivity.this, o); render(); } }), below(6));
                 more.setVisibility(opened.contains(key) ? View.VISIBLE : View.GONE);
@@ -965,7 +1009,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                     more.setVisibility(show ? View.VISIBLE : View.GONE);
                 } });
             }
-            note(box, "In coins. Tap a piece for details or to take it off the list." + (guessed ? " Prices with ~ are estimates." : "") + " Scraps between 1% and 100% assume a straight line, and market tax is not counted.", DIM);
+            note(box, "In coins. Tap a column to sort by it. Tap a piece for details or to take it off the list." + (guessed ? " Prices with ~ are estimates, so check those in the game when the two numbers are close." : "") + " Scraps between 1% and 100% assume a straight line, and market tax is not counted.", DIM);
         }
         JSONObject past = Scanner.json(Scanner.log(this), "past:" + p.getString("userId", ""));
         if (!p.contains("apiKey")) note(box, "Without an API key the app sees the gear you wear and the prizes you win from now on. Take off what you sell or scrap, and add the rest below.", DIM);
@@ -1028,7 +1072,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         fact(sum, "Won", amount(l.earned()), TEXT);
         fact(sum, "Spent", amount(l.spent), TEXT);
         logBox.addView(sum, below(8));
-        note(logBox, l.battles + (l.battles == 1 ? " battle, " : " battles, ") + l.hits + (l.hits == 1 ? " hit, " : " hits, ") + Math.round(l.health) + " health. " + (l.hits == 0 ? "" : String.format("%+.2f", l.net() / l.hits) + " coins a hit."), TEXT);
+        note(logBox, l.battles + (l.battles == 1 ? " battle, " : " battles, ") + l.hits + (l.hits == 1 ? " hit, " : " hits, ") + Core.need(Math.round(l.damage)) + " damage, " + Math.round(l.health) + " health. " + (l.hits == 0 ? "" : String.format("%+.2f", l.net() / l.hits) + " coins a hit" + (l.damage < 1 ? "." : String.format(", %+.2f", l.net() / l.damage * 1000) + " for each 1,000 damage.")), TEXT);
         for (int k = 6; k >= 1; k--) if (l.won[k] > 0) fromTo(l.won[k] + " " + Core.RARITY[k].toLowerCase(), l.coins[k], RARITY_COLOR[k]);
         if (l.caseCount > 0) fromTo(l.caseCount + (l.caseCount == 1 ? " case" : " cases"), l.cases, TEXT);
         if (l.money > 0.005) fromTo("Bounty and contract money", l.money, TEXT);
@@ -1045,7 +1089,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             LinearLayout r = across();
             LinearLayout name = column();
             name.addView(label(o.optString("t").isEmpty() ? "Battle" : o.optString("t"), 13, TEXT));
-            StringBuilder got = new StringBuilder(o.optInt("hits") + (o.optInt("hits") == 1 ? " hit" : " hits"));
+            StringBuilder got = new StringBuilder(o.optInt("hits") + (o.optInt("hits") == 1 ? " hit, " : " hits, ") + Core.need(Math.round(o.optDouble("dmg", 0))) + " damage");
             JSONArray loot = o.optJSONArray("loot");
             for (int j = 0; loot != null && j < loot.length(); j++) { String code = loot.optJSONObject(j).optString("i"); got.append(", ").append(Core.RARITY[Core.rarity(code)].toLowerCase()).append(" ").append(Core.itemName(code)); }
             if (b.caseCount > 0) got.append(", ").append(b.caseCount).append(b.caseCount == 1 ? " case" : " cases");

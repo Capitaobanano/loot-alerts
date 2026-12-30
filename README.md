@@ -81,7 +81,7 @@ The same code built with the same tools should give the same fingerprint. The si
 - **Plan**: at most one prize from each round and each battle, within the health you have when it closes. Hits in a round also count for its battle.
 - **Prizes you hold**: a prize is lost when enough players pass you to push you below its last place. The app compares two readings, up to about 12 minutes apart, and assumes everyone behind you keeps that pace. DANGER means enough of them pass you before the earliest closing time. WATCH means a cushion of one or two players, half the cushion gaining, or enough players within three of your hits. Someone new can always hit hard at the end.
 - **Scraps**: a piece gives a third of its scraps at the end of its life and all of them when new. A straight line is assumed in between.
-- **Sell or scrap**: the market price is the middle of recent sales within 10 or 20 points of the same condition, or an estimate between the last scraps and the price when new. A real price must differ by 5% and an estimate by 15% before it decides anything.
+- **Sell or scrap**: the market price is the middle of recent sales within 10 or 20 points of the same condition, or an estimate between the last scraps and the price when new. Whenever the market pays more than the scraps it says SELL, otherwise SCRAP. For cases, a price from real openings must differ by 5% and one from your own openings by 15%.
 - **Cases**: each piece counts for its sale price or its scraps, whichever is more.
 - **Snipe profit**: hits are charged at the cost of a hit when you made them. Prizes, cases and bounty count at today's prices.
 - **Crafting**: a random craft gives the weapon 30% of the time and each other piece 14%.

@@ -38,6 +38,11 @@ final class Core {
         String link() { return LINK + id; }
     }
 
+    /** Damage in full, so it can be aimed at. From a million on it is rounded up, never down. */
+    static String need(long damage) { return damage < 1000000 ? String.format(Locale.ENGLISH, "%,d", damage) : String.format(Locale.ENGLISH, "%.2fM", Math.ceil(damage / 1e4) / 100); }
+    /** The same for tight places, rounded up from a thousand on. */
+    static String brief(long damage) { return damage < 1000 ? String.valueOf(damage) : damage < 1000000 ? String.format(Locale.ENGLISH, "%.1fK", Math.ceil(damage / 1e2) / 10) : need(damage); }
+
     static final class Entry { String user, code; double value; }
 
     static final class Prize {
@@ -122,10 +127,16 @@ final class Core {
         long fullAt(int i) { return fillsAt(bars[i][0], bars[i][1], bars[i][2], at); }
         int hitsAt(long t) { return (int) Math.floor(healthAt(t) / healthPerHit()); }
         int hitsFor(long damage) { return (int) Math.max(1, Math.ceil(damage / Math.max(1, perHit()))); }
-        String hitsText(long damage) {
-            if (damage <= attack * 0.5) return "1 hit is enough";
-            int n = hitsFor(damage);
-            return n == 1 ? "about 1 hit" : "about " + n + " hits";
+        /** Damage left with the health at a time, at the average hit. */
+        double damageAt(long t) { return hitsAt(t) * perHit(); }
+        /** Damage first, because it is exact, then what it means in average hits. */
+        String needText(long damage) {
+            int n = damage <= attack * 0.5 ? 1 : hitsFor(damage);
+            return need(damage) + " damage (" + (damage <= attack * 0.5 ? "" : "about ") + n + (n == 1 ? " hit)" : " hits)");
+        }
+        /** How far one hit can be from the average. */
+        String spread() {
+            return "One hit does about " + need(Math.round(perHit())) + " on average: " + need(Math.round(attack * 0.5)) + " on a miss, " + need(Math.round(attack)) + " normally, " + need(Math.round(attack * (1 + critDamage))) + " with a crit.";
         }
 
         JSONObject save() throws JSONException {
@@ -773,7 +784,7 @@ final class Core {
     // ---- profit log ----
     /** What a set of battles cost and gave. */
     static final class Log {
-        int battles, hits, empty; double spent, emptySpent, gear, cases, money, health;
+        int battles, hits, empty; double damage, spent, emptySpent, gear, cases, money, health;
         int caseCount; int[] won = new int[7]; double[] coins = new double[7];
         double earned() { return gear + cases + money; }
         double net() { return earned() - spent; }
@@ -798,7 +809,7 @@ final class Core {
         while (it.hasNext()) {
             JSONObject o = fights.optJSONObject(it.next());
             if (o == null || o.optLong("at") < from) continue;
-            l.battles++; l.hits += o.optInt("hits"); l.spent += o.optDouble("cost", 0); l.health += o.optDouble("hp", 0);
+            l.battles++; l.hits += o.optInt("hits"); l.damage += o.optDouble("dmg", 0); l.spent += o.optDouble("cost", 0); l.health += o.optDouble("hp", 0);
             l.money += o.optDouble("money", 0);
             int n = o.optInt("c1") + o.optInt("c2");
             l.caseCount += n; l.cases += o.optInt("c1") * case1 + o.optInt("c2") * case2;
@@ -861,6 +872,35 @@ final class Core {
     static int verdict(double scrapped, double sold, boolean real) {
         double m = real ? 1.05 : 1.15;
         return sold <= 0 || scrapped <= 0 ? UNKNOWN : sold > scrapped * m ? SELL : sold < scrapped / m ? SCRAP : EITHER;
+    }
+
+    /** Sell whenever the market pays more than the scraps, scrap otherwise. UNKNOWN only when a price is missing. */
+    static int sellOrScrap(double scrapped, double sold) { return sold <= 0 || scrapped <= 0 ? UNKNOWN : sold > scrapped ? SELL : SCRAP; }
+
+    /** One line of the scrap calculator. */
+    static final class Piece {
+        JSONObject item; int rarity, does; double scraps, scrapped, sold; boolean real;
+        double gain() { return does == UNKNOWN ? 0 : Math.abs(sold - scrapped); }
+    }
+    static final int BY_RARITY = 1, BY_SCRAPS = 2, BY_MARKET = 3, BY_DO = 4;
+
+    /** Keeps the pieces of a rarity (0 all, 5 legendary and up) and of a verdict (0 all), then sorts. by is one of the four above, negative for the other way round, or 0 for no sorting. */
+    static List<Piece> sift(List<Piece> all, int rarity, int does, final int by) {
+        List<Piece> out = new ArrayList<Piece>();
+        for (Piece q : all) if ((rarity == 0 || (rarity == 5 ? q.rarity >= 5 : q.rarity == rarity)) && (does == 0 || q.does == does)) out.add(q);
+        if (by != 0) Collections.sort(out, new Comparator<Piece>() { public int compare(Piece p, Piece q) {
+            int k;
+            if (Math.abs(by) == BY_DO) {
+                if ((p.does == UNKNOWN) != (q.does == UNKNOWN)) return p.does == UNKNOWN ? 1 : -1; // no price: always last
+                k = Integer.compare(p.does, q.does);
+                if (k == 0) return Double.compare(q.gain(), p.gain()); // what matters most first, either way round
+                return by > 0 ? k : -k;
+            }
+            if (Math.abs(by) == BY_MARKET && (p.sold <= 0) != (q.sold <= 0)) return p.sold <= 0 ? 1 : -1;
+            k = Math.abs(by) == BY_RARITY ? Integer.compare(q.rarity, p.rarity) : Math.abs(by) == BY_SCRAPS ? Double.compare(q.scrapped, p.scrapped) : Double.compare(q.sold, p.sold);
+            return by > 0 ? k : -k;
+        } });
+        return out;
     }
 
     /** Every piece of gear named inside a record, whatever its layout: {id, i: code, s: condition}. */
@@ -1185,7 +1225,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.2 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.4 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

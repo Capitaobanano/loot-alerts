@@ -1,5 +1,17 @@
 # Changes
 
+## 3.4 (30 December 2026)
+
+- Scrap calculator: filter by rarity and by Sell or Scrap, and tap a column to sort by it. Tap again for the other way round.
+- It now always says SELL when the market pays more than the scraps, and SCRAP when it does not. It no longer says EITHER.
+
+## 3.3 (29 December 2026)
+
+- Damage now stands beside hits everywhere: the plan, prizes you hold, the Battles tab, alerts, the widget, the hit limit in Settings and the profit log. Damage is exact, while hits are an average that means little when a crit does several times a normal hit.
+- The app says what one of your hits does on a miss, normally and with a crit.
+- The red number at the top is now the damage your health allows. It used to be the damage of one average hit.
+- Costs and profit are also shown for each 1,000 damage.
+
 ## 3.2 (29 December 2026)
 
 - New: "Prizes you hold" at the top of the Snipes tab. For each prize it shows how many players must pass you before you lose it, how much damage the next one needs, whether players are on pace to pass you before it closes, and how many hits would move you up. The riskiest comes first.

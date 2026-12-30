@@ -298,7 +298,7 @@ final class Scanner {
             Core.Prize back = null;
             for (Core.Prize z : Core.prizes(pool.ranking, user, before, Long.MAX_VALUE, pool.whole)) if (back == null || z.extra < back.extra) back = z;
             String lost = Core.RARITY[before] + " " + Core.itemName(old.optString("i"));
-            show(c, CHANNEL, ("slip" + k).hashCode(), "You lost the " + lost, back == null ? "No prize that good is left in reach." : back.label() + " again: " + me.hitsText(back.extra) + ".",
+            show(c, CHANNEL, ("slip" + k).hashCode(), "You lost the " + lost, back == null ? "No prize that good is left in reach." : back.label() + " again: " + me.needText(back.extra) + ".",
                     pool.battle.attacker + " vs " + pool.battle.defender + (pool.whole ? ", whole battle" : ", this round") + ", closes " + time(closes) + " at the earliest\n" + healthText(me, closes),
                     pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN));
         }
@@ -307,9 +307,8 @@ final class Scanner {
     /** What it takes to be safer, or how things stand if the player is first. */
     static String safer(JSONObject g, Core.Player me) {
         int n = g.optInt("upN");
-        return n == 0 ? "You are first." : cap(me.hitsText(g.optLong("up"))) + " would move you up " + n + (n == 1 ? " place." : " places.");
+        return n == 0 ? "You are first." : me.needText(g.optLong("up")) + " would move you up " + n + (n == 1 ? " place." : " places.");
     }
-    private static String cap(String s) { return s.substring(0, 1).toUpperCase() + s.substring(1); }
 
     /** Checks held prizes in battles closing within the hour, and battles the player has just fought in. Returns when to look again. */
     private static long watch(Context c, Core core, List<Core.Battle> battles, String user, long now, long until) throws Exception {
@@ -598,7 +597,7 @@ final class Scanner {
         StringBuilder s = new StringBuilder();
         for (Core.Prize x : prizes) {
             if (s.length() > 0) s.append('\n');
-            s.append(x.label()).append(": ").append(me.hitsText(x.extra)).append(" (").append(String.format("%,d", x.extra)).append(" damage)");
+            s.append(x.label()).append(": ").append(me.needText(x.extra));
             if (x.wholeBattle) s.append(", if the battle ends");
         }
         return s.toString();
@@ -630,14 +629,14 @@ final class Scanner {
     static void notifyBattle(Context c, Core.Battle b, List<Core.Prize> prizes, Core.Player me) {
         Core.Prize first = prizes.get(0);
         long mins = Math.max(1, (b.closesAt - System.currentTimeMillis()) / MIN);
-        show(c, CHANNEL, b.roundId.hashCode(), first.label() + ": " + me.hitsText(first.extra),
+        show(c, CHANNEL, b.roundId.hashCode(), first.label() + ": " + me.needText(first.extra),
                 b.attacker + " vs " + b.defender + ", closes in about " + mins + " min (" + time(b.closesAt) + ")",
                 describe(prizes, me) + "\n" + healthText(me, b.closesAt), b.link(), Math.max(MIN, b.closesAt - System.currentTimeMillis() + 10 * MIN));
     }
 
     static String healthText(Core.Player me, long closesAt) {
         int n = me.hitsAt(closesAt);
-        return n < 1 ? "You won't have the health for a hit by then without food." : "You'll have health for about " + n + (n == 1 ? " hit" : " hits") + " by then.";
+        return n < 1 ? "You won't have the health for a hit by then without food." : "You'll have health for about " + n + (n == 1 ? " hit" : " hits") + " by then, roughly " + Core.need(Math.round(me.damageAt(closesAt))) + " damage.";
     }
 
     /** Tapping it opens the link, or the app if there is none. */
