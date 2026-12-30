@@ -36,7 +36,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox;
     private ScrollView scroll;
     private Chart chart;
     private int current;
@@ -278,6 +278,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         buildGrowth();
         factories = column(); goods = column();
         pages[ECONOMY].addView(factories);
+        buildTrainer(p);
         buildPriceAlerts(p);
         pages[ECONOMY].addView(goods);
         buildSettings(p);
@@ -587,7 +588,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         else if (current == LEAGUE) renderLeague(p);
         else if (current == GEAR) { renderGear(p); renderCases(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
-        else if (current == ECONOMY) { renderFactories(p); renderPriceAlerts(p); renderGoods(p); }
+        else if (current == ECONOMY) { renderFactories(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
         else renderSettings(p);
     }
 
@@ -1545,6 +1546,112 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     /** What each factory's engine earns, whether another good would pay, and when storage fills. */
+    // ---- Trainer ----
+    /** A number with decimals, saved under key. */
+    private EditText decimal(final SharedPreferences p, final String key, float start, String about) {
+        EditText e = field(0, "0", about, 6, null);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        float v = p.getFloat(key, start);
+        e.setText(v == Math.round(v) ? String.valueOf(Math.round(v)) : String.valueOf(v));
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) {
+                float v = 0;
+                try { v = Float.parseFloat(s.toString().trim().replace(',', '.')); } catch (NumberFormatException ignored) { }
+                p.edit().putFloat(key, v).apply();
+                if (current == ECONOMY) renderTrainer(p);
+            }
+        });
+        return e;
+    }
+    private void four(LinearLayout box, SharedPreferences p, String[] names, String[] keys, float[] start) {
+        LinearLayout r = new LinearLayout(this);
+        for (int i = 0; i < names.length; i++) {
+            LinearLayout.LayoutParams lp = share(1);
+            if (i > 0) lp.leftMargin = dp(6);
+            r.addView(named(names[i], decimal(p, keys[i], start[i], names[i])), lp);
+        }
+        box.addView(r, below(8));
+    }
+
+    private void buildTrainer(SharedPreferences p) {
+        LinearLayout box = panel(pages[ECONOMY], "Trainer", PURPLE);
+        note(box, "Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.", DIM);
+        four(box, p, new String[]{"Production", "Bonus %", "Pay x", "Happy"}, new String[]{"trProd", "trBonus", "trPay", "trHappy"}, new float[]{4, 0, 1, 50});
+        four(box, p, new String[]{"Luck", "Age", "Coworkers", "Sessions"}, new String[]{"trLuck", "trAge", "trWith", "trLeft"}, new float[]{1, 30, 0, 4});
+        choose(box, null, new String[]{"Com", "Unc", "Rare", "Epic", "Leg"}, new int[]{0, 1, 2, 3, 4}, "trTier", 0, new int[]{DIM, GREEN, BLUE, PURPLE, GOLD}, null);
+        trainBox = column();
+        box.addView(trainBox);
+    }
+
+    private void renderTrainer(final SharedPreferences p) {
+        trainBox.removeAllViews();
+        final JSONArray mine = Scanner.list(p, "factories");
+        java.util.Map<String, Core.Good> by = new java.util.HashMap<String, Core.Good>();
+        for (Core.Good g : allGoods(p)) by.put(g.code, g);
+        if (mine.length() == 0 || by.isEmpty()) { note(trainBox, "This needs your factories and prices, which are still loading.", DIM); return; }
+        final int at = Math.min(p.getInt("trFactory", 0), mine.length() - 1);
+        Core.Factory f = Core.Factory.parse(mine.optJSONObject(at), 0);
+        Core.Good g = by.get(f.item);
+        final String[] names = new String[mine.length()];
+        for (int i = 0; i < names.length; i++) { Core.Factory o = Core.Factory.parse(mine.optJSONObject(i), 0); names[i] = o.name + " (" + Core.goodName(o.item) + ", engine " + o.engine + ")"; }
+        trainBox.addView(button(f.name, new View.OnClickListener() { public void onClick(View v) {
+            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Where they will work").setItems(names, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { p.edit().putInt("trFactory", i).apply(); renderTrainer(p); } }).show();
+        } }), below(8));
+        note(trainBox, Core.goodName(f.item) + ", engine " + f.engine + ", storage " + f.storage + ". Tap to change the factory.", DIM);
+        if (g == null) { note(trainBox, "There is no price for this good yet.", RED); return; }
+        Trainer.Man m = new Trainer.Man();
+        m.production = p.getFloat("trProd", 4); m.bonus = 1 + p.getFloat("trBonus", 0) / 100; m.pay = p.getFloat("trPay", 1); m.happy = p.getFloat("trHappy", 50);
+        m.luck = (int) p.getFloat("trLuck", 1); m.age = (int) p.getFloat("trAge", 30); m.coworkers = (int) p.getFloat("trWith", 0); m.left = (int) p.getFloat("trLeft", 4);
+        m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
+        note(trainBox, "Earns " + two(m.earns()) + " and costs " + two(m.wage()) + ", so " + two(m.profit()) + " a day for you.", m.profit() < 0 ? RED : TEXT);
+
+        java.util.List<Trainer.Trait> traits = Trainer.traits(m);
+        double good = 0, bad = 0; int goods = 0, bads = 0;
+        for (Trainer.Trait t : traits) if (picked.contains(t.name)) { if (t.kind == Trainer.BAD) { bad += t.worth; bads++; } else { good += t.worth; goods++; } }
+        int tier = p.getInt("trTier", 0);
+        trainBox.addView(label(Trainer.TIERS[tier] + " cards, best first", 14, GOLD), below(10));
+        for (Trainer.Card c : Trainer.cards(m, tier, good, goods, bad, bads)) {
+            line(trainBox, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(44));
+            LinearLayout l = column();
+            l.addView(label(c.name, 14, TEXT));
+            l.addView(text(c.note + ".", 12, DIM));
+            r.addView(l, share(1));
+            cell(number(c.needs ? "?" : plus(c.worth), 14, c.needs ? DIM : c.worth > 0.005 ? GREEN : c.worth < -0.005 ? RED : DIM), r, 72);
+            trainBox.addView(r);
+        }
+        note(trainBox, "Coins a day, compared with no card. Pick the highest one in your hand.", DIM);
+
+        trainBox.addView(label("Traits, best first", 14, GOLD), below(12));
+        note(trainBox, "Tap the traits named on your cards.", DIM);
+        boolean all = opened.contains("all traits");
+        int n = 0;
+        for (final Trainer.Trait t : traits) {
+            boolean on = picked.contains(t.name);
+            if (!all && !on && n >= 8) continue;
+            n++;
+            line(trainBox, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(48));
+            LinearLayout l = column();
+            l.addView(label(t.name + (on ? " (chosen)" : ""), 14, on ? GOLD : t.kind == Trainer.GOOD ? GREEN : t.kind == Trainer.BAD ? RED : t.kind == Trainer.MIXED ? BLUE : TEXT));
+            l.addView(text(t.note + ".", 12, DIM));
+            r.addView(l, share(1));
+            cell(number(plus(t.worth), 14, t.worth > 0.005 ? GREEN : t.worth < -0.005 ? RED : DIM), r, 72);
+            r.setContentDescription(t.name + ", " + plus(t.worth) + " coins a day" + (on ? ", chosen" : ""));
+            r.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (!picked.remove(t.name)) picked.add(t.name); renderTrainer(p); } });
+            trainBox.addView(r);
+        }
+        trainBox.addView(button(all ? "Show fewer" : "Show all " + traits.size() + " traits", new View.OnClickListener() { public void onClick(View v) { if (!opened.remove("all traits")) opened.add("all traits"); renderTrainer(p); } }), below(8));
+        note(trainBox, "Estimates, averaged until they turn 65, a day being a year. Traits with a condition count as if it holds. Luck, toolboxes and recruits have no price here.", DIM);
+    }
+    private final java.util.Set<String> picked = new java.util.HashSet<String>(); // traits named on the cards in hand
+    private static String two(double v) { return String.format(java.util.Locale.ENGLISH, "%.2f", v); }
+    private static String plus(double v) { return Math.abs(v) < 0.005 ? "0" : (v > 0 ? "+" : "") + two(v); }
+
     private void renderFactories(SharedPreferences p) {
         factories.removeAllViews();
         LinearLayout box = panel(factories, "My factories", GOLD);

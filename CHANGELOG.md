@@ -1,5 +1,11 @@
 # Changes
 
+## 3.9 (30 December 2026)
+
+- New: Trainer, in the Economy tab. Enter an employee's numbers and the tier of your hand, and it ranks the training cards by coins a day.
+- It also ranks the traits for that employee and factory. Tap the traits named on your cards to compare New habit, Two new habits, Cut corners, Rehab and Clean slate with the rest.
+- Engine level, storage and prices come from your own factories. War Era's public data does not show employees, so their numbers are typed in.
+
 ## 3.8 (30 December 2026)
 
 - League prizes now follow the group's level. A Level 15 group pays x1.10, and every place matches what the game shows, including the rounding.

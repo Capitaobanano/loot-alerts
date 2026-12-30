@@ -160,6 +160,19 @@ public static void main(String[] x)throws Exception{
    eq(z.toString(),"150,105,75,54,42,30,21,15 16+2 12+1 8+0 |165,116,83,60,46,33,23,17 18+2 13+1 9+0 |165,116,83,60,46,33,23,17 18+2 13+1 9+0 |180,126,90,65,50,36,25,18 19+2 14+1 10+0 |","prizes exactly as in the Level 5 and Level 15 groups");
    List<Core.Rival> lv=new ArrayList<>();for(int v:new int[]{17,16,15,17,15,17,14,12,12,15}){Core.Rival q=l.r("x",0,0,0,0,false);q.p.level=v;lv.add(q);}eq(Core.groupLevel(lv)+" "+Core.rating(17)+" "+Core.rating(50)+" "+Core.rating(53),"15 17 50 59","group level and league rating");}
   eq(Core.names(" #2 Zain_a, 1994\n\n1994;bob ").toString(),"[Zain_a, 1994, bob]","pasted names");}
+ // trainer: the employee in the screenshot, making limestone
+ {final Trainer.Man w=new Trainer.Man();w.production=4;w.bonus=1.166;w.pay=0.91;w.happy=56;w.price=0.0996;w.engine=4;w.age=25;w.coworkers=1;w.left=4;
+  eq(Math.abs(w.trained(4)-0.62)<0.015,true,"+4 Production is the 0.62 a day the game shows");
+  class V{double of(String n){for(Trainer.Trait t:Trainer.traits(w))if(t.name.equals(n))return t.worth;return -99;}String top(int tier,double g,int gs){return Trainer.cards(w,tier,g,gs,0,0).get(0).name;}long k(double d){return Math.round(d*1000);}}V v=new V();
+  eq(v.of("Talks to Machines"),0.0,"no engine bonus beside a coworker");w.coworkers=0;eq(v.k(v.of("Talks to Machines")),9562L,"alone it is worth another level 4 engine: 96 x 0.0996");
+  eq(v.k(v.of("Diamond in the Rough")),1045L,"0, 1, 2 and 3 more for 10 days each is 1.5 on average");
+  eq(v.k(v.of("Early Bloomer"))+" "+v.k(v.of("Late Bloomer")),"2613 697","age 25: 6 for 15 days, 4 for 10, 2 for 10, 0 for 5; then 2 for 10 days and 4 for 5");
+  eq(v.k(v.of("Laborer"))+" "+v.k(v.of("Craftsman"))+" "+v.k(v.of("Modest")),"2090 -697 326","raw goods, and 15% off a wage of 2.175");
+  double two=v.of("Talks to Machines")+v.of("Diamond in the Rough");eq(v.top(4,two,2),"Two new habits","the hand in the screenshot");
+  eq(v.top(1,0,0)+" "+(w.cheaper(0.1)<w.trained(2)),"Long contract -0.15 true","15% off beats +2, and drill beats 10% off, because 4 is under 5.1");w.production=6;eq(w.cheaper(0.1)>w.trained(2),true,"and 6 is over it");w.production=4;
+  double ses=Trainer.session(w,0);eq(ses>0&&ses<two&&Trainer.session(w,1)>ses,true,"a session is worth something, and more when it is never common");
+  for(int i=0;i<5;i++)for(int q=0;q<=4;q+=4){w.left=q;for(Trainer.Card cd:Trainer.cards(w,i,0,0,0,0))if(Double.isNaN(cd.worth)||Double.isInfinite(cd.worth))eq(cd.name,"","number");}
+  w.age=90;w.production=0;w.pay=0;w.happy=0;for(Trainer.Trait t:Trainer.traits(w))if(Double.isNaN(t.worth)||Double.isInfinite(t.worth))eq(t.name,"","number");}
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
  sv.createContext("/",new com.sun.net.httpserver.HttpHandler(){public void handle(com.sun.net.httpserver.HttpExchange x)throws java.io.IOException{String k=x.getRequestHeaders().getFirst("X-API-Key"),pth=x.getRequestURI().getPath();got.add(pth+" "+k);int code="bad-key-123".equals(k)?401:pth.equals("/api/move")?302:200;if(code==302)x.getResponseHeaders().add("Location","/other/x");x.sendResponseHeaders(code,2);x.getResponseBody().write("ok".getBytes());x.close();}});sv.start();
