@@ -934,18 +934,20 @@ public class MainActivity extends Activity implements Worker.Screen {
             render();
             reread(false);
         } }), below(8));
-        LinearLayout pay = panel(pages[LEAGUE], "What first place pays", GOLD);
-        note(pay, "Copy these from the League tab in the game. The other places follow from them. The starting numbers are from a Level 5 league.", DIM);
+        LinearLayout pay = panel(pages[LEAGUE], "Group rewards", GOLD);
+        note(pay, "The whole group shares one multiplier, set by the group's level. Type the level the game shows beside the countdown. Fill in the coins only if they differ from the app's.", DIM);
         LinearLayout r = new LinearLayout(this);
-        String[] names = {"Coins", "Cases", "Elite cases"}, keys = {"leagueCoins", "leagueCases", "leagueElite"};
-        int[] start = {150, 16, 2};
-        for (int i = 0; i < 3; i++) {
-            final String key = keys[i];
-            LinearLayout.LayoutParams lp = share(1);
-            if (i > 0) lp.leftMargin = dp(8);
-            r.addView(named(names[i], field(p.getInt(key, start[i]), "0", names[i] + " for first place", 6, new Number() { public void changed(int v) { p.edit().putInt(key, v).apply(); if (current == LEAGUE) renderLeague(p); } })), lp);
-        }
+        r.addView(named("Group level", field(groupLevel(p, "leagueLevel"), "Automatic", "Level of your league group", 3, new Number() { public void changed(int v) { groupLevel(p, "leagueLevel", v); } })), share(1));
+        LinearLayout.LayoutParams lp = share(1);
+        lp.leftMargin = dp(8);
+        r.addView(named("1st place coins", field(groupLevel(p, "leagueFirst"), "Automatic", "Coins the game shows for first place", 5, new Number() { public void changed(int v) { groupLevel(p, "leagueFirst", v); } })), lp);
         pay.addView(r, below(8));
+    }
+    /** What was typed about this week's group. It is forgotten when a new league starts. */
+    private static int groupLevel(SharedPreferences p, String key) { return p.getLong(key + "At", 0) == Core.weekStart(System.currentTimeMillis()) ? p.getInt(key, 0) : 0; }
+    private void groupLevel(SharedPreferences p, String key, int v) {
+        p.edit().putInt(key, v).putLong(key + "At", Core.weekStart(System.currentTimeMillis())).apply();
+        if (current == LEAGUE) renderLeague(p);
     }
 
     private static String nth(int n) { return n + (n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th"); }
@@ -989,6 +991,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         note(box, "Until the end you can do about " + Core.need(Math.round(myMost)) + " more damage (" + myHits + " hits) with all your health and food. Your pace is " + Core.brief(Math.round(mine.pace * Core.DAY)) + " a day.", DIM);
 
         LinearLayout t = panel(leagueBox, "What each place takes", GOLD);
+        int typed = groupLevel(p, "leagueLevel"), level = typed > 0 ? typed : Core.groupLevel(all);
+        final double times = Core.times(level, groupLevel(p, "leagueFirst"));
+        note(t, "Level " + level + " group: rewards x" + String.format(java.util.Locale.ENGLISH, "%.2f", times) + "." + (typed > 0 ? "" : " The level is a guess from the players' average. Type the real one below."), typed > 0 ? TEXT : GOLD);
         LinearLayout h = across();
         h.addView(label("Place", 12, DIM), share(1));
         cell(label("Pays", 12, DIM), h, 62); cell(label("Take now", 12, DIM), h, 82); cell(label("Hold to end", 12, DIM), h, 88);
@@ -996,7 +1001,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         double c1 = Scanner.price(p, "case1"), c2 = Scanner.price(p, "case2"), best = 0;
         int bestPlace = 0;
         for (int k = 8; k >= 1; k--) {
-            double pays = pays(p, k, c1, c2);
+            double pays = pays(times, k, c1, c2);
             long hold = Core.forPlace(all, k, Core.AT_PACE, now, end);
             double net = pays - me.hitsFor(hold) * each * (hold == 0 ? 0 : 1);
             if (hold <= myMost && net > best) { best = net; bestPlace = k; }
@@ -1013,8 +1018,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             else if (far) name.addView(text("too far", 12, RED));
             else if (k == bestPlace) name.addView(text("best value", 12, GOLD));
             r.addView(name, share(1));
-            int cases = Core.prize(p.getInt("leagueCases", 16), Core.LEAGUE_CASES, k), elite = Core.prize(p.getInt("leagueElite", 2), Core.LEAGUE_ELITE, k);
-            two(r, amount(pays(p, k, c1, c2)), cases + elite == 0 ? "" : cases + (elite > 0 ? "+" + elite : "") + " cases", 62, TEXT);
+            int cases = Core.prize(Core.CASES1 * times, Core.LEAGUE_CASES, k), elite = Core.prize(Core.ELITE1 * times, Core.LEAGUE_ELITE, k);
+            two(r, amount(pays(times, k, c1, c2)), cases + elite == 0 ? "" : cases + (elite > 0 ? "+" + elite : "") + " cases", 62, TEXT);
             two(r, take == 0 ? "0" : Core.need(take), take == 0 ? "" : Core.need(me.hitsFor(take)) + (me.hitsFor(take) == 1 ? " hit" : " hits"), 82, take == 0 ? GREEN : TEXT);
             two(r, hold == 0 ? "0" : Core.need(hold), hold == 0 ? "" : Core.need(me.hitsFor(hold)) + (me.hitsFor(hold) == 1 ? " hit" : " hits"), 88, hold == 0 ? GREEN : far ? RED : TEXT);
             t.addView(r);
@@ -1033,8 +1038,8 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     /** Coins and cases of a place at today's prices. */
-    private double pays(SharedPreferences p, int k, double case1, double case2) {
-        return Core.prize(p.getInt("leagueCoins", 150), Core.LEAGUE_COINS, k) + Core.prize(p.getInt("leagueCases", 16), Core.LEAGUE_CASES, k) * case1 + Core.prize(p.getInt("leagueElite", 2), Core.LEAGUE_ELITE, k) * case2;
+    private static double pays(double times, int k, double case1, double case2) {
+        return Core.prize(Core.COINS1 * times, Core.LEAGUE_COINS, k) + Core.prize(Core.CASES1 * times, Core.LEAGUE_CASES, k) * case1 + Core.prize(Core.ELITE1 * times, Core.LEAGUE_ELITE, k) * case2;
     }
     private void two(LinearLayout r, String top, String under, int width, int color) {
         LinearLayout l = column();
@@ -1052,7 +1057,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         LinearLayout name = column();
         name.addView(text(n + ". " + r.name, 14, r.me ? GREEN : TEXT));
         long gap = Math.round(r.week - mine.week);
-        name.addView(text(r.me ? "you" : gap >= 0 ? Core.need(gap) + " ahead" : Core.need(-gap) + " behind", 12, DIM));
+        String lv = r.p == null || r.p.level == 0 ? "" : "Level " + r.p.level + ", ";
+        name.addView(text(r.me ? lv + "you" : lv + (gap >= 0 ? Core.need(gap) + " ahead" : Core.need(-gap) + " behind"), 12, DIM));
         top.addView(name, share(1));
         int risk = r.me ? 0 : Core.threat(mine, r, now, end);
         two(top, Core.brief(Math.round(r.week)), Core.brief(Math.round(r.pace * Core.DAY)) + "/day", 74, TEXT);
@@ -1065,7 +1071,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (r.p == null) note(more, "Not read yet.", DIM);
         else {
             int hits = Core.hitsUntil(r.p, now, end);
-            note(more, "Level " + r.p.level + ". " + Math.round(r.p.attack) + " attack, " + Math.round(100 * r.p.precision) + "% precision, " + Math.round(100 * r.p.crit) + "% crit, " + Math.round(100 * r.p.critDamage) + "% crit damage, "
+            note(more, "Level " + r.p.level + (r.p.level > 50 ? " (" + (r.p.level - 50) + " mastery points, league rating " + Core.rating(r.p.level) + ")" : "") + ". " + Math.round(r.p.attack) + " attack, " + Math.round(100 * r.p.precision) + "% precision, " + Math.round(100 * r.p.crit) + "% crit, " + Math.round(100 * r.p.critDamage) + "% crit damage, "
                     + Math.round(100 * r.p.armor) + "% armor, " + Math.round(100 * r.p.dodge) + "% dodge.", TEXT);
             note(more, "About " + Core.need(Math.round(r.p.perHit())) + " a hit, against your " + Core.need(Math.round(me.perHit())) + ". Health now: " + Math.round(r.p.healthAt(now)) + " of " + Math.round(r.p.maxHealth) + ", " + r.p.hitsAt(now) + (r.p.hitsAt(now) == 1 ? " hit." : " hits."), TEXT);
             double most = hits * r.p.perHit();

@@ -1,5 +1,11 @@
 # Changes
 
+## 3.8 (30 December 2026)
+
+- League prizes now follow the group's level. A Level 15 group pays x1.10, and every place matches what the game shows, including the rounding.
+- The app guesses the level from your group's average. Type the level the game shows to be exact, or the coins for 1st place if they ever differ.
+- Each rival's level is shown in the list, with mastery points and league rating above level 50.
+
 ## 3.7 (30 December 2026)
 
 - New: League tab for the weekly league. It shows your place, what each of the eight paying places is worth, and the damage and average hits to take it now or to hold it until the end.

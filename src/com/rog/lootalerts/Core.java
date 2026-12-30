@@ -1126,6 +1126,23 @@ final class Core {
 
     /** What places 1 to 8 pay compared with the first, from a Level 5 league: 150, 105, 75, 54, 42, 30, 21 and 15 coins. */
     static final double[] LEAGUE_COINS = {1, 0.7, 0.5, 0.36, 0.28, 0.2, 0.14, 0.1}, LEAGUE_CASES = {1, 0.75, 0.5}, LEAGUE_ELITE = {1, 0.5};
+    /** First place without a multiplier: coins, cases, elite cases. */
+    static final int COINS1 = 150, CASES1 = 16, ELITE1 = 2;
+    /**
+     * How much a group's level raises its prizes: 5% for every 5 levels above 5. Not published by the game. Worked out from
+     * a Level 5 group (no multiplier) and a Level 15 group (shown as x1.10), whose 13 prizes all fit 1.05 x 1.05 and not 1.10.
+     */
+    static double times(int level) { return level <= 5 ? 1 : Math.pow(1.05, (level - 5) / 5.0); }
+    /** The multiplier, unless the coins seen for first place say otherwise. */
+    static double times(int level, int coins) { double t = times(level); return coins <= 0 || Math.round(COINS1 * t) == coins ? t : coins / (double) COINS1; }
+    /** What a player counts for in the league: the level up to 50, and 3 for each mastery point, one per level above it. */
+    static int rating(int level) { return Math.min(50, level) + 3 * Math.max(0, level - 50); }
+    /** The likely level of a group from its players' ratings: the average, to the nearest 5. */
+    static int groupLevel(List<Rival> group) {
+        double sum = 0; int n = 0;
+        for (Rival r : group) if (r.p != null && r.p.level > 0) { sum += rating(r.p.level); n++; }
+        return n == 0 ? 5 : (int) Math.max(5, 5 * Math.round(sum / n / 5));
+    }
     static int prize(double first, double[] shares, int place) { return place < 1 || place > shares.length ? 0 : (int) Math.round(first * shares[place - 1]); }
 
     /** Share of full health one cooked fish gives back, the most any food does. */
@@ -1420,7 +1437,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.7 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.8 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
