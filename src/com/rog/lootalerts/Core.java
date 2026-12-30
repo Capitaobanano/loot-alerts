@@ -720,13 +720,23 @@ final class Core {
     static final int SALES_READ = 100;
 
     /** Recent market sales of one piece of gear. Needs an API key. */
-    Sales sales(String code, long now) throws IOException, JSONException {
+    Sales sales(String code, long now) throws IOException, JSONException { return sales(code, 1, now); }
+
+    /** More pages give more sales with the same stats to compare with. */
+    Sales sales(String code, int pages, long now) throws IOException, JSONException {
         JSONArray items = ((JSONObject) call("transaction.getPaginatedTransactions",
                 new JSONObject().put("limit", SALES_READ).put("itemCode", code).put("transactionType", "itemMarket"))).optJSONArray("items");
         Sales s = new Sales();
         s.price = middlePrice(items); // near-new pieces, like a prize or a fresh craft
         s.perDay = perDay(items, now);
         s.points = points(items);
+        if (pages > 1 && items != null && items.length() >= SALES_READ) {
+            List<JSONObject> more = new ArrayList<JSONObject>();
+            records(null, "itemMarket", code, pages, more); // its first page is the one just read, remembered for the round
+            JSONArray all = new JSONArray();
+            for (JSONObject o : more) all.put(o);
+            s.points = points(all);
+        }
         return s;
     }
 
@@ -775,7 +785,7 @@ final class Core {
         for (int i = 0; all != null && i < all.length(); i++) {
             JSONObject o = all.optJSONObject(i), item = o == null ? null : o.optJSONObject("item");
             if (item == null || !isGear(item.optString("code"))) continue;
-            loot.put(new JSONObject().put("id", item.optString("_id")).put("i", item.optString("code")).put("s", condition(item)).put("w", "battle".equals(o.optString("pool"))));
+            loot.put(new JSONObject().put("id", item.optString("_id")).put("i", item.optString("code")).put("s", condition(item)).put("st", stats(item)).put("w", "battle".equals(o.optString("pool"))));
         }
         return new JSONObject().put("dmg", d.optDouble("totalDmg", 0)).put("hits", d.optInt("hits", 0)).put("c1", d.optInt("case1Count", 0)).put("c2", d.optInt("case2Count", 0))
                 .put("money", d.optDouble("totalMoneyFromBounty", 0) + d.optDouble("totalMoneyFromContract", 0)).put("loot", loot);
@@ -803,7 +813,12 @@ final class Core {
         return o;
     }
 
-    static Log log(JSONObject fights, long from, Worth worth, double case1, double case2) {
+    /** Prices one piece, stats included. */
+    interface Priced { double of(JSONObject piece); }
+    static Log log(JSONObject fights, long from, final Worth worth, double case1, double case2) {
+        return log(fights, from, new Priced() { public double of(JSONObject piece) { return worth.of(piece.optString("i")); } }, case1, case2);
+    }
+    static Log log(JSONObject fights, long from, Priced worth, double case1, double case2) {
         Log l = new Log();
         java.util.Iterator<String> it = fights.keys();
         while (it.hasNext()) {
@@ -816,7 +831,7 @@ final class Core {
             JSONArray loot = o.optJSONArray("loot");
             for (int i = 0; loot != null && i < loot.length(); i++) {
                 String code = loot.optJSONObject(i).optString("i");
-                double v = worth.of(code);
+                double v = worth.of(loot.optJSONObject(i));
                 l.won[rarity(code)]++; l.coins[rarity(code)] += v; l.gear += v;
             }
             if (n == 0 && (loot == null || loot.length() == 0)) { l.empty++; l.emptySpent += o.optDouble("cost", 0); }
@@ -836,14 +851,81 @@ final class Core {
     /** Scraps for dismantling. A third at the end of its life and all of them when new; a straight line is assumed in between. */
     static double scrapsAt(int rarity, double condition) { return SCRAPS[rarity] * (1 + 2 * condition / 100) / 3; }
 
-    /** {condition, price} of each sale. */
-    static JSONArray points(JSONArray sales) {
+    /** What a kind of piece can differ in, by slot: weapon, helmet, chest, gloves, pants, boots. */
+    static final String[][] STATS = {{"attack", "criticalChance"}, {"criticalDamages"}, {"armor"}, {"precision"}, {"armor"}, {"dodge"}};
+    static int slot(String code) {
+        String[] all = pieces(Math.max(1, rarity(code)));
+        for (int i = 0; i < all.length; i++) if (all[i].equals(code)) return i;
+        return 0;
+    }
+    /** The stats of a piece in the order of STATS, or empty if the record does not give them. */
+    static JSONArray stats(JSONObject item) {
+        JSONArray out = new JSONArray();
+        JSONObject skills = item == null ? null : item.optJSONObject("skills");
+        for (String k : STATS[slot(item == null ? "" : item.optString("code"))]) {
+            if (skills == null || !skills.has(k)) return new JSONArray();
+            out.put(skills.optInt(k));
+        }
+        return out;
+    }
+    static String statsText(String code, JSONArray st) {
+        if (st == null || st.length() == 0) return "";
+        int s = slot(code), v = st.optInt(0);
+        return s == 0 ? v + " attack, " + st.optInt(1) + "% crit" : s == 1 ? v + "% crit damage" : s == 3 ? v + "% precision" : s == 5 ? v + "% dodge" : v + " armor";
+    }
+
+    /** What pieces with much the same stats sold for. */
+    static final class Market { double price; boolean exact; List<double[]> sales = new ArrayList<double[]>(); /* {price, stat, stat} each, newest first */ }
+
+    /**
+     * Compares a new piece only with sales of new pieces that have its stats: the middle of the newest five. A single
+     * such sale counts too, but exact is false. With none, it takes the five closest, no further than a quarter of the range
+     * seen in the sales for each stat. null if there are not even three of those.
+     */
+    static Market market(JSONArray points, JSONArray stats) {
+        if (points == null || stats == null || stats.length() == 0) return null;
+        final int n = stats.length();
+        List<double[]> all = new ArrayList<double[]>();
+        double[] low = {1e9, 1e9}, high = {-1e9, -1e9};
+        for (int i = 0; i < points.length(); i++) {
+            JSONArray q = points.optJSONArray(i);
+            if (q == null || q.optInt(0) < 100 || q.length() < 2 + n) continue;
+            double[] d = {q.optDouble(1) / 1000, q.optDouble(2), n > 1 ? q.optDouble(3) : 0, 0};
+            for (int k = 0; k < n; k++) { low[k] = Math.min(low[k], d[1 + k]); high[k] = Math.max(high[k], d[1 + k]); }
+            all.add(d);
+        }
+        List<double[]> same = new ArrayList<double[]>(), near = new ArrayList<double[]>();
+        for (double[] d : all) {
+            for (int k = 0; k < n; k++) d[3] += Math.abs(d[1 + k] - stats.optInt(k)) / Math.max(1, high[k] - low[k]);
+            if (d[3] == 0) same.add(d);
+            if (d[3] <= 0.2501 * n) near.add(d);
+        }
+        Market m = new Market();
+        m.exact = same.size() >= 2;
+        if (same.isEmpty()) {
+            if (near.size() < 3) return null;
+            Collections.sort(near, new Comparator<double[]>() { public int compare(double[] p, double[] q) { return Double.compare(p[3], q[3]); } }); // keeps newest first among equals
+        }
+        List<double[]> from = same.isEmpty() ? near : same;
+        m.sales.addAll(from.subList(0, Math.min(5, from.size())));
+        List<Double> v = new ArrayList<Double>();
+        for (double[] d : m.sales) v.add(d[0]);
+        Collections.sort(v);
+        int c = v.size();
+        m.price = c % 2 == 1 ? v.get(c / 2) : (v.get(c / 2 - 1) + v.get(c / 2)) / 2;
+        return m;
+    }
+
+    /** {condition, price, stats...} of each sale, newest first. */
+    static JSONArray points(JSONArray sales) throws JSONException {
         JSONArray out = new JSONArray();
         for (int i = 0; sales != null && i < sales.length(); i++) {
             JSONObject s = sales.optJSONObject(i), item = s == null ? null : s.optJSONObject("item");
             double each = s == null ? 0 : s.optDouble("money", 0) / Math.max(1, s.optDouble("quantity", 1));
             if (item == null || !item.has("state") || !(each > 0)) continue;
-            out.put(new JSONArray().put(condition(item)).put(Math.round(each * 1000)));
+            JSONArray q = new JSONArray().put(condition(item)).put(Math.round(each * 1000)), st = stats(item.has("code") ? item : new JSONObject(item, new String[]{"skills"}).put("code", s.optString("itemCode")));
+            for (int k = 0; k < st.length(); k++) q.put(st.get(k));
+            out.put(q);
         }
         return out;
     }
@@ -882,7 +964,7 @@ final class Core {
 
     /** One line of the scrap calculator. */
     static final class Piece {
-        JSONObject item; int rarity, does; double scraps, scrapped, sold; boolean real;
+        JSONObject item; int rarity, does; double scraps, scrapped, sold; boolean real; Market market;
         double gain() { return does == UNKNOWN ? 0 : Math.abs(sold - scrapped); }
     }
     static final int BY_RARITY = 1, BY_SCRAPS = 2, BY_MARKET = 3, BY_DO = 4;
@@ -919,7 +1001,7 @@ final class Core {
         if (!(o instanceof JSONObject)) return;
         JSONObject j = (JSONObject) o;
         if (isGear(j.optString("code"))) {
-            for (int i = 0; i < Math.max(1, Math.min(50, j.optInt("quantity", 1))); i++) out.add(new JSONObject().put("id", j.optString("_id")).put("i", j.getString("code")).put("s", condition(j)));
+            for (int i = 0; i < Math.max(1, Math.min(50, j.optInt("quantity", 1))); i++) out.add(new JSONObject().put("id", j.optString("_id")).put("i", j.getString("code")).put("s", condition(j)).put("st", stats(j)));
             return;
         }
         java.util.Iterator<String> it = j.keys();
@@ -963,7 +1045,7 @@ final class Core {
         for (int i = 0; i < have.size(); i++) {
             JSONObject h = have.get(i);
             if (!h.optString("i").equals(g.optString("i"))) continue;
-            double d = !g.optString("id").isEmpty() && g.optString("id").equals(h.optString("id")) ? -1 : Math.abs(h.optDouble("s") - g.optDouble("s"));
+            double d = !g.optString("id").isEmpty() && g.optString("id").equals(h.optString("id")) ? -1 : Math.abs(h.optDouble("s") - g.optDouble("s")) + (String.valueOf(h.opt("st")).equals(String.valueOf(g.opt("st"))) ? 0 : 0.5); // the one with the same stats first
             if (d < off) { off = d; best = i; }
         }
         if (best >= 0) have.remove(best);
@@ -971,11 +1053,13 @@ final class Core {
     }
 
     /** One kind of the player's own records, newest first. Follows the game's page order. */
-    boolean records(String userId, String type, int pages, List<JSONObject> out) throws IOException, JSONException {
+    boolean records(String userId, String type, int pages, List<JSONObject> out) throws IOException, JSONException { return records(userId, type, null, pages, out); }
+    private boolean records(String userId, String type, String code, int pages, List<JSONObject> out) throws IOException, JSONException {
         String cur = null;
         for (int page = 0; page < pages; page++) {
             JSONObject in = new JSONObject().put("limit", 100).put("transactionType", type);
             if (userId != null) in.put("userId", userId);
+            if (code != null) in = new JSONObject().put("limit", SALES_READ).put("itemCode", code).put("transactionType", type);
             if (cur != null) in.put("cursor", cur);
             JSONObject d = (JSONObject) call("transaction.getPaginatedTransactions", in);
             JSONArray items = d.optJSONArray("items");
@@ -1228,7 +1312,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.5 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.6 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

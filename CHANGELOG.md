@@ -1,5 +1,13 @@
 # Changes
 
+## 3.6 (30 December 2026)
+
+- Fixed: the scrap calculator priced every piece at the average of all sales, whatever its stats. It now compares each piece only with sales of the same stats, and shows those stats and the sales it used.
+- If there is only one such sale it uses that, and if there is none it uses the closest stats. Both are marked with ~.
+- Prices in the scrap calculator have three decimals.
+- Sales of the gear you have are read every hour instead of twice a day.
+- The profit log values your prizes by their stats too.
+
 ## 3.5 (30 December 2026)
 
 - Scrap calculator: only spare pieces at 100% durability are listed. Equipped and worn pieces are left out, because scraps and prices work differently for them.

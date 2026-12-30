@@ -67,6 +67,17 @@ final class Scanner {
         return new double[]{Core.usedPrice(Core.rarity(code), condition, fresh > 0 ? fresh : gearPrice(p, Core.rarity(code)), scrap), 0};
     }
 
+    /** Sales of new pieces with the same or similar stats, or null if there are too few or the stats are not known. */
+    static Core.Market market(SharedPreferences p, JSONObject piece) {
+        JSONObject one = sale(p, piece.optString("i"));
+        return one == null ? null : Core.market(one.optJSONArray("p"), piece.optJSONArray("st"));
+    }
+    /** What a piece the player has is worth when new, by its stats if possible. */
+    static Core.Priced priced(final SharedPreferences p) { return new Core.Priced() { public double of(JSONObject piece) {
+        Core.Market m = market(p, piece);
+        return m != null ? m.price : worth(p, piece.optString("i"));
+    } }; }
+
     /** What a new piece is worth. A prize with no known price is ranked as at least the rarity below it. */
     static double worth(SharedPreferences p, String code) {
         double sold = salePrice(p, code);
@@ -189,7 +200,10 @@ final class Scanner {
         while (it.hasNext()) {
             String id = it.next();
             JSONObject o = all.getJSONObject(id);
-            if (o.optBoolean("done")) continue;
+            boolean bare = false; // read before the app kept stats
+            JSONArray loot = o.optJSONArray("loot");
+            for (int i = 0; loot != null && i < loot.length(); i++) bare |= !loot.getJSONObject(i).has("st");
+            if (o.optBoolean("done") && !bare) continue;
             boolean ended = !open.contains(id);
             if (!ended && now - o.optLong("read") < 30 * MIN) continue;
             if (ended && o.has("ended") && now - o.getLong("ended") < 2 * MIN) continue;
@@ -240,11 +254,11 @@ final class Scanner {
         } catch (org.json.JSONException ignored) { }
         return out;
     }
-    static void addGear(Context c, String code, int condition) {
+    static void addGear(Context c, String code, int condition, JSONArray stats) {
         String key = "items:" + prefs(c).getString("userId", "");
         synchronized (LOG) { try {
             JSONArray a = list(log(c), key);
-            a.put(new JSONObject().put("k", "m" + System.currentTimeMillis() + "/" + a.length()).put("i", code).put("s", condition));
+            a.put(new JSONObject().put("k", "m" + System.currentTimeMillis() + "/" + a.length()).put("i", code).put("s", condition).put("st", stats));
             log(c).edit().putString(key, a.toString()).apply();
         } catch (org.json.JSONException ignored) { } }
     }

@@ -188,7 +188,7 @@ final class Worker {
         SharedPreferences p = Scanner.prefs(c), g = Scanner.log(c);
         long now = System.currentTimeMillis();
         JSONObject past = Scanner.json(g, "past:" + user);
-        if (p.getBoolean("pastWanted", false) || now - past.optLong("at") > 3 * 60 * Scanner.MIN && now - past.optLong("tried") > 30 * Scanner.MIN) {
+        if (p.getBoolean("pastWanted", false) || past.optInt("tryVer") < 2 || now - past.optLong("at") > 3 * 60 * Scanner.MIN && now - past.optLong("tried") > 30 * Scanner.MIN) {
             p.edit().putBoolean("pastWanted", false).apply();
             doing = "Reading your gear records";
             tell();
@@ -201,7 +201,7 @@ final class Worker {
                 for (JSONObject t : all) if (t.optString("transactionType").matches("craftItem|dismantleItem") && Core.gearIn(t).isEmpty()) bare++;
                 o = new JSONObject().put("at", now).put("items", Core.stillOwned(all, user)).put("n", all.size()).put("bare", bare).put("cut", !whole);
             } catch (Exception e) { serious(e); o = past.put("bad", "Could not read your records: " + why(e)); }
-            synchronized (Scanner.LOG) { g.edit().putString("past:" + user, o.put("tried", now).toString()).apply(); }
+            synchronized (Scanner.LOG) { g.edit().putString("past:" + user, o.put("tried", now).put("tryVer", 2).toString()).apply(); }
             tell();
         }
         if (!enough(started) && now - p.getLong("caseOddsAt", 0) > 24 * 60 * Scanner.MIN) try {
@@ -209,20 +209,22 @@ final class Worker {
             core.records(null, "openCase", 3, some);
             p.edit().putString("caseOdds", Core.caseOdds(some).toString()).putLong("caseOddsAt", now).apply();
         } catch (Exception e) { serious(e); }
-        // Sales: what is on screen first, then every piece, each at most twice a day.
+        // Sales: what is on screen first, then every piece, each at most twice a day, and the player's spare gear hourly.
         java.util.Set<String> codes = new java.util.LinkedHashSet<String>();
-        for (JSONObject o : Scanner.gear(c)) codes.add(o.optString("i"));
+        for (JSONObject o : Scanner.gear(c)) if (Core.comparable(o)) codes.add(o.optString("i"));
+        java.util.Set<String> mine = new java.util.HashSet<String>(codes); // compared by stats, so read more often and further back
         JSONArray rows = Scanner.list(p, "snipes");
         for (int i = 0; i < rows.length(); i++) codes.add(rows.optJSONObject(i).optString("i"));
         for (int r = 6; r >= 1; r--) codes.addAll(java.util.Arrays.asList(Core.pieces(r)));
         for (String code : codes) {
             if (enough(started)) return;
             JSONObject saved = Scanner.json(p, "sales"), one = saved.optJSONObject(code);
-            if (one != null && one.has("p") && now - one.optLong("at") < 12 * 60 * Scanner.MIN) continue;
+            boolean own = mine.contains(code);
+            if (one != null && one.optInt("ver") >= 2 && (!own || one.optBoolean("deep")) && now - one.optLong("at") < (own ? 1 : 12) * 60 * Scanner.MIN) continue;
             doing = "Reading gear sales";
             Core.Sales v;
-            try { v = core.sales(code, now); } catch (Exception e) { serious(e); return; }
-            p.edit().putString("sales", saved.put(code, new JSONObject().put("v", v.price).put("d", v.perDay).put("p", v.points).put("at", now)).toString()).apply();
+            try { v = core.sales(code, own ? Core.slot(code) == 0 ? 4 : 2 : 1, now); } catch (Exception e) { serious(e); return; }
+            p.edit().putString("sales", saved.put(code, new JSONObject().put("v", v.price).put("d", v.perDay).put("p", v.points).put("at", now).put("ver", 2).put("deep", own)).toString()).apply();
             tell();
         }
     }
