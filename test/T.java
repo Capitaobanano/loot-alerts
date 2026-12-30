@@ -173,6 +173,13 @@ public static void main(String[] x)throws Exception{
   double ses=Trainer.session(w,0);eq(ses>0&&ses<two&&Trainer.session(w,1)>ses,true,"a session is worth something, and more when it is never common");
   for(int i=0;i<5;i++)for(int q=0;q<=4;q+=4){w.left=q;for(Trainer.Card cd:Trainer.cards(w,i,0,0,0,0))if(Double.isNaN(cd.worth)||Double.isInfinite(cd.worth))eq(cd.name,"","number");}
   w.age=90;w.production=0;w.pay=0;w.happy=0;for(Trainer.Trait t:Trainer.traits(w))if(Double.isNaN(t.worth)||Double.isInfinite(t.worth))eq(t.name,"","number");}
+ // league page copied as text
+ {String want="[ahmadalmazeg-14, AliceKazetsuki, user_UNQUVQ, Bvo_-, Atq_jj, user_9S0U0Y, iamAmeer, Front, Marargiria]";
+  String lens="12:29\n17\n15.9 /130\nCapitaobanano\nCitizen since\nDec 24, 2026\nLeague\n#1\nLast connection\nnow\nAccount\nCompanies\nWEEKLY LEAGUE\n4d11h30m\nLevel 15\nx1.10\n#1\nCapitaobanano\n140.9k\n2\n18\n165\n#2\nahmadalmazeg-14\n127.22k\n1\n13\n116\n#3 AliceKazetsuki\n41.19k\n#4\nuser_UNQUVQ\n40.36k\n60\n#5\nBvo_-\n38.05k\n#6 Atq_jj 33.72k 33\nuser_9S0U0Y\n20.27k 23\n#8 iamAmeer\n0\n17\n#9\nFront\n0\n#10 C* Marargiria\n0\nInventory\nMU\nBattles\nMarket\nCompanies";
+  eq(Core.pasted(lens,"capitaobanano").toString(),want,"names from a screenshot, one piece a line");eq(Core.pastedLevel(lens)+" "+Core.pastedLevel("no"),"15 0","and the group level");
+  eq(Core.pasted("Weekly league #1 x\n#3 1994 4.99k 75\n1994\n165\n#4 user_38JCEJ","me").toString(),"[1994, user_38JCEJ]","a name of digits counts beside its place");
+  eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
+  eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
  sv.createContext("/",new com.sun.net.httpserver.HttpHandler(){public void handle(com.sun.net.httpserver.HttpExchange x)throws java.io.IOException{String k=x.getRequestHeaders().getFirst("X-API-Key"),pth=x.getRequestURI().getPath();got.add(pth+" "+k);int code="bad-key-123".equals(k)?401:pth.equals("/api/move")?302:200;if(code==302)x.getResponseHeaders().add("Location","/other/x");x.sendResponseHeaders(code,2);x.getResponseBody().write("ok".getBytes());x.close();}});sv.start();

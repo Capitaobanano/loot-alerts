@@ -1234,6 +1234,41 @@ final class Core {
         for (String[] one : search(text, text)) if (one[1].equalsIgnoreCase(text)) return one;
         return null;
     }
+    /** Words on the game's League page that are not players. */
+    private static final java.util.Set<String> PAGE = new java.util.HashSet<String>(java.util.Arrays.asList(("weekly league|league|leagues|level|account|home|skills|missions|milestones|transac|transac.|transactions|companies|articles|referrals|logs|inventory|mu|battles|market|"
+            + "citizen since|last connection|now|summary|copy|copy text|select all|search|share|translate|listen|rewards of this group, raised by its level and|mastery|mastery.").split("\\|")));
+    private static final String AMOUNT = "[x\u00d7]?[0-9][0-9.,]*[kKmM]?|(?:[0-9]+[dhms])+", DATE = "(?i)(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* [0-9]{1,2}(?:, ?[0-9]{4})?|[0-9]{1,2}:[0-9]{2}.*";
+
+    /** The players in text copied from the League page, however the text reader broke up its lines, without the player. */
+    static List<String> pasted(String text, String me) {
+        String t = text.replace('\r', '\n').replace('\u00a0', ' ');
+        int from = t.toLowerCase(Locale.ENGLISH).indexOf("weekly league");
+        if (from >= 0) t = t.substring(from);
+        List<String> out = new ArrayList<String>();
+        for (String line : t.split("[\\n\\t]+")) {
+            boolean ranked = line.matches("\\s*#\\s?[0-9]{1,2}\\s+\\S.*");
+            String s = line.replaceFirst("^\\s*#\\s?[0-9]{1,2}(?=\\s|$)", "").trim();
+            if (PAGE.contains(s.toLowerCase(Locale.ENGLISH)) || s.matches(DATE) || s.matches("(?i)level\\s*[0-9]+.*")) continue;
+            StringBuilder name = new StringBuilder();
+            for (String w : s.split("\\s+")) {
+                w = w.replaceAll("^[^\\p{L}\\p{N}_.\\-]+|[^\\p{L}\\p{N}_.\\-]+$", "");
+                boolean first = name.length() == 0;
+                if (w.isEmpty() || w.matches(AMOUNT) && !(ranked && first && w.matches("[0-9]+"))) { if (!first) break; continue; }
+                if (first && w.length() < 3 && s.indexOf(' ') > 0) continue; // a flag or picture read as letters
+                name.append(first ? "" : " ").append(w);
+            }
+            String n = name.toString();
+            if (n.length() < 3 || n.equalsIgnoreCase(me) || PAGE.contains(n.toLowerCase(Locale.ENGLISH)) || out.contains(n) || out.size() >= 15) continue;
+            out.add(n);
+        }
+        return out;
+    }
+    /** The group level in copied text, or 0. */
+    static int pastedLevel(String text) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)\\blevel\\s*([0-9]{1,3})\\b").matcher(text);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
     /** Splits typed or pasted names. */
     static List<String> names(String text) {
         List<String> out = new ArrayList<String>();
@@ -1437,7 +1472,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.9 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.0 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

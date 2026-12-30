@@ -1,5 +1,11 @@
 # Changes
 
+## 4.0 (30 December 2026)
+
+- New: "Paste league" in the League tab. Copy the text of the game's League page, for example from a screenshot in Google Lens, and the app fills in your rivals' names and the group level. You check them before saving.
+- The clipboard is read only when you tap that button, and what is read stays on your phone.
+- A name that is not found now reminds you which letters and digits are easy to mix up.
+
 ## 3.9 (30 December 2026)
 
 - New: Trainer, in the Economy tab. Enter an employee's numbers and the tier of your hand, and it ranks the training cards by coins a day.

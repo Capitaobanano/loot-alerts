@@ -21,6 +21,8 @@ It is not made or endorsed by War Era.
 - It has no ads, analytics or trackers.
 - It does not send data anywhere except the requests below. Your settings, growth history, profit log and gear list stay on your phone.
 
+The clipboard is read only when you tap "Paste league", to fill in the names of your league group.
+
 ## Every request it makes
 
 All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/lootalerts/Core.java`.

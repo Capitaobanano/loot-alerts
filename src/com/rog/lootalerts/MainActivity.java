@@ -43,7 +43,8 @@ public class MainActivity extends Activity implements Worker.Screen {
     private long drawn; private boolean waiting; // when the screen was last drawn, and whether a drawing is on its way
     private TextView status, strip, keyState, graphNote, loadState, playerName;
     private TextView maxNote; // the hit limit in damage
-    private EditText max, alertPrice, addStat, addCrit, rivals;
+    private EditText max, alertPrice, addStat, addCrit, rivals, leagueLevel;
+    private String pastedNote = "";
     private Button check;
 
     // ---- building blocks ----
@@ -929,7 +930,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         for (int i = 0; known != null && i < known.length(); i++) s.append(i == 0 ? "" : ", ").append(known.optJSONObject(i).optString("name"));
         rivals.setText(s.toString());
         box.addView(rivals, below(8));
+        box.addView(button("Paste league", new View.OnClickListener() { public void onClick(View v) { pasteLeague(); } }), below(8));
         box.addView(button("Save names", new View.OnClickListener() { public void onClick(View v) {
+            pastedNote = "";
             Scanner.leagueNames(MainActivity.this, Core.names(rivals.getText().toString()));
             if (Scanner.any(MainActivity.this)) Scanner.start(MainActivity.this);
             render();
@@ -938,12 +941,36 @@ public class MainActivity extends Activity implements Worker.Screen {
         LinearLayout pay = panel(pages[LEAGUE], "Group rewards", GOLD);
         note(pay, "The whole group shares one multiplier, set by the group's level. Type the level the game shows beside the countdown. Fill in the coins only if they differ from the app's.", DIM);
         LinearLayout r = new LinearLayout(this);
-        r.addView(named("Group level", field(groupLevel(p, "leagueLevel"), "Automatic", "Level of your league group", 3, new Number() { public void changed(int v) { groupLevel(p, "leagueLevel", v); } })), share(1));
+        leagueLevel = field(groupLevel(p, "leagueLevel"), "Automatic", "Level of your league group", 3, new Number() { public void changed(int v) { groupLevel(p, "leagueLevel", v); } });
+        r.addView(named("Group level", leagueLevel), share(1));
         LinearLayout.LayoutParams lp = share(1);
         lp.leftMargin = dp(8);
         r.addView(named("1st place coins", field(groupLevel(p, "leagueFirst"), "Automatic", "Coins the game shows for first place", 5, new Number() { public void changed(int v) { groupLevel(p, "leagueFirst", v); } })), lp);
         pay.addView(r, below(8));
     }
+    /** Takes the names and the level from copied text. The clipboard is read only when the button is tapped. */
+    private void pasteLeague() {
+        android.content.ClipboardManager board = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        android.content.ClipData clip = board == null ? null : board.getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(this);
+        fillLeague(text == null ? "" : text.toString());
+    }
+    private void fillLeague(String text) {
+        SharedPreferences p = Scanner.prefs(this);
+        java.util.List<String> names = Core.pasted(text, p.getString("name", ""));
+        int level = Core.pastedLevel(text);
+        if (names.isEmpty()) pastedNote = "No names found in what you copied. Copy the text of the League page first, for example from a screenshot in Google Lens.";
+        else {
+            StringBuilder s = new StringBuilder();
+            for (String n : names) s.append(s.length() == 0 ? "" : ", ").append(n);
+            rivals.setText(s.toString());
+            if (level > 0) leagueLevel.setText(String.valueOf(level));
+            pastedNote = "Found " + names.size() + (names.size() == 1 ? " name" : " names") + (level > 0 ? " and level " + level : "") + ". Check them, then tap Save names."
+                    + (names.size() < 9 ? " A full group has 9 rivals. Names made only of digits may be missing." : names.size() > 9 ? " A group has 9 rivals at most, so remove what is not a name." : "");
+        }
+        renderLeague(p);
+    }
+
     /** What was typed about this week's group. It is forgotten when a new league starts. */
     private static int groupLevel(SharedPreferences p, String key) { return p.getLong(key + "At", 0) == Core.weekStart(System.currentTimeMillis()) ? p.getInt(key, 0) : 0; }
     private void groupLevel(SharedPreferences p, String key, int v) {
@@ -961,8 +988,10 @@ public class MainActivity extends Activity implements Worker.Screen {
         JSONArray lost = o.optJSONArray("lost"), ask = o.optJSONArray("ask");
         java.util.List<Core.Rival> all = me == null ? new java.util.ArrayList<Core.Rival>() : Scanner.group(this, me, now);
         note(leagueNote, "War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game. Groups change every Monday at 00:00 UTC, and the list then starts empty.", DIM);
+        note(leagueNote, "Quicker: open a screenshot of that page in Google Lens, copy its text, and tap Paste league.", DIM);
+        if (!pastedNote.isEmpty()) note(leagueNote, pastedNote, GOLD);
         if (ask != null && ask.length() > 0) note(leagueNote, "Looking up " + ask.length() + (ask.length() == 1 ? " name…" : " names…"), GOLD);
-        for (int i = 0; lost != null && i < lost.length(); i++) note(leagueNote, "No player is called \"" + lost.optString(i) + "\". Check the spelling.", RED);
+        for (int i = 0; lost != null && i < lost.length(); i++) note(leagueNote, "No player is called \"" + lost.optString(i) + "\". Check the spelling: 0 and O, or I and l, are easy to mix up.", RED);
         if (all.size() < 2) {
             LinearLayout box = panel(leagueBox, "Weekly league", BLUE);
             note(box, me == null ? "Your league appears here once your stats are loaded." : "Add the players in your group below. The app then follows their damage, build and gear, and works out what each place takes.", TEXT);
