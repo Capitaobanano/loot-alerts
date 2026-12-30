@@ -847,9 +847,9 @@ final class Core {
         }
         return out;
     }
-    /** The middle price of sales in much the same condition, or 0 if there are fewer than three. */
+    /** The middle price of sales in the same condition, or else in much the same, or 0 if there are fewer than three. */
     static double priceAt(JSONArray points, double condition) {
-        for (int near = 10; points != null && near <= 20; near += 10) {
+        for (int near = 0; points != null && near <= 20; near += 10) {
             List<Double> v = new ArrayList<Double>();
             for (int i = 0; i < points.length(); i++) {
                 JSONArray q = points.optJSONArray(i);
@@ -876,6 +876,9 @@ final class Core {
 
     /** Sell whenever the market pays more than the scraps, scrap otherwise. UNKNOWN only when a price is missing. */
     static int sellOrScrap(double scrapped, double sold) { return sold <= 0 || scrapped <= 0 ? UNKNOWN : sold > scrapped ? SELL : SCRAP; }
+
+    /** The scrap calculator is only about spare pieces at full durability. Worn ones give fewer scraps and sell differently. */
+    static boolean comparable(JSONObject piece) { return !"worn".equals(piece.optString("from")) && piece.optInt("s") >= 100; }
 
     /** One line of the scrap calculator. */
     static final class Piece {
@@ -1225,7 +1228,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/3.4 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/3.5 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

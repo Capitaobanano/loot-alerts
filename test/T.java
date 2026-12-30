@@ -132,6 +132,8 @@ public static void main(String[] x)throws Exception{
   eq(sf.of(0,0,1)+" "+sf.of(0,0,-1),"420513 310524","by rarity, both ways");
   eq(sf.of(0,0,2)+" "+sf.of(0,0,-2),"420513 315024","by scraps");eq(sf.of(0,0,3)+" "+sf.of(0,0,-3),"420513 150243","by market, no price always last");
   eq(sf.of(0,0,4)+" "+sf.of(0,0,-4),"250413 412503","by what to do, biggest gain first, no price last");}
+ eq(Core.comparable(new JSONObject("{\"from\":\"worn\",\"s\":100}"))+" "+Core.comparable(new JSONObject("{\"from\":\"past\",\"s\":99}"))+" "+Core.comparable(new JSONObject("{\"from\":\"loot\",\"s\":100}")),"false false true","only spare pieces at full durability");
+ eq(Core.priceAt(new JSONArray("[[100,15000],[100,15500],[100,16000],[95,9000],[92,9000],[91,9000]]"),100),15.5,"sales at full durability come first");
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
  sv.createContext("/",new com.sun.net.httpserver.HttpHandler(){public void handle(com.sun.net.httpserver.HttpExchange x)throws java.io.IOException{String k=x.getRequestHeaders().getFirst("X-API-Key"),pth=x.getRequestURI().getPath();got.add(pth+" "+k);int code="bad-key-123".equals(k)?401:pth.equals("/api/move")?302:200;if(code==302)x.getResponseHeaders().add("Location","/other/x");x.sendResponseHeaders(code,2);x.getResponseBody().write("ok".getBytes());x.close();}});sv.start();

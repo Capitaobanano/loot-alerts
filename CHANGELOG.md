@@ -1,5 +1,10 @@
 # Changes
 
+## 3.5 (30 December 2026)
+
+- Scrap calculator: only spare pieces at 100% durability are listed. Equipped and worn pieces are left out, because scraps and prices work differently for them.
+- Market prices there now come from sales at full durability when there are at least three, instead of mixing in slightly worn pieces.
+
 ## 3.4 (30 December 2026)
 
 - Scrap calculator: filter by rarity and by Sell or Scrap, and tap a column to sort by it. Tap again for the other way round.
