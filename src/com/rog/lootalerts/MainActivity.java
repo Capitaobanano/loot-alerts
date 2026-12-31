@@ -36,7 +36,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, dealBox, floorBox, missedBox;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, closed, trainBox, dealBox, floorBox, missedBox;
     private ScrollView scroll;
     private Chart chart;
     private int current;
@@ -267,6 +267,10 @@ public class MainActivity extends Activity implements Worker.Screen {
         scroll = new ScrollView(this);
         LinearLayout all = column();
         all.setPadding(dp(10), 0, dp(10), dp(28));
+        closed = panel(all, "Not for your country", RED);
+        note(closed, "Loot Alerts is only for War Era players of " + Core.HOME_NAMES + ".", TEXT);
+        note(closed, "The player chosen here plays for another country. If that is not you, choose yourself. If you change country in the game, press Refresh.", DIM);
+        closed.addView(button("Change player", new View.OnClickListener() { public void onClick(View v) { askName(null); } }), below(8));
         for (LinearLayout page : pages) all.addView(page);
         scroll.addView(all);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -462,7 +466,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         about.addView(button("Battery and app settings", new View.OnClickListener() { public void onClick(View v) { appSettings(); } }), below(8));
 
         LinearLayout coffee = panel(page, "Buy the dev a coffee", GOLD);
-        note(coffee, "Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing: everyone gets the same app.", DIM);
+        note(coffee, "Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing.", DIM);
         coffee.addView(button("Open the tip page", opens("https://capitaobanano.github.io/loot-alerts/tip.html")), below(8));
     }
 
@@ -650,6 +654,11 @@ public class MainActivity extends Activity implements Worker.Screen {
     /** Draws only the tab on screen. */
     private void page() {
         SharedPreferences p = Scanner.prefs(this);
+        Core.Player me = Scanner.player(p);
+        boolean shut = current != SETTINGS && me != null && me.refused();
+        closed.setVisibility(shut ? View.VISIBLE : View.GONE);
+        pages[current].setVisibility(shut ? View.GONE : View.VISIBLE);
+        if (shut) return;
         if (current == SNIPES) renderSnipes(p, Scanner.player(p));
         else if (current == BATTLES) renderBattles(p);
         else if (current == LEAGUE) renderLeague(p);
@@ -668,7 +677,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         Core.Player me = Scanner.player(p);
         long now = System.currentTimeMillis();
         if (p.getString("userId", null) == null) strip.setText("Who are you in the game?");
-        else if (me == null) strip.setText(p.getString("name", ""));
+        else if (me == null || me.refused()) strip.setText(p.getString("name", ""));
         else {
             int n = me.hitsAt(now);
             android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
@@ -687,7 +696,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         SharedPreferences p = Scanner.prefs(this);
         String doing = Worker.doing;
         long last = p.getLong("last", 0), next = p.getLong("next", 0);
-        status.setText(!doing.isEmpty() ? doing : last == 0 ? p.getString("status", "") : "Battles read at " + Scanner.time(last) + (!Scanner.any(this) ? ". Alerts are off"
+        Core.Player me = Scanner.player(p);
+        status.setText(!doing.isEmpty() ? doing : me != null && me.refused() ? "Only for players of " + Core.HOME_NAMES : last == 0 ? p.getString("status", "") : "Battles read at " + Scanner.time(last) + (!Scanner.any(this) ? ". Alerts are off"
                 : next > System.currentTimeMillis() ? ". Next alert check at " + Scanner.time(next) : ""));
     }
     private static void part(android.text.SpannableStringBuilder s, String text, int color) {

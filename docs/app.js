@@ -1480,13 +1480,18 @@ label$0(){return ((Core._RARITY[this._rarity]+" ")+Core.itemName$1(this._code));
 }
 }
 class Core$Player extends $L.Object {
-constructor(){super();this._id=null;this._name=null;this._level=0;this._attack=0;this._precision=0;this._crit=0;this._critDamage=0;this._armor=0;this._dodge=0;this._health=0;this._maxHealth=0;this._regen=0;this._fought=0;this._bars=$J.arr([Core._BARS.length],null);this._grown=$J.arr([Core._GROWN.length],0);this._cases=new $L.JSONObject().$c();this._week=0;this._created=0;this._at=0;}
+constructor(){super();this._id=null;this._name=null;this._country="";this._level=0;this._attack=0;this._precision=0;this._crit=0;this._critDamage=0;this._armor=0;this._dodge=0;this._health=0;this._maxHealth=0;this._regen=0;this._fought=0;this._bars=$J.arr([Core._BARS.length],null);this._grown=$J.arr([Core._GROWN.length],0);this._cases=new $L.JSONObject().$c();this._week=0;this._created=0;this._at=0;}
 $c$0(){super.$c();
 return this;}
+welcome$0(){return Core._HOME.contains$1(this._country);
+}
+refused$0(){return (!$S.isEmpty$0(this._country)&&!this.welcome$0());
+}
 static parse$2(u,now){let s=u.getJSONObject$1("skills");
 let p=new Core$Player().$c$0();
 p._id=u.getString$1("_id");
 p._name=u.optString$1("username");
+p._country=u.optString$1("country");
 let lv=u.optJSONObject$1("leveling");
 p._level=((lv===null)?0:lv.optInt$1("level"));
 p._attack=s.getJSONObject$1("attack").getDouble$1("total");
@@ -1565,7 +1570,7 @@ return ((((Core.need$1(damage)+" damage (")+(((damage<=(this._attack*0.5))?"":"a
 }
 spread$0(){return (((((((("One hit does about "+Core.need$1($L.Math.round$1(this.perHit$0())))+" on average: ")+Core.need$1($L.Math.round$1((this._attack*0.5))))+" on a miss, ")+Core.need$1($L.Math.round$1(this._attack)))+" normally, ")+Core.need$1($L.Math.round$1((this._attack*((1+this._critDamage))))))+" with a crit.");
 }
-save$0(){return new $L.JSONObject().$c().put$2("id",this._id).put$2("name",this._name).put$2("level",this._level).put$2("attack",this._attack).put$2("precision",this._precision).put$2("crit",this._crit).put$2("critDamage",this._critDamage).put$2("armor",this._armor).put$2("dodge",this._dodge).put$2("health",this._health).put$2("maxHealth",this._maxHealth).put$2("regen",this._regen).put$2("at",this._at).put$2("fought",this._fought).put$2("bars",this.saveBars$0()).put$2("created",this._created).put$2("grown",this.saveGrown$0()).put$2("cases",this._cases).put$2("week",this._week);
+save$0(){return new $L.JSONObject().$c().put$2("id",this._id).put$2("name",this._name).put$2("country",this._country).put$2("level",this._level).put$2("attack",this._attack).put$2("precision",this._precision).put$2("crit",this._crit).put$2("critDamage",this._critDamage).put$2("armor",this._armor).put$2("dodge",this._dodge).put$2("health",this._health).put$2("maxHealth",this._maxHealth).put$2("regen",this._regen).put$2("at",this._at).put$2("fought",this._fought).put$2("bars",this.saveBars$0()).put$2("created",this._created).put$2("grown",this.saveGrown$0()).put$2("cases",this._cases).put$2("week",this._week);
 }
 saveGrown$0(){let a=new $L.JSONArray().$c();
 for(let v of this._grown){a.put$1(v);
@@ -1580,6 +1585,7 @@ let p=new Core$Player().$c$0();
 p._id=o.getString$1("id");
 p._name=o.getString$1("name");
 p._level=o.getInt$1("level");
+p._country=o.optString$1("country");
 p._attack=o.getDouble$1("attack");
 p._precision=o.getDouble$1("precision");
 p._crit=o.getDouble$1("crit");
@@ -2258,12 +2264,16 @@ let next=(now+1800000);
 let status$;
 if(Scanner.any$1(c)){Scanner.schedule$2(c,(now+(5*60000)));
 }try{let me=Scanner.player$1(p);
-if((((me===null)||!$S.equals$1(user,me._id))||((now-me._at)>60000))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
+if(((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())||((now-me._at)>60000))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
 }
-catch($e18){$e18=$J.ex($e18);if($e18 instanceof $L.Exception){let e=$e18;{if(((me===null)||!$S.equals$1(user,me._id))){throw e;
+catch($e18){$e18=$J.ex($e18);if($e18 instanceof $L.Exception){let e=$e18;{if((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())){throw e;
 }}
 }else throw $e18;}
-}if((battles===null)){battles=(await core.battles$2((await Scanner.countries$3(c,core,now)),now));
+}if(!me.welcome$0()){p.edit$0().putString$2("status",(("Only for players of "+"Portugal and DR Congo")+".")).apply$0();
+if(Scanner.any$1(c)){Scanner.schedule$2(c,(now+(60*60000)));
+}return;
+}
+if((battles===null)){battles=(await core.battles$2((await Scanner.countries$3(c,core,now)),now));
 Scanner.saveBattles$3(p,battles,now);
 }
 let own=Scanner.own$3(c,core,user);
@@ -2757,12 +2767,17 @@ Worker._doing="Checking battles\u2026";
 Worker.tell$0();
 try{let me=Scanner.player$1(p);
 let fought=((me===null)?(-1):me._fought);
-if((((me===null)||!$S.equals$1(user,me._id))||Worker.due$5(me._at,now,hard,45,60))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
+if(((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())||Worker.due$5(me._at,now,hard,45,60))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
 }
 catch($e35){$e35=$J.ex($e35);if($e35 instanceof $L.Exception){let e=$e35;{Worker.serious$1(e);
 }
 }else throw $e35;}
-}if(Worker.due$5(p.getLong$2("goodsAt",0),now,hard,300,900)){try{p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).remove$1("badGoods").apply$0();
+}if(((me!==null)&&!me.welcome$0())){Worker._doing="";
+$L.Widget.update$1(c);
+Worker.tell$0();
+return;
+}
+if(Worker.due$5(p.getLong$2("goodsAt",0),now,hard,300,900)){try{p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).remove$1("badGoods").apply$0();
 }
 catch($e36){$e36=$J.ex($e36);if($e36 instanceof $L.Exception){let e=$e36;{Worker.serious$1(e);
 p.edit$0().putString$2("badGoods",("Could not load prices: "+Worker.why$1(e))).apply$0();
@@ -3217,7 +3232,7 @@ constructor(){super();const self$1=this;this._clock=new $L.Handler().$c();this._
 run$0(){self$1.render$0();
 self$1._clock.postDelayed$2(this,30000);
 }
-})().$c();this._pages=$J.arr([MainActivity._TABS.length],null);this._tabs=$J.arr([MainActivity._TABS.length],null);this._choices=new $L.ArrayList().$c();this._opened=new $L.HashSet().$c();this._list=null;this._battery=null;this._snipes=null;this._goods=null;this._planBox=null;this._factories=null;this._crafting=null;this._tiles=null;this._gearList=null;this._cases=null;this._priceList=null;this._logBox=null;this._holding=null;this._leagueBox=null;this._leagueNote=null;this._trainBox=null;this._dealBox=null;this._floorBox=null;this._missedBox=null;this._scroll=null;this._chart=null;this._current=0;this._drawn=0;this._waiting=false;this._status=null;this._strip=null;this._keyState=null;this._graphNote=null;this._loadState=null;this._playerName=null;this._maxNote=null;this._max=null;this._alertPrice=null;this._addStat=null;this._addCrit=null;this._rivals=null;this._leagueLevel=null;this._dealStat=null;this._dealCrit=null;this._dealAsk=null;this._pastedNote="";this._check=null;this._picked=new $L.HashSet().$c();}
+})().$c();this._pages=$J.arr([MainActivity._TABS.length],null);this._tabs=$J.arr([MainActivity._TABS.length],null);this._choices=new $L.ArrayList().$c();this._opened=new $L.HashSet().$c();this._list=null;this._battery=null;this._snipes=null;this._goods=null;this._planBox=null;this._factories=null;this._crafting=null;this._tiles=null;this._gearList=null;this._cases=null;this._priceList=null;this._logBox=null;this._holding=null;this._leagueBox=null;this._leagueNote=null;this._closed=null;this._trainBox=null;this._dealBox=null;this._floorBox=null;this._missedBox=null;this._scroll=null;this._chart=null;this._current=0;this._drawn=0;this._waiting=false;this._status=null;this._strip=null;this._keyState=null;this._graphNote=null;this._loadState=null;this._playerName=null;this._maxNote=null;this._max=null;this._alertPrice=null;this._addStat=null;this._addCrit=null;this._rivals=null;this._leagueLevel=null;this._dealStat=null;this._dealCrit=null;this._dealAsk=null;this._pastedNote="";this._check=null;this._picked=new $L.HashSet().$c();}
 $c$0(){super.$c();
 return this;}
 dp$1(v){return $L.Math.round$1((v*this.getResources$0().getDisplayMetrics$0().density));
@@ -3435,6 +3450,13 @@ this.line$3(root,2,0);
 this._scroll=new $L.ScrollView().$c(this);
 let all=this.column$0();
 all.setPadding$4(this.dp$1(10),0,this.dp$1(10),this.dp$1(28));
+this._closed=this.panel$3(all,"Not for your country",(-887189));
+this.note$3(this._closed,(("Loot Alerts is only for War Era players of "+"Portugal and DR Congo")+"."),(-1643534));
+this.note$3(this._closed,"The player chosen here plays for another country. If that is not you, choose yourself. If you change country in the game, press Refresh.",(-7102284));
+this._closed.addView$2(this.button$2("Change player",new (class extends $L.Object {
+onClick$1(v){self$1.askName$1(null);
+}
+})().$c()),this.below$1(8));
 for(let page of this._pages){all.addView$1(page);
 }this._scroll.addView$1(all);
 root.addView$2(this._scroll,new $L.LinearLayout$LayoutParams().$c((-1),0,1));
@@ -3669,7 +3691,7 @@ onClick$1(v){self$1.appSettings$0();
 }
 })().$c()),this.below$1(8));
 let coffee=this.panel$3(page,"Buy the dev a coffee",(-1001909));
-this.note$3(coffee,"Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing: everyone gets the same app.",(-7102284));
+this.note$3(coffee,"Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing.",(-7102284));
 coffee.addView$2(this.button$2("Open the tip page",this.opens$1("https://capitaobanano.github.io/loot-alerts/tip.html")),this.below$1(8));
 }
 saveCopy$0(){if((Scanner.prefs$1(this).getString$2("userId",null)===null)){this.askName$1(null);
@@ -3875,7 +3897,12 @@ this.page$0();
 if(moved){this._scroll.scrollTo$2(0,0);
 }}
 page$0(){let p=Scanner.prefs$1(this);
-if((this._current===0)){this.renderSnipes$2(p,Scanner.player$1(p));
+let me=Scanner.player$1(p);
+let shut=(((this._current!==6)&&(me!==null))&&me.refused$0());
+this._closed.setVisibility$1((shut?0:8));
+this._pages[this._current].setVisibility$1((shut?8:0));
+if(shut){return;
+}if((this._current===0)){this.renderSnipes$2(p,Scanner.player$1(p));
 }else if((this._current===1)){this.renderBattles$1(p);
 }else if((this._current===2)){this.renderLeague$1(p);
 }else if((this._current===3)){this.renderGear$1(p);
@@ -3903,7 +3930,7 @@ for(let r of this._choices){r.run$0();
 }let me=Scanner.player$1(p);
 let now=$L.System.currentTimeMillis$0();
 if((p.getString$2("userId",null)===null)){this._strip.setText$1("Who are you in the game?");
-}else if((me===null)){this._strip.setText$1(p.getString$2("name",""));
+}else if(((me===null)||me.refused$0())){this._strip.setText$1(p.getString$2("name",""));
 }else {let n=me.hitsAt$1(now);
 let s=new $L.SpannableStringBuilder().$c();
 MainActivity.part$3(s,((($L.Math.round$1(me.healthAt$1(now))+"/")+$L.Math.round$1(me._maxHealth))+" HP"),(-12723049));
@@ -3920,7 +3947,8 @@ said$0(){let p=Scanner.prefs$1(this);
 let doing=Worker._doing;
 let last=p.getLong$2("last",0);
 let next=p.getLong$2("next",0);
-this._status.setText$1((!$S.isEmpty$0(doing)?doing:((last===0)?p.getString$2("status",""):(("Battles read at "+Scanner.time$1(last))+((!Scanner.any$1(this)?". Alerts are off":((next>$L.System.currentTimeMillis$0())?(". Next alert check at "+Scanner.time$1(next)):"")))))));
+let me=Scanner.player$1(p);
+this._status.setText$1((!$S.isEmpty$0(doing)?doing:(((me!==null)&&me.refused$0())?("Only for players of "+"Portugal and DR Congo"):((last===0)?p.getString$2("status",""):(("Battles read at "+Scanner.time$1(last))+((!Scanner.any$1(this)?". Alerts are off":((next>$L.System.currentTimeMillis$0())?(". Next alert check at "+Scanner.time$1(next)):""))))))));
 }
 static part$3(s,text,color){if((s.length$0()>0)){s.append$1("   ");
 }let from=s.length$0();
@@ -5393,6 +5421,8 @@ Core._LINK=null;
 Core._TICK_MS=0;
 Core._GOAL=0;
 Core._RARITY=null;
+Core._HOME=null;
+Core._HOME_NAMES=null;
 Core._WORTH=0;
 Core._MONEY=0;
 Core._COMPANIES=0;
@@ -5547,6 +5577,8 @@ Core._LINK="https://app.warera.io/battle/";
 Core._TICK_MS=120000;
 Core._GOAL=300;
 Core._RARITY=["Any","Common","Uncommon","Rare","Epic","Legendary","Mythic"];
+Core._HOME=$L.Arrays.asList$1(["6813b6d446e731854c7ac7aa","6873d0ea1758b40e712b5f28"]);
+Core._HOME_NAMES="Portugal and DR Congo";
 Core._WORTH=0;
 Core._MONEY=1;
 Core._COMPANIES=2;

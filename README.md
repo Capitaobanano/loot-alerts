@@ -2,7 +2,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/Capitaobanano/loot-alerts/total?label=downloads&color=4cc38a)](https://github.com/Capitaobanano/loot-alerts/releases) [![Latest version](https://img.shields.io/github/v/release/Capitaobanano/loot-alerts?label=latest)](https://github.com/Capitaobanano/loot-alerts/releases/latest)
 
-An unofficial Android app for players of War Era. It reads the game's public API and shows:
+An unofficial Android app for War Era players of **Portugal and DR Congo**. It does not work for players of other countries. It reads the game's public API and shows:
 
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
@@ -50,7 +50,7 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `battleLootSummary.getByBattleAndUser` | Damage you have dealt, and what each battle gave you |
 | `country.getAllCountries` | Country names |
 | `search.searchAnything`, `user.getUserLite` | Find your player, and the league rivals you enter, by name |
-| `user.getUserById` | Your public fighting stats, bars, wealth and progress, and the weekly damage and stats of league rivals |
+| `user.getUserById` | Your country, public fighting stats, bars, wealth and progress, and the weekly damage and stats of league rivals |
 | `inventory.fetchCurrentEquipment` | Your equipped gear and ammo, for the cost of a hit, and what league rivals wear |
 | `company.getCompanies`, `company.getById` | Your factories |
 | `itemTrading.getPrices` | Market prices |

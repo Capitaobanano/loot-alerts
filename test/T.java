@@ -198,6 +198,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("Weekly league #1 x\n#3 1994 4.99k 75\n1994\n165\n#4 user_38JCEJ","me").toString(),"[1994, user_38JCEJ]","a name of digits counts beside its place");
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
+ {String[][] who={{"6813b6d446e731854c7ac7aa","true false"},{"6873d0ea1758b40e712b5f28","true false"},{"6873d0ea1758b40e712b5f4c","false true"},{"","false false"}};for(String[] w:who){Core.Player q=new Core.Player();q.id="a";q.name="b";q.country=w[0];q=Core.Player.load(q.save().toString());eq(q.welcome()+" "+q.refused(),w[1],"country check, also after saving: "+w[0]);}}
  copies();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);

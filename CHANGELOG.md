@@ -1,5 +1,9 @@
 # Changes
 
+## 4.4 (31 December 2026)
+
+- Loot Alerts now works only for players of Portugal and DR Congo, by the country on their public profile in the game. Others see a short message, and nothing else is read for them.
+
 ## 4.3 (31 December 2026)
 
 - New: "Buy the dev a coffee" in Settings opens a page about tipping the app's article in the game. It is optional and unlocks nothing.

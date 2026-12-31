@@ -33,11 +33,12 @@ public class Widget extends AppWidgetProvider {
         SharedPreferences p = Scanner.prefs(c);
         Core.Player me = Scanner.player(p);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        Core.Step s = me == null ? null : next(p, me, now);
+        boolean refused = me != null && me.refused();
+        Core.Step s = me == null || refused ? null : next(p, me, now);
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(c, 21, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         if (s == null) {
-            v.setTextViewText(R.id.prize, me == null ? "Open the app to start" : "No snipe pays right now");
+            v.setTextViewText(R.id.prize, me == null ? "Open the app to start" : refused ? "Only for " + Core.HOME_NAMES : "No snipe pays right now");
             v.setTextColor(R.id.prize, MainActivity.TEXT);
             v.setTextViewText(R.id.where, "");
             v.setViewVisibility(R.id.time, View.GONE);

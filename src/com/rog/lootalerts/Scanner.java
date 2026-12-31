@@ -603,8 +603,13 @@ final class Scanner {
         if (any(c)) schedule(c, now + 5 * MIN);
         try {
             Core.Player me = player(p);
-            if (me == null || !user.equals(me.id) || now - me.at > MIN) try { me = refreshPlayer(c, core, user, now); }
-            catch (Exception e) { if (me == null || !user.equals(me.id)) throw e; }
+            if (me == null || !user.equals(me.id) || !me.welcome() || now - me.at > MIN) try { me = refreshPlayer(c, core, user, now); }
+            catch (Exception e) { if (me == null || !user.equals(me.id) || !me.welcome()) throw e; }
+            if (!me.welcome()) { // looked at again now and then, in case they move
+                p.edit().putString("status", "Only for players of " + Core.HOME_NAMES + ".").apply();
+                if (any(c)) schedule(c, now + 60 * MIN);
+                return;
+            }
             if (battles == null) { battles = core.battles(countries(c, core, now), now); saveBattles(p, battles, now); }
             Core.Own own = own(c, core, user);
             JSONObject alerted = json(p, "alerted");

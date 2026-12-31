@@ -50,10 +50,17 @@ final class Core {
         String label() { return RARITY[rarity] + " " + itemName(code); }
     }
 
+    /** The countries whose players can use the app, by the game's own ids: Portugal and DR Congo. "Congo" is another country in the game. */
+    static final List<String> HOME = java.util.Arrays.asList("6813b6d446e731854c7ac7aa", "6873d0ea1758b40e712b5f28");
+    static final String HOME_NAMES = "Portugal and DR Congo";
+
     /** A player's public combat stats, and what they mean in hits. */
     static final class Player {
-        String id, name;
+        String id, name, country = ""; // the country's id, empty if not read yet
         int level;
+        boolean welcome() { return HOME.contains(country); }
+        /** Plays for a country the app is not for. False while the country is unknown. */
+        boolean refused() { return !country.isEmpty() && !welcome(); }
         double attack, precision, crit, critDamage, armor, dodge, health, maxHealth, regen;
         double fought;  // all damage ever dealt: it only changes when the player fights
         double[][] bars = new double[BARS.length][]; // {now, most, refill an hour}, or null if unknown
@@ -68,6 +75,7 @@ final class Core {
             Player p = new Player();
             p.id = u.getString("_id");
             p.name = u.optString("username");
+            p.country = u.optString("country");
             JSONObject lv = u.optJSONObject("leveling");
             p.level = lv == null ? 0 : lv.optInt("level");
             p.attack = s.getJSONObject("attack").getDouble("total");
@@ -143,7 +151,7 @@ final class Core {
         }
 
         JSONObject save() throws JSONException {
-            return new JSONObject().put("id", id).put("name", name).put("level", level).put("attack", attack)
+            return new JSONObject().put("id", id).put("name", name).put("country", country).put("level", level).put("attack", attack)
                     .put("precision", precision).put("crit", crit).put("critDamage", critDamage).put("armor", armor)
                     .put("dodge", dodge).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
                     .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases).put("week", week);
@@ -159,6 +167,7 @@ final class Core {
                 JSONObject o = new JSONObject(json);
                 Player p = new Player();
                 p.id = o.getString("id"); p.name = o.getString("name"); p.level = o.getInt("level");
+                p.country = o.optString("country");
                 p.attack = o.getDouble("attack"); p.precision = o.getDouble("precision"); p.crit = o.getDouble("crit");
                 p.critDamage = o.getDouble("critDamage"); p.armor = o.getDouble("armor"); p.dodge = o.getDouble("dodge");
                 p.health = o.getDouble("health"); p.maxHealth = o.getDouble("maxHealth"); p.regen = o.getDouble("regen"); p.at = o.getLong("at");
@@ -1639,7 +1648,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/4.3 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.4 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

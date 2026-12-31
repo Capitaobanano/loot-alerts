@@ -129,8 +129,14 @@ final class Worker {
             // Quick things first, so the screen is right within a few requests.
             Core.Player me = Scanner.player(p);
             double fought = me == null ? -1 : me.fought;
-            if (me == null || !user.equals(me.id) || due(me.at, now, hard, 45, 60)) try { me = Scanner.refreshPlayer(c, core, user, now); }
+            if (me == null || !user.equals(me.id) || !me.welcome() || due(me.at, now, hard, 45, 60)) try { me = Scanner.refreshPlayer(c, core, user, now); }
             catch (Exception e) { serious(e); } // the saved stats still work
+            if (me != null && !me.welcome()) { // nothing else is read for them
+                doing = "";
+                Widget.update(c);
+                tell();
+                return;
+            }
             if (due(p.getLong("goodsAt", 0), now, hard, 300, 900)) try {
                 p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).remove("badGoods").apply();
             } catch (Exception e) { serious(e); p.edit().putString("badGoods", "Could not load prices: " + why(e)).apply(); }
