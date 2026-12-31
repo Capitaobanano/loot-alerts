@@ -1,5 +1,9 @@
 # Changes
 
+## Web version of 4.1 (31 December 2026)
+
+- New: Loot Alerts in a browser, for computers, with the same tabs and rules. See "In a browser" in the README. The Android app is unchanged.
+
 ## 4.1 (31 December 2026)
 
 - New: flipping, in the Gear tab. War Era's public data does not list gear that is for sale, so the app helps you judge what you find in the market.

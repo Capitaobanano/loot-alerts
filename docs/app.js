@@ -1,0 +1,5523 @@
+// The parts of Java and Android that the translated app calls, written for a browser.
+// Names follow the translator: method$numberOfArguments. $J: helpers. $S: text and boxed numbers. $L: classes.
+'use strict';
+const $J = {}, $S = {}, $L = {};
+const $web = typeof document !== 'undefined';
+
+// ---- Java: objects, errors, numbers ----
+$L.Object = class { $c() { return this; } toString$0() { return 'object'; } equals$1(o) { return this === o; } };
+class $T extends Error { constructor() { super(); this.said = null; } $c(m) { this.said = m === undefined ? null : typeof m === 'string' ? m : m && m.said || null; this.message = this.said || ''; return this; } getMessage$0() { return this.said; } }
+$L.Throwable = $T;
+$L.Exception = class extends $T { };
+$L.IOException = class extends $L.Exception { };
+$L.InterruptedException = class extends $L.Exception { };
+$L.JSONException = class extends $L.Exception { };
+$L.ParseException = class extends $L.Exception { };
+$L.RuntimeException = class extends $L.Exception { };
+$L.IllegalStateException = class extends $L.RuntimeException { };
+$L.SecurityException = class extends $L.RuntimeException { };
+$L.ActivityNotFoundException = class extends $L.RuntimeException { };
+$L.NullPointerException = class extends $L.RuntimeException { };
+$L.IndexOutOfBoundsException = class extends $L.RuntimeException { };
+$L.IllegalArgumentException = class extends $L.RuntimeException { };
+$L.NumberFormatException = class extends $L.IllegalArgumentException { };
+$J.fail = (k, m) => { throw new $L[k]().$c(m); };
+$J.ex = e => { if (e instanceof $T) return e; const x = new (e instanceof TypeError ? $L.NullPointerException : $L.RuntimeException)().$c(String(e && e.message || e)); x.stack = e && e.stack; if ($J.trace) $J.trace(e); return x; };
+$J.div = (a, b) => b === 0 ? $J.fail('RuntimeException', '/ by zero') : Math.trunc(a / b);
+$J.toInt = d => d !== d ? 0 : d >= 2147483647 ? 2147483647 : d <= -2147483648 ? -2147483648 : d | 0;
+$J.toLong = d => d !== d ? 0 : Math.trunc(d);
+$J.d = d => { if (d !== d) return 'NaN'; if (Math.abs(d) === Infinity) return d > 0 ? 'Infinity' : '-Infinity'; const s = String(d); return Number.isInteger(d) && !s.includes('e') ? s + '.0' : s; };
+$J.str = o => o == null ? 'null' : typeof o === 'object' && o.toString$0 ? o.toString$0() : Array.isArray(o) ? '[array]' : String(o);
+$J.arr = (dims, zero) => { const n = dims[0]; if (n < 0) $J.fail('RuntimeException', 'negative size'); const a = new Array(n); for (let i = 0; i < n; i++) a[i] = dims.length > 1 ? $J.arr(dims.slice(1), zero) : zero; return a; };
+$J.eq = (a, b) => a === b || a != null && typeof a === 'object' && a.equals$1 ? a === b || a.equals$1(b) : a === b;
+$J.cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+// ---- waiting: locks, sleep, threads ----
+const $locks = new WeakMap();
+$J.pause = ms => new Promise(r => setTimeout(r, ms));
+$J.enter = async o => { let k = $locks.get(o); if (!k) $locks.set(o, k = { held: false, line: [], bells: [] }); if (k.held) await new Promise(r => k.line.push(r)); k.held = true; return k; };
+$J.exit = o => { const k = $locks.get(o), next = k.line.shift(); if (next) next(); else k.held = false; };
+$J.wait = async (o, ms) => { const k = $locks.get(o); let ring; const rung = new Promise(r => { ring = r; k.bells.push(r); }); const t = setTimeout(() => ring(), ms); $J.exit(o); await rung; clearTimeout(t); k.bells = k.bells.filter(r => r !== ring); await $J.enter(o); };
+$J.notifyAll = o => { const k = $locks.get(o); if (k) for (const r of k.bells.splice(0)) r(); };
+$L.Thread = class extends $L.Object { $c(r) { this.r = r; return this; } start$0() { Promise.resolve().then(() => this.r.run$0()).catch(e => console.error('Loot Alerts:', e)); } static sleep$1(ms) { return $J.pause(ms); } };
+$L.AtomicLong = class extends $L.Object { constructor() { super(); this.v = 0; } get$0() { return this.v; } addAndGet$1(n) { return this.v += n; } };
+$L.System = { currentTimeMillis$0: () => Date.now() };
+
+// ---- boxed values ----
+$L.Math = { abs$1: Math.abs, ceil$1: Math.ceil, floor$1: Math.floor, max$2: Math.max, min$2: Math.min, pow$2: Math.pow, round$1: Math.round,
+  rint$1: x => { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r; } };
+$L.Double = { compare$2: (a, b) => a !== a ? (b !== b ? 0 : 1) : b !== b ? -1 : $J.cmp(a, b), isNaN$1: x => x !== x, parseDouble$1: s => { const t = $S.trim$0(s); return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) ? Number(t) : $J.fail('NumberFormatException', t); } };
+$L.Float = { parseFloat$1: s => $L.Double.parseDouble$1(s) };
+$J.whole = (s, max) => { if (s == null || !/^[+-]?\d+$/.test(s) || Math.abs(Number(s)) > max) $J.fail('NumberFormatException', 'For input string: ' + s); return Number(s); };
+$L.Integer = { compare$2: $J.cmp, parseInt$1: s => $J.whole(s, 2147483647) };
+$L.Long = { compare$2: $J.cmp, parseLong$1: s => $J.whole(s, 9007199254740991) };
+$L.Boolean = { compare$2: (a, b) => a === b ? 0 : a ? 1 : -1 };
+$L.Character = { isUpperCase$1: c => c !== c.toLowerCase(), isDigit$1: c => /\d/.test(c), toLowerCase$1: c => c.toLowerCase().charCodeAt(0), toUpperCase$1: c => c.toUpperCase().charCodeAt(0) };
+
+// ---- text ----
+$J.re = (p, how) => { let f = how || ''; if (p.startsWith('(?i)')) { p = p.slice(4); f += 'i'; } try { return new RegExp(p, f + 'u'); } catch (e) { return new RegExp(p, f); } };
+Object.assign($S, {
+  equals$1: (a, b) => a == null ? $J.fail('NullPointerException') : $J.eq(a, b), toString$0: a => a == null ? $J.fail('NullPointerException') : $J.str(a),
+  compareTo$1: $J.cmp, hashCode$0: s => { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; },
+  length$0: s => s.length$0 ? s.length$0() : s.length, isEmpty$0: s => s.length === 0, charAt$1: (s, i) => i >= 0 && i < s.length ? s.charCodeAt(i) : $J.fail('IndexOutOfBoundsException', 'index ' + i),
+  contains$1: (s, t) => s.includes(t), equalsIgnoreCase$1: (a, b) => b != null && a.toLowerCase() === b.toLowerCase(), indexOf$1: (s, t) => s.indexOf(t), startsWith$1: (s, t) => s.startsWith(t),
+  replace$2: (s, a, b) => s.split(a).join(b), replaceAll$2: (s, p, b) => s.replace($J.re(p, 'g'), b), replaceFirst$2: (s, p, b) => s.replace($J.re(p), b),
+  matches$1: (s, p) => { const i = p.startsWith('(?i)'); return $J.re((i ? '(?i)' : '') + '^(?:' + (i ? p.slice(4) : p) + ')$').test(s); },
+  split$1: (s, p) => { const a = s.split($J.re(p)); if (a.length > 1) while (a.length && a[a.length - 1] === '') a.pop(); return a; },
+  substring$1: (s, a) => a < 0 || a > s.length ? $J.fail('IndexOutOfBoundsException') : s.slice(a), substring$2: (s, a, b) => a < 0 || b > s.length || a > b ? $J.fail('IndexOutOfBoundsException') : s.slice(a, b),
+  toCharArray$0: s => Array.from({ length: s.length }, (x, i) => s.charCodeAt(i)), toLowerCase$0: s => s.toLowerCase(), toLowerCase$1: s => s.toLowerCase(), toUpperCase$0: s => s.toUpperCase(), trim$0: s => s.trim(),
+});
+$J.format = (f, a) => { let n = 0; return f.replace(/%([-+,0 ]*)(\d*)(?:\.(\d+))?([dfsx%])/g, (m, flags, wide, dec, kind) => {
+  if (kind === '%') return '%';
+  const v = a[n++]; let s, sign = '';
+  if (kind === 's') s = $J.str(v);
+  else if (kind === 'x') s = (v >>> 0).toString(16);
+  else {
+    if (typeof v !== 'number') $J.fail('IllegalArgumentException', f);
+    if (!Number.isFinite(v)) s = v !== v ? 'NaN' : 'Infinity'; else s = kind === 'd' ? String(Math.abs(v)) : Math.abs(v) >= 1e21 ? String(Math.abs(v)) : Math.abs(v).toFixed(dec === undefined ? 6 : +dec);
+    if (flags.includes(',') && Number.isFinite(v)) { const p = s.split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+$)/g, ','); s = p.join('.'); }
+    sign = v < 0 || Object.is(v, -0) && kind === 'f' ? '-' : flags.includes('+') && v === v ? '+' : '';
+  }
+  const w = +wide || 0;
+  if (flags.includes('0')) s = s.padStart(w - sign.length, '0');
+  s = sign + s;
+  return flags.includes('-') ? s.padEnd(w) : s.padStart(w);
+}); };
+$L.String = { format$2: (f, a) => $J.format(f, a), format$3: (l, f, a) => $J.format(f, a), valueOf$1: o => $J.str(o) };
+$L.StringBuilder = class extends $L.Object { $c(s) { this.s = s || ''; return this; } append$1(o) { this.s += typeof o === 'string' ? o : $J.str(o); return this; } length$0() { return this.s.length; } charAt$1(i) { return $S.charAt$1(this.s, i); } setCharAt$2(i, c) { this.s = this.s.slice(0, i) + c + this.s.slice(i + 1); } toString$0() { return this.s; } };
+$L.Matcher = class extends $L.Object { constructor(r, s) { super(); this.r = r; this.s = s; } find$0() { this.m = this.r.exec(this.s); return this.m !== null; } group$1(i) { return this.m[i] === undefined ? null : this.m[i]; } };
+$L.Pattern = class extends $L.Object { static compile$1(p) { const o = new $L.Pattern(); o.p = p; return o; } matcher$1(s) { return new $L.Matcher($J.re(this.p, 'g'), s); } };
+$L.URLEncoder = { encode$2: s => encodeURIComponent(s) };
+$L.Locale = { ENGLISH: 'en', US: 'en', ROOT: 'en' };
+$L.DecimalFormatSymbols = class extends $L.Object { };
+$L.DecimalFormat = class extends $L.Object { format$1(v) { return String(+v.toFixed(4)); } }; // the app only uses 0.####
+
+// ---- dates ----
+$L.TimeZone = { getTimeZone$1: z => z };
+$L.Date = class extends $L.Object { $c(t) { this.t = t === undefined ? Date.now() : t; return this; } getTime$0() { return this.t; } };
+const $DAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' '), $MONTHS = 'January February March April May June July August September October November December'.split(' ');
+$L.DateFormat = class extends $L.Object {
+  static getTimeInstance$1() { const f = new $L.DateFormat(); f.short = true; return f; }
+  setTimeZone$1(z) { this.utc = z === 'UTC' || z === 'GMT'; }
+  format$1(d) {
+    const t = new Date(d.t);
+    if (this.short) return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const g = k => t[(this.utc ? 'getUTC' : 'get') + k](), two = n => String(n).padStart(2, '0');
+    return this.p.replace(/'([^']*)'|(y+|M+|d+|H+|m+|s+|E+)/g, (m, q, k) => q !== undefined ? q : k[0] === 'y' ? g('FullYear') : k[0] === 'M' ? k.length > 3 ? $MONTHS[g('Month')] : k.length === 3 ? $MONTHS[g('Month')].slice(0, 3) : k.length === 2 ? two(g('Month') + 1) : g('Month') + 1
+      : k[0] === 'E' ? k.length > 3 ? $DAYS[g('Day')] : $DAYS[g('Day')].slice(0, 3) : k.length > 1 ? two(g({ d: 'Date', H: 'Hours', m: 'Minutes', s: 'Seconds' }[k[0]])) : g({ d: 'Date', H: 'Hours', m: 'Minutes', s: 'Seconds' }[k[0]]));
+  }
+  /** Only for yyyy-MM-dd'T'HH:mm:ss, the one form the app reads. */
+  parse$1(s) { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/.exec(s); if (!m) $J.fail('ParseException', 'Unparseable date: ' + s); const n = m.slice(1).map(Number); n[1]--; return new $L.Date().$c(this.utc ? Date.UTC(...n) : new Date(...n).getTime()); }
+};
+$L.SimpleDateFormat = class extends $L.DateFormat { $c(p) { this.p = p; return this; } };
+$L.Calendar = class extends $L.Object {
+  static getInstance$0() { const c = new $L.Calendar(); c.d = new Date(); return c; }
+  getTimeInMillis$0() { return this.d.getTime(); } setTimeInMillis$1(t) { this.d.setTime(t); }
+  part(f) { return { 1: 'FullYear', 2: 'Month', 5: 'Date', 11: 'Hours', 12: 'Minutes', 13: 'Seconds', 14: 'Milliseconds' }[f] || $J.fail('IllegalArgumentException', 'calendar field ' + f); }
+  get$1(f) { return f === 7 ? this.d.getDay() + 1 : this.d['get' + this.part(f)](); } set$2(f, v) { this.d['set' + this.part(f)](v); } add$2(f, v) { this.set$2(f, this.get$1(f) + v); }
+};
+
+// ---- collections ----
+class $It extends $L.Object { constructor(a, drop) { super(); this.a = a; this.i = 0; this.drop = drop; } hasNext$0() { return this.i < this.a.length; } next$0() { return this.i < this.a.length ? this.a[this.i++] : $J.fail('RuntimeException', 'no more'); } remove$0() { this.drop(this.a[this.i - 1], this); } }
+const $list = c => c == null ? $J.fail('NullPointerException') : Array.isArray(c) ? c : [...c];
+$L.ArrayList = class extends $L.Object {
+  constructor() { super(); this.a = []; } $c(from) { if (from && typeof from === 'object') this.a = [...from]; return this; } [Symbol.iterator]() { return this.a[Symbol.iterator](); }
+  ok(i, n) { if (!(i >= 0 && i < n)) $J.fail('IndexOutOfBoundsException', 'index ' + i + ', size ' + this.a.length); return i; }
+  add$1(x) { this.a.push(x); return true; } add$2(i, x) { this.a.splice(this.ok(i, this.a.length + 1), 0, x); } addAll$1(c) { const b = $list(c); for (const x of b) this.a.push(x); return b.length > 0; }
+  clear$0() { this.a.length = 0; } contains$1(x) { return this.indexOf$1(x) >= 0; } indexOf$1(x) { return this.a.findIndex(y => $J.eq(y, x)); } get$1(i) { return this.a[this.ok(i, this.a.length)]; } set$2(i, x) { const o = this.get$1(i); this.a[i] = x; return o; }
+  isEmpty$0() { return this.a.length === 0; } size$0() { return this.a.length; } iterator$0() { return new $It(this.a, (x, it) => this.a.splice(--it.i, 1)); }
+  /** A number is a position, as in the app's only such call. */
+  remove$1(x) { if (typeof x === 'number') return this.a.splice(this.ok(x, this.a.length), 1)[0]; const i = this.indexOf$1(x); if (i >= 0) this.a.splice(i, 1); return i >= 0; }
+  subList$2(a, b) { if (a < 0 || b > this.a.length || a > b) $J.fail('IndexOutOfBoundsException'); const l = new $L.ArrayList(); l.a = this.a.slice(a, b); return l; } toString$0() { return '[' + this.a.map($J.str).join(', ') + ']'; }
+};
+$L.Arrays = { asList$1: a => { const l = new $L.ArrayList(); l.a = a.slice(); return l; }, fill$2: (a, v) => { a.fill(v); } };
+$L.HashSet = class extends $L.Object { constructor() { super(); this.s = new Set(); } $c(from) { if (from && typeof from === 'object') for (const x of from) this.s.add(x); return this; } [Symbol.iterator]() { return this.s[Symbol.iterator](); }
+  add$1(x) { const n = this.s.size; this.s.add(x); return this.s.size > n; } addAll$1(c) { const n = this.s.size; for (const x of c) this.s.add(x); return this.s.size > n; } contains$1(x) { return this.s.has(x); } remove$1(x) { return this.s.delete(x); } size$0() { return this.s.size; } isEmpty$0() { return this.s.size === 0; } };
+$L.LinkedHashSet = class extends $L.HashSet { };
+$L.HashMap = class extends $L.Object { constructor() { super(); this.m = new Map(); } containsKey$1(k) { return this.m.has(k); } get$1(k) { const v = this.m.get(k); return v === undefined ? null : v; } isEmpty$0() { return this.m.size === 0; } put$2(k, v) { const o = this.get$1(k); this.m.set(k, v); return o; } size$0() { return this.m.size; } values$0() { const l = new $L.ArrayList(); l.a = [...this.m.values()]; return l; } };
+$L.LinkedHashMap = class extends $L.HashMap { };
+$L.Collections = { reverseOrder$0: () => ({ compare$2: (a, b) => -$J.cmp(a, b) }), sort$1: l => { l.a.sort($J.cmp); }, sort$2: (l, c) => { l.a.sort((a, b) => c.compare$2(a, b)); } };
+
+// ---- JSON, with Android's rules ----
+const $NULL = new (class extends $L.Object { toString$0() { return 'null'; } })();
+$J.wrap = v => v === null ? $NULL : Array.isArray(v) ? $J.jarr(v) : typeof v === 'object' ? $J.jobj(v) : v;
+$J.jarr = a => { const o = new $L.JSONArray(); o.a = a.map($J.wrap); return o; };
+$J.jobj = p => { const o = new $L.JSONObject(); for (const k in p) o.m.set(k, $J.wrap(p[k])); return o; };
+$J.plain = v => v === $NULL ? null : v instanceof $L.JSONArray ? v.a.map($J.plain) : v instanceof $L.JSONObject ? Object.fromEntries([...v.m].map(([k, x]) => [k, $J.plain(x)])) : v instanceof $L.HashMap ? Object.fromEntries(v.m) : v instanceof $L.ArrayList ? v.a.map($J.plain) : v;
+$J.parse = (s, list) => { let v; try { v = JSON.parse(s); } catch (e) { $J.fail('JSONException', 'Bad JSON'); } if (v === null || typeof v !== 'object' || Array.isArray(v) !== list) $J.fail('JSONException', 'Not the expected JSON'); return v; };
+class $Json extends $L.Object {
+  isNull$1(k) { const v = this.opt$1(k); return v === null || v === $NULL; }
+  get$1(k) { const v = this.opt$1(k); return v === null ? $J.fail('JSONException', 'No value for ' + k) : v; }
+  num(v) { if (typeof v === 'number') return v; if (typeof v === 'string' && v.trim() !== '' && !isNaN(v)) return Number(v); return null; }
+  need(v, k) { return v === null ? $J.fail('JSONException', 'Wrong type for ' + k) : v; }
+  getDouble$1(k) { return this.need(this.num(this.get$1(k)), k); } getInt$1(k) { return $J.toInt(this.getDouble$1(k)); } getLong$1(k) { return $J.toLong(this.getDouble$1(k)); } getString$1(k) { return $J.str(this.get$1(k)); }
+  bool(v) { return typeof v === 'boolean' ? v : typeof v === 'string' && /^(true|false)$/i.test(v) ? v.toLowerCase() === 'true' : null; } getBoolean$1(k) { return this.need(this.bool(this.get$1(k)), k); }
+  getJSONArray$1(k) { const v = this.get$1(k); return v instanceof $L.JSONArray ? v : $J.fail('JSONException', 'Not a list: ' + k); } getJSONObject$1(k) { const v = this.get$1(k); return v instanceof $L.JSONObject ? v : $J.fail('JSONException', 'Not an object: ' + k); }
+  optDouble$2(k, d) { const v = this.num(this.opt$1(k)); return v === null ? d : v; } optDouble$1(k) { return this.optDouble$2(k, NaN); }
+  optInt$2(k, d) { const v = this.num(this.opt$1(k)); return v === null ? d : $J.toInt(v); } optInt$1(k) { return this.optInt$2(k, 0); } optLong$2(k, d) { const v = this.num(this.opt$1(k)); return v === null ? d : $J.toLong(v); } optLong$1(k) { return this.optLong$2(k, 0); }
+  optBoolean$2(k, d) { const v = this.bool(this.opt$1(k)); return v === null ? d : v; } optBoolean$1(k) { return this.optBoolean$2(k, false); } optString$2(k, d) { const v = this.opt$1(k); return v === null ? d : $J.str(v); } optString$1(k) { return this.optString$2(k, ''); }
+  optJSONArray$1(k) { const v = this.opt$1(k); return v instanceof $L.JSONArray ? v : null; } optJSONObject$1(k) { const v = this.opt$1(k); return v instanceof $L.JSONObject ? v : null; }
+  static good(v) { if (typeof v === 'number' && !Number.isFinite(v)) $J.fail('JSONException', 'Forbidden numeric value'); return v; }
+  toString$0() { return JSON.stringify($J.plain(this)); }
+}
+$L.JSONArray = class extends $Json {
+  constructor() { super(); this.a = []; } $c(s) { if (typeof s === 'string') this.a = $J.parse(s, true).map($J.wrap); else if (s instanceof $L.ArrayList) this.a = s.a.slice(); return this; }
+  opt$1(i) { return i >= 0 && i < this.a.length ? this.a[i] : null; } length$0() { return this.a.length; } put$1(v) { this.a.push($Json.good(v)); return this; }
+};
+$L.JSONObject = class extends $Json {
+  constructor() { super(); this.m = new Map(); }
+  $c(s, names) { if (typeof s === 'string') { const p = $J.parse(s, false); for (const k in p) this.m.set(k, $J.wrap(p[k])); } else if (s instanceof $L.JSONObject) { for (const k of names) if (s.m.has(k)) this.m.set(k, s.m.get(k)); } else if (s instanceof $L.HashMap) for (const [k, v] of s.m) this.m.set(k, v); else if (s === null) $J.fail('NullPointerException'); return this; }
+  opt$1(k) { const v = this.m.get(k); return v === undefined ? null : v; } has$1(k) { return this.m.has(k); } length$0() { return this.m.size; } keys$0() { return new $It([...this.m.keys()], k => this.m.delete(k)); }
+  put$2(k, v) { if (k == null) $J.fail('JSONException', 'Names must be non-null'); if (v == null) this.m.delete(k); else this.m.set(k, $Json.good(v)); return this; } putOpt$2(k, v) { return k == null || v == null ? this : this.put$2(k, v); } remove$1(k) { const v = this.opt$1(k); this.m.delete(k); return v; }
+};
+$L.JSONObject.NULL = $NULL;
+
+// ---- Android: saved settings, one entry of localStorage each ----
+$J.store = $web ? { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { $J.full = true; } }, del: k => { try { localStorage.removeItem(k); } catch (e) { } }, keys: () => { try { return Object.keys(localStorage); } catch (e) { return []; } } }
+  : (() => { const m = new Map(); return { get: k => m.has(k) ? m.get(k) : null, set: (k, v) => m.set(k, v), del: k => m.delete(k), keys: () => [...m.keys()] }; })();
+class $Prefs extends $L.Object {
+  constructor(name) { super(); this.at = 'loot-alerts/' + name + '/'; this.m = new Map(); for (const k of $J.store.keys()) if (k.startsWith(this.at)) try { this.m.set(k.slice(this.at.length), JSON.parse($J.store.get(k))); } catch (e) { } }
+  contains$1(k) { return this.m.has(k); } get(k, d) { const v = this.m.get(k); return v === undefined ? d : v; } edit$0() { return new $Edit(this); }
+}
+for (const k of ['Boolean', 'Float', 'Int', 'Long', 'String']) $Prefs.prototype['get' + k + '$2'] = $Prefs.prototype.get;
+class $Edit extends $L.Object {
+  constructor(p) { super(); this.p = p; this.todo = []; } put(k, v) { this.todo.push([k, v]); return this; } remove$1(k) { this.todo.push([k]); return this; }
+  apply$0() { for (const [k, v] of this.todo) if (v == null) { this.p.m.delete(k); $J.store.del(this.p.at + k); } else if (this.p.m.get(k) !== v) { this.p.m.set(k, v); $J.store.set(this.p.at + k, JSON.stringify(v)); } this.todo = []; }
+}
+for (const k of ['Boolean', 'Float', 'Int', 'Long', 'String']) $Edit.prototype['put' + k + '$2'] = $Edit.prototype.put;
+const $prefs = new Map();
+
+// ---- Android: the app around the screens ----
+$L.Uri = { parse$1: s => s };
+$L.Intent = class extends $L.Object { $c(what, link) { this.link = typeof link === 'string' ? link : null; return this; } addFlags$1() { return this; } };
+$L.Build$VERSION = { SDK_INT: 26 };
+$L.Handler = class extends $L.Object { constructor() { super(); this.on = new Map(); } postDelayed$2(r, ms) { const t = setTimeout(() => { const s = this.on.get(r); if (s) s.delete(t); r.run$0(); }, ms); if (!this.on.has(r)) this.on.set(r, new Set()); this.on.get(r).add(t); return true; } removeCallbacks$1(r) { for (const t of this.on.get(r) || []) clearTimeout(t); this.on.delete(r); } };
+const $nothing = new Proxy({}, { get: (t, k) => typeof k === 'string' && k.includes('$') ? (...a) => k === 'getAllPendingJobs$0' ? [] : k.startsWith('is') ? true : $nothing : undefined });
+$L.Context = class extends $L.Object {
+  getApplicationContext$0() { return this; } getSharedPreferences$2(n) { if (!$prefs.has(n)) $prefs.set(n, new $Prefs(n)); return $prefs.get(n); } getSystemService$1() { return $nothing; } getPackageName$0() { return 'com.rog.lootalerts'; } checkSelfPermission$1() { return 0; } requestPermissions$2() { }
+  getResources$0() { return { getDisplayMetrics$0: () => ({ density: 1, scaledDensity: 1 }) }; }
+};
+$L.Activity = class extends $L.Context { onCreate$1() { } onPause$0() { } onResume$0() { } isFinishing$0() { return false; } isDestroyed$0() { return false; } runOnUiThread$1(r) { r.run$0(); } startActivity$1(i) { if (i.link && /^https:/.test(i.link)) window.open(i.link, '_blank', 'noopener'); } setContentView$1(v) { document.getElementById('app').replaceChildren(v.el); } };
+$L.Widget = { update$1() { } };
+$L.AlarmReceiver = $L.BackupJob = $L.LoadJob = $L.Object;
+
+// ---- Android: the screens, as web page elements ----
+$J.color = c => 'rgba(' + (c >> 16 & 255) + ',' + (c >> 8 & 255) + ',' + (c & 255) + ',' + ((c >>> 24) / 255).toFixed(3) + ')';
+$J.over = (c, back) => { const a = (c >>> 24) / 255, m = s => Math.round((c >> s & 255) * a + (back >> s & 255) * (1 - a)); return 'rgb(' + m(16) + ',' + m(8) + ',' + m(0) + ')'; };
+$J.back = 0x07090d;
+/** Wording that only fits a phone. */
+$J.words = s => s.replace(/kept only on this phone, and removing the app deletes it/g, "kept only in this browser, and clearing the browser's data deletes it").replace(/\bstays on this phone\b/g, 'stays in this browser').replace(/\bon this phone\b/g, 'in this browser').replace(/\bon your phone\b/g, 'in your browser');
+const $px = v => v + 'px';
+$L.Typeface = { create$2: (name, style) => ({ name, bold: (style & 1) !== 0 }) };
+$L.View = class extends $L.Object {
+  $c() { this.el = this.make(); this.el.view = this; return this; }
+  make() { if (!this.onDraw$1) return document.createElement('div'); const e = document.createElement('div'); e.className = 'draw'; this.canvas = document.createElement('canvas'); e.append(this.canvas); new ResizeObserver(() => this.invalidate$0()).observe(e); e.addEventListener('pointerdown', x => this.onTouchEvent$1({ getAction$0: () => 0, getX$0: () => x.offsetX })); return e; }
+  getResources$0() { return $L.Context.prototype.getResources$0(); } getWidth$0() { return this.el.clientWidth; } getHeight$0() { return this.el.clientHeight; } onTouchEvent$1() { return false; }
+  invalidate$0() { if (this.canvas && !this.due) { this.due = true; requestAnimationFrame(() => { this.due = false; const w = this.getWidth$0(), h = this.getHeight$0(), k = window.devicePixelRatio || 1; if (!w || !h) return; this.canvas.width = w * k; this.canvas.height = h * k; const x = this.canvas.getContext('2d'); x.scale(k, k); this.onDraw$1(new $Canvas(x)); }); } }
+  setBackground$1(d) { const s = this.el.style; this.el.classList.add('cut'); this.el.classList.toggle('edge', d._edge !== 0); s.setProperty('--line', $J.over(d._line, $J.back)); s.setProperty('--fill', $J.over(d._fill, $J.back)); s.setProperty('--edge', $J.color(d._edge)); }
+  setBackgroundColor$1(c) { this.el.style.background = $J.color(c); } setContentDescription$1(s) { this.el.setAttribute('aria-label', s); } setFocusableInTouchMode$1() { } setMinimumHeight$1(v) { this.el.style.minHeight = $px(v); } setMinimumWidth$1(v) { this.el.style.minWidth = $px(v); } setMinHeight$1(v) { this.setMinimumHeight$1(v); } setMinWidth$1(v) { this.setMinimumWidth$1(v); }
+  setPadding$4(l, t, r, b) { this.el.style.padding = [t, r, b, l].map($px).join(' '); } setSaveEnabled$1() { } setStateListAnimator$1() { } setVisibility$1(v) { this.el.classList.toggle('gone', v === 8); this.el.style.visibility = v === 4 ? 'hidden' : ''; } setSelected$1(on) { this.el.setAttribute('aria-pressed', on); } setEnabled$1(on) { this.el.disabled = !on; this.el.classList.toggle('off', !on); }
+  setOnClickListener$1(l) { const e = this.el; if (e.tagName !== 'BUTTON') { e.classList.add('tap'); e.tabIndex = 0; e.setAttribute('role', 'button'); e.onkeydown = x => { if (x.target === e && (x.key === 'Enter' || x.key === ' ')) { x.preventDefault(); l.onClick$1(this); } }; } e.onclick = l ? x => { x.stopPropagation(); l.onClick$1(this); } : null; }
+};
+$L.LinearLayout$LayoutParams = class extends $L.Object { constructor() { super(); this.topMargin = this.bottomMargin = this.leftMargin = this.rightMargin = 0; } $c(w, h, k) { this.w = w; this.h = h; this.k = k || 0; return this; } };
+class $Group extends $L.View {
+  addView$2(v, p) { this.lay(v, p); this.el.append(v.el); } addView$1(v) { this.addView$2(v, this.col ? new $L.LinearLayout$LayoutParams().$c(-1, -2) : new $L.LinearLayout$LayoutParams().$c(-2, -2)); } removeAllViews$0() { this.el.replaceChildren(); }
+  lay(v, p) {
+    const s = v.el.style, main = this.col ? p.h : p.w, side = this.col ? p.w : p.h;
+    if (p.topMargin) s.marginTop = $px(p.topMargin); if (p.bottomMargin) s.marginBottom = $px(p.bottomMargin); if (p.leftMargin) s.marginLeft = $px(p.leftMargin); if (p.rightMargin) s.marginRight = $px(p.rightMargin);
+    s.flex = p.k > 0 ? p.k + ' ' + p.k + ' 0px' : main >= 0 ? '0 0 ' + $px(main) : main === -1 ? '1 1 100%' : this.col ? '0 0 auto' : '0 1 auto';
+    if (p.k > 0) s[this.col ? 'minHeight' : 'minWidth'] = s[this.col ? 'minHeight' : 'minWidth'] || 0;
+    if (side >= 0) s[this.col ? 'width' : 'height'] = $px(side); else s.alignSelf = side === -1 ? 'stretch' : this.col ? 'flex-start' : '';
+    if (this.col && p.h >= 0 && p.k === 0) s.height = $px(p.h);
+  }
+}
+$L.LinearLayout = class extends $Group {
+  constructor() { super(); this.col = false; } make() { const e = super.make(); e.className = 'lin'; return e; }
+  setOrientation$1(o) { this.col = o === 1; this.el.classList.toggle('col', this.col); } setGravity$1(g) { this.el.style.alignItems = this.col ? (g & 7) === 1 ? 'center' : (g & 7) === 5 ? 'flex-end' : '' : (g & 112) === 16 ? 'center' : ''; }
+};
+$L.FrameLayout = class extends $Group { constructor() { super(); this.col = true; } make() { const e = super.make(); e.className = 'lin col'; return e; } };
+$L.ScrollView = class extends $L.FrameLayout { make() { const e = super.make(); e.className = 'scroll'; return e; } scrollTo$2(x, y) { this.el.scrollTo(x, y); } };
+$L.TextView = class extends $L.View {
+  make() { const e = document.createElement(this.tag || 'div'); e.className = 'text'; this.in = document.createElement('span'); e.append(this.in); return e; }
+  setText$1(s) { if (s instanceof $L.SpannableStringBuilder) this.in.replaceChildren(...s.nodes()); else this.in.textContent = $J.words($J.str(s)); }
+  setTextSize$1(v) { this.el.style.fontSize = $px(v); } setTextColor$1(c) { this.el.style.color = $J.color(c); } setTypeface$1(t) { this.el.classList.toggle('narrow', t.name === 'sans-serif-condensed'); this.el.classList.toggle('mono', t.name === 'monospace'); this.el.style.fontWeight = t.bold ? 700 : 400; }
+  setLetterSpacing$1(v) { this.el.style.letterSpacing = v + 'em'; } setSingleLine$0() { this.setSingleLine$1(true); } setSingleLine$1(on) { this.el.classList.toggle('one', on); } setEllipsize$1() { } setMaxLines$1() { }
+  setGravity$1(g) { const x = g & 7, s = this.el.style; s.justifyContent = s.textAlign = x === 1 ? 'center' : x === 5 ? 'right' : ''; s.alignItems = (g & 112) === 16 ? 'center' : ''; }
+};
+$L.Button = class extends $L.TextView { constructor() { super(); this.tag = 'button'; } $c() { super.$c(); this.el.type = 'button'; this.setGravity$1(17); return this; } };
+$L.TextUtils$TruncateAt = { END: 1 };
+$L.InputFilter$LengthFilter = class extends $L.Object { $c(n) { this.n = n; return this; } };
+$L.EditText = class extends $L.TextView {
+  make() { this.heard = []; this.kind = 1; return this.box(document.createElement('input')); }
+  box(e) { e.classList.add('edit'); e.spellcheck = false; e.autocomplete = 'off'; e.addEventListener('input', () => { if ((this.kind & 15) === 2) { const t = e.value.replace(this.kind & 8192 ? /[^\d.,]/g : /\D/g, ''); if (t !== e.value) e.value = t; } this.tell(); }); e.addEventListener('keydown', x => { if (x.key === 'Enter' && e.tagName === 'INPUT') e.blur(); }); return e; }
+  tell() { for (const l of this.heard) l.afterTextChanged$1(this.getText$0()); }
+  setText$1(s) { this.el.value = $J.str(s); this.tell(); } getText$0() { const v = this.el.value; return { toString$0: () => v, length$0: () => v.length }; } length$0() { return this.el.value.length; } setSelection$1() { } setHint$1(s) { this.el.placeholder = s; } setHintTextColor$1() { } setImeOptions$1() { }
+  setInputType$1(k) { this.kind = k; if (this.el.tagName === 'INPUT') { this.el.type = (k & 4095) === 129 ? 'password' : 'text'; this.el.inputMode = (k & 15) !== 2 ? '' : k & 8192 ? 'decimal' : 'numeric'; } }
+  setSingleLine$1(on) { if (on || this.el.tagName === 'TEXTAREA') return; const o = this.el, e = document.createElement('textarea'); e.className = o.className; e.style.cssText = o.style.cssText; e.placeholder = o.placeholder; e.value = o.value; e.setAttribute('aria-label', o.getAttribute('aria-label') || ''); if (o.parentNode) o.replaceWith(e); this.el = this.box(e); this.el.view = this; }
+  setMinLines$1(n) { this.el.rows = n; } setFilters$1(f) { this.el.maxLength = f[0].n; } addTextChangedListener$1(l) { this.heard.push(l); }
+};
+$L.Switch = class extends $L.View { make() { const e = document.createElement('label'); e.className = 'switch'; this.box = document.createElement('input'); this.box.type = 'checkbox'; e.append(this.box, document.createElement('i')); return e; } setContentDescription$1(s) { this.box.setAttribute('aria-label', s); } setChecked$1(on) { this.box.checked = on; } setOnCheckedChangeListener$1(l) { this.box.onchange = () => l.onCheckedChanged$2(this, this.box.checked); } };
+$L.ArrayAdapter = class extends $L.Object { $c(c, layout, items) { this.items = items; return this; } setDropDownViewResource$1() { } };
+$L.Spinner = class extends $L.View {
+  make() { const e = document.createElement('select'); e.className = 'edit'; return e; } setAdapter$1(a) { this.el.replaceChildren(...a.items.map(s => { const o = document.createElement('option'); o.textContent = s; return o; })); } setSelection$1(i) { this.el.selectedIndex = i; } getSelectedItemPosition$0() { return this.el.selectedIndex; }
+  setOnItemSelectedListener$1(l) { const say = () => l.onItemSelected$4(null, this, this.el.selectedIndex, 0); this.el.onchange = say; setTimeout(say, 0); }
+};
+$L.ForegroundColorSpan = class extends $L.Object { $c(c) { this.c = c; return this; } };
+$L.SpannableStringBuilder = class extends $L.Object { constructor() { super(); this.s = ''; this.spans = []; } append$1(t) { this.s += t; return this; } length$0() { return this.s.length; } setSpan$4(o, a, b) { this.spans.push([a, b, o.c]); }
+  nodes() { const out = []; let at = 0; for (const [a, b, c] of this.spans) { if (a > at) out.push(document.createTextNode(this.s.slice(at, a))); const e = document.createElement('span'); e.style.color = $J.color(c); e.textContent = this.s.slice(a, b); out.push(e); at = b; } if (at < this.s.length) out.push(document.createTextNode(this.s.slice(at))); return out; } };
+$L.Toast = class extends $L.Object { static makeText$3(c, s) { const t = new $L.Toast(); t.s = s; return t; } show$0() { const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = this.s; document.body.append(e); setTimeout(() => e.remove(), 4500); } };
+$L.AlertDialog$Builder = class extends $L.Object {
+  constructor() { super(); this.no = []; } setTitle$1(s) { this.title = s; return this; } setMessage$1(s) { this.said = s; return this; } setView$1(v) { this.view = v; return this; } setItems$2(a, l) { this.items = a; this.pick = l; return this; } setNegativeButton$2(s, l) { this.no.push([s, l, -2]); return this; } setPositiveButton$2(s, l) { this.yes = [s, l, -1]; return this; }
+  show$0() {
+    document.querySelectorAll('dialog').forEach(d => d.remove());
+    const d = document.createElement('dialog'), h = document.createElement('h2'); h.textContent = this.title || ''; d.append(h);
+    const end = (l, i) => { d.close(); d.remove(); if (l) l.onClick$2(null, i); };
+    if (this.said) { const p = document.createElement('p'); p.textContent = this.said; d.append(p); }
+    if (this.view) d.append(this.view.el);
+    (this.items || []).forEach((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'item'; b.textContent = s; b.onclick = () => end(this.pick, i); d.append(b); });
+    const row = document.createElement('div'); row.className = 'answers';
+    for (const [s, l, i] of [...this.no, ...(this.yes ? [this.yes] : [])]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = s; b.onclick = () => end(l, i); row.append(b); }
+    d.append(row); document.body.append(d); d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && this.yes) { e.preventDefault(); end(this.yes[1], -1); } }); d.showModal();
+  }
+};
+// Drawing, for the growth graph.
+$L.Drawable = $L.Object;
+$L.Paint$Style = { FILL: 1, STROKE: 2 };
+$L.Paint = class extends $L.Object { constructor() { super(); this.wide = 1; this.c = -1; this.size = 12; } setColor$1(c) { this.c = c; } setStrokeWidth$1(w) { this.wide = w; } setStyle$1(s) { this.style = s; } setTextSize$1(v) { this.size = v; } setTypeface$1() { } font() { return this.size + 'px "Roboto Condensed", Bahnschrift, "Arial Narrow", sans-serif'; } measureText$1(s) { const x = $L.Paint.x || ($L.Paint.x = document.createElement('canvas').getContext('2d')); x.font = this.font(); return x.measureText(s).width; } };
+$L.Path = class extends $L.Object { constructor() { super(); this.p = $web ? new Path2D() : null; } moveTo$2(x, y) { this.p.moveTo(x, y); } lineTo$2(x, y) { this.p.lineTo(x, y); } close$0() { this.p.closePath(); } };
+class $Canvas { constructor(x) { this.x = x; } use(p) { this.x.fillStyle = this.x.strokeStyle = $J.color(p.c); this.x.lineWidth = p.wide; this.x.font = p.font(); return p.style === 2; }
+  drawLine$5(a, b, c, d, p) { this.use(p); this.x.beginPath(); this.x.moveTo(a, b); this.x.lineTo(c, d); this.x.stroke(); } drawRect$5(a, b, c, d, p) { this.use(p); this.x.fillRect(a, b, c - a, d - b); } drawCircle$4(a, b, r, p) { this.use(p); this.x.beginPath(); this.x.arc(a, b, r, 0, 7); this.x.fill(); } drawPath$2(q, p) { if (this.use(p)) this.x.stroke(q.p); else this.x.fill(q.p); } drawText$4(s, a, b, p) { this.use(p); this.x.fillText(s, a, b); } }
+class R extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$attr extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$color extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$drawable extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$id extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$layout extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$mipmap extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$style extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class R$xml extends $L.Object {
+$c$0(){super.$c();
+return this;}
+}
+class Core extends $L.Object {
+constructor(){super();this._http=null;}
+static need$1(damage){return ((damage<1000000)?$L.String.format$3($L.Locale.ENGLISH,"%,d",[damage]):$L.String.format$3($L.Locale.ENGLISH,"%.2fM",[($L.Math.ceil$1((damage/10000))/100)]));
+}
+static brief$1(damage){return ((damage<1000)?$L.String.valueOf$1(damage):((damage<1000000)?$L.String.format$3($L.Locale.ENGLISH,"%.1fK",[($L.Math.ceil$1((damage/100))/10)]):Core.need$1(damage)));
+}
+static addReading$3(history$,at,figures){let now=new $L.JSONArray().$c().put$1(at);
+for(let v of figures){now.put$1(($L.Math.round$1((v*100))/100));
+}let all=new $L.JSONArray().$c();
+let out=new $L.JSONArray().$c();
+for(let i=0;(i<history$.length$0());i++){if((history$.getJSONArray$1(i).getLong$1(0)<at)){all.put$1(history$.getJSONArray$1(i));
+}}all.put$1(now);
+for(let i=0;(i<all.length$0());i++){let t=all.getJSONArray$1(i).getLong$1(0);
+let size=(((at-t)>(8*86400000))?86400000:3600000);
+if((((i===0)||(i===(all.length$0()-1)))||($J.div(all.getJSONArray$1((i+1)).getLong$1(0),size)!==$J.div(t,size)))){out.put$1(all.getJSONArray$1(i));
+}}
+return out;
+}
+static figureAt$3(history$,figure,t){let before=null;
+for(let i=0;(i<history$.length$0());i++){let r=history$.optJSONArray$1(i);
+let at=r.optLong$1(0);
+if((at===t)){return r.optDouble$2((figure+1),0);
+}if((at>t)){if((before===null)){return NaN;
+}let a=before.optDouble$2((figure+1),0);
+let b=r.optDouble$2((figure+1),0);
+return (a+((((b-a))*((t-before.optLong$1(0))))/((at-before.optLong$1(0)))));
+}
+before=r;
+}
+return NaN;
+}
+static change$4(history$,figure,from,to){let n=history$.length$0();
+if((n<2)){return NaN;
+}from=$L.Math.max$2(from,history$.optJSONArray$1(0).optLong$1(0));
+to=$L.Math.min$2(to,history$.optJSONArray$1((n-1)).optLong$1(0));
+return ((to<=from)?NaN:(Core.figureAt$3(history$,figure,to)-Core.figureAt$3(history$,figure,from)));
+}
+static hourMarks$2(from,to){return $L.Math.max$2(0,($J.div(to,3600000)-$J.div(from,3600000)));
+}
+static fillsAt$4(now,most,anHour,at){if((now>=(most-1.0E-6))){return at;
+}if(!((anHour>0))){return 9223372036854775807;
+}return ((($J.div(at,3600000)+$J.toLong($L.Math.ceil$1(((((most-now))/anHour)-1.0E-6)))))*3600000);
+}
+static rarity$1(code){if(((code===null)||$S.isEmpty$0(code))){return 0;
+}let last=$S.charAt$1(code,($S.length$0(code)-1));
+if(((last>=49)&&(last<=54))){return (last-48);
+}if($S.equals$1(code,"knife")){return 1;
+}if($S.equals$1(code,"gun")){return 2;
+}if($S.equals$1(code,"rifle")){return 3;
+}if($S.equals$1(code,"sniper")){return 4;
+}if($S.equals$1(code,"tank")){return 5;
+}if($S.equals$1(code,"jet")){return 6;
+}return 0;
+}
+static itemName$1(code){let last=$S.charAt$1(code,($S.length$0(code)-1));
+return ($L.Character.isDigit$1(String.fromCharCode(last))?$S.substring$2(code,0,($S.length$0(code)-1)):code);
+}
+static pointsPerTick$1(bothSides){return $L.Math.min$2(6,($J.div(bothSides,100)+1));
+}
+static ticksLeft$2(side,other){let n=0;
+while((side<300)){side=(side+Core.pointsPerTick$1((side+other)));
+n++;
+}
+return $L.Math.max$2(1,n);
+}
+static parseTime$1(s){if(((s===null)||($S.length$0(s)<19))){return 0;
+}try{let f=new $L.SimpleDateFormat().$c("yyyy-MM-dd'T'HH:mm:ss",$L.Locale.US);
+f.setTimeZone$1($L.TimeZone.getTimeZone$1("UTC"));
+return f.parse$1($S.substring$2(s,0,19)).getTime$0();
+}
+catch($e1){$e1=$J.ex($e1);if($e1 instanceof $L.ParseException){let e=$e1;{return 0;
+}
+}else throw $e1;}
+}
+static parseBattles$3(items,countries,now){let out=new $L.ArrayList().$c();
+for(let i=0;(i<items.length$0());i++){let b=items.optJSONObject$1(i);
+if(((b===null)||$S.equals$1("tournament",b.optString$1("type")))){continue;
+}let r=b.optJSONObject$1("currentRound");
+let a=b.optJSONObject$1("attacker");
+let d=b.optJSONObject$1("defender");
+if(((((r===null)||(a===null))||(d===null))||!r.optBoolean$2("isActive",true))){continue;
+}let ra=r.optJSONObject$1("attacker");
+let rd=r.optJSONObject$1("defender");
+if(((ra===null)||(rd===null))){continue;
+}let x=new Core$Battle().$c$0();
+x._id=b.optString$1("_id");
+x._roundId=r.optString$1("_id");
+if(($S.isEmpty$0(x._id)||$S.isEmpty$0(x._roundId))){continue;
+}x._attacker=Core.name$2(countries,a.optString$1("country"));
+x._defender=Core.name$2(countries,d.optString$1("country"));
+x._attPoints=ra.optInt$1("points");
+x._defPoints=rd.optInt$1("points");
+let live=r.optJSONObject$1("live");
+let next=((live===null)?0:Core.parseTime$1(live.optString$1("nextTickAt")));
+if((next<(now-120000))){next=(now+$J.div(120000,2));
+}x._closesAt=(next+((($L.Math.min$2(Core.ticksLeft$2(x._attPoints,x._defPoints),Core.ticksLeft$2(x._defPoints,x._attPoints))-1))*120000));
+let need=(b.optInt$2("roundsToWin",2)-1);
+let ta=(Core.ticksLeft$2(x._attPoints,x._defPoints)+Math.imul($L.Math.max$2(0,(need-a.optInt$1("wonRoundsCount"))),Core.ticksLeft$2(0,0)));
+let td=(Core.ticksLeft$2(x._defPoints,x._attPoints)+Math.imul($L.Math.max$2(0,(need-d.optInt$1("wonRoundsCount"))),Core.ticksLeft$2(0,0)));
+x._battleClosesAt=(next+((($L.Math.min$2(ta,td)-1))*120000));
+x._battleMayEnd=((a.optInt$1("wonRoundsCount")>=need)||(d.optInt$1("wonRoundsCount")>=need));
+out.add$1(x);
+}
+$L.Collections.sort$2(out,new (class extends $L.Object {
+compare$2(p,q){return $L.Long.compare$2(p._closesAt,q._closesAt);
+}
+})().$c());
+return out;
+}
+static name$2(c,id){let n=c.get$1(id);
+return ((n===null)?"Unknown":n);
+}
+static prizes$5(ranking,userId,minRarity,maxDamage,wholeBattle){let own=0;
+let held=0;
+for(let e of ranking){if(((userId!==null)&&$S.equals$1(userId,e._user))){own=e._value;
+held=Core.rarity$1(e._code);
+}
+}let best=$J.arr([7],null);
+for(let e of ranking){let r=Core.rarity$1(e._code);
+if((((r<$L.Math.max$2(2,minRarity))||(r<=held))||(e._value<own))){continue;
+}let extra=($J.toLong($L.Math.floor$1((e._value-own)))+1);
+if((extra>maxDamage)){continue;
+}if(((best[r]===null)||(extra<best[r]._extra))){let p=new Core$Prize().$c$0();
+p._rarity=r;
+p._code=e._code;
+p._extra=extra;
+p._wholeBattle=wholeBattle;
+best[r]=p;
+}
+}
+let out=new $L.ArrayList().$c();
+let cheapest=9223372036854775807;
+for(let r=6;(r>=2);r--){if(((best[r]!==null)&&(best[r]._extra<cheapest))){cheapest=best[r]._extra;
+out.add$2(0,best[r]);
+}
+}return out;
+}
+$c$1(http){super.$c();
+this._http=http;
+return this;}
+static enc$1(s){return $S.replace$2($L.URLEncoder.encode$2(s,"UTF-8"),"+","%20");
+}
+async call$2(proc,input){let res=new $L.JSONObject().$c((await this._http.get$1(((("https://api2.warera.io/trpc/"+proc)+"?input=")+Core.enc$1(input.toString$0())))));
+let ok=res.optJSONObject$1("result");
+if((ok===null)){throw new $L.IOException().$c(("The game refused "+proc));
+}return ok.get$1("data");
+}
+async countries$0(){let data=(await this.call$2("country.getAllCountries",new $L.JSONObject().$c()));
+let m=new $L.HashMap().$c();
+if((data instanceof $L.JSONArray)){let a=data;
+for(let i=0;(i<a.length$0());i++){Core.addCountry$2(m,a.optJSONObject$1(i));
+}}
+else if((data instanceof $L.JSONObject)){let o=data;
+let it=o.keys$0();
+while(it.hasNext$0()){Core.addCountry$2(m,o.optJSONObject$1(it.next$0()));
+}}
+return m;
+}
+static addCountry$2(m,c){if(((c!==null)&&!$S.isEmpty$0(c.optString$1("_id")))){m.put$2(c.optString$1("_id"),c.optString$2("name","Unknown"));
+}}
+async battles$2(countries,now){let all=new $L.JSONArray().$c();
+let cur=null;
+for(let page=0;(page<6);page++){let in$=new $L.JSONObject().$c().put$2("isActive",true).put$2("limit",50);
+if((cur!==null)){in$.put$2("cursor",cur);
+}let d=(await this.call$2("battle.getBattles",in$));
+let items=d.getJSONArray$1("items");
+for(let i=0;(i<items.length$0());i++){all.put$1(items.get$1(i));
+}cur=(d.isNull$1("nextCursor")?null:d.optString$2("nextCursor",null));
+if((((cur===null)||$S.isEmpty$0(cur))||(items.length$0()===0))){break;
+}}
+return Core.parseBattles$3(all,countries,now);
+}
+static rankInput$3(idKey,id,cursor){let in$=new $L.JSONObject().$c().put$2(idKey,id).put$2("side","merged").put$2("type","user").put$2("dataType","damage").put$2("limit",100);
+if((cursor!==null)){in$.put$2("cursor",cursor);
+}return in$;
+}
+static addEntries$2(data,out){let items=data.optJSONArray$1("items");
+if((items===null)){return 0;
+}for(let i=0;(i<items.length$0());i++){let it=items.optJSONObject$1(i);
+if((it===null)){continue;
+}let e=new Core$Entry().$c$0();
+e._user=it.optString$1("user");
+e._value=it.optDouble$2("value",0);
+let loot=it.optJSONObject$1("lootItem");
+e._code=((loot===null)?null:loot.optString$1("code"));
+out.add$1(e);
+}
+return items.length$0();
+}
+static patient$2(http,progress){return new (class extends $L.Object {
+async get$1(url){let drops=0;
+let waits=0;
+while(true){let pause;
+try{return (await http.get$1(url));
+}
+catch($e2){$e2=$J.ex($e2);if($e2 instanceof Core$LimitReached){let e=$e2;{if((++waits>5)){throw e;
+}pause=(e._waitMs+500);
+if((progress!==null)){progress.waiting$1((((($J.div(pause,1000)))|0)+1));
+}}
+}else if($e2 instanceof Core$KeyNeeded){let e=$e2;{throw e;
+}
+}else if($e2 instanceof Core$NotFound){let e=$e2;{throw e;
+}
+}else if($e2 instanceof $L.IOException){let e=$e2;{if((++drops>2)){throw e;
+}pause=(2000*drops);
+}
+}else throw $e2;}
+try{(await $L.Thread.sleep$1(pause));
+}
+catch($e3){$e3=$J.ex($e3);if($e3 instanceof $L.InterruptedException){let e=$e3;{throw new $L.IOException().$c("Stopped");
+}
+}else throw $e3;}
+}
+}
+})().$c();
+}
+static pools$2(battles,closesBefore){let pools=new $L.ArrayList().$c();
+for(let b of battles){for(let w=0;(w<2);w++){let p=new Core$Pool().$c$0();
+p._battle=b;
+p._whole=(w===1);
+if(((closesBefore===0)||(p.closesAt$0()<=closesBefore))){pools.add$1(p);
+}}
+}$L.Collections.sort$2(pools,new (class extends $L.Object {
+compare$2(p,q){return $L.Long.compare$2(p.closesAt$0(),q.closesAt$0());
+}
+})().$c());
+return pools;
+}
+async read$5(pools,userId,minRarity,own,progress){for(let i=0;(i<pools.size$0());i++){let p=pools.get$1(i);
+try{p._ranking=(await this.ranking$5(p._battle,p._whole,userId,minRarity,own));
+}
+catch($e4){$e4=$J.ex($e4);if($e4 instanceof $L.IOException){let e=$e4;{p._failed=true;
+}
+}else throw $e4;}
+if((progress!==null)){progress.at$3((i+1),pools.size$0(),p);
+}}
+}
+static goodFor$1(closesIn){let min=60000;
+return ((closesIn<(10*min))?(2*min):((closesIn<(30*min))?(8*min):((closesIn<(60*min))?(16*min):((closesIn<(180*min))?(30*min):(60*min)))));
+}
+static held$2(ranking,userId){for(let e of ranking){if($S.equals$1(e._user,userId)){return ((Core.rarity$1(e._code)>=2)?e._code:null);
+}}return null;
+}
+static pieces$1(r){return [Core._WEAPONS[r],("helmet"+r),("chest"+r),("gloves"+r),("pants"+r),("boots"+r)];
+}
+static craftWorth$1(worth){let v=(0.3*worth[0]);
+for(let i=1;(i<6);i++){v=(v+(0.14*worth[i]));
+}return v;
+}
+static craftCost$4(r,scrap,steel,chosen){return ((Core._SCRAPS[r]*scrap)+((Core._STEEL[r]*steel)*((chosen?2:1))));
+}
+static hitCost$4(worn,prices,dodge,worth){if((worn===null)){return 0;
+}let cost=prices.optDouble$2(worn.optString$1("ammo"),0);
+let scrap=prices.optDouble$2("scraps",0);
+for(let slot of ["weapon","helmet","chest","gloves","pants","boots"]){let o=worn.optJSONObject$1(slot);
+if((o===null)){continue;
+}let code=o.optString$1("code");
+let loss=($L.Math.max$2(0,(worth.of$1(code)-($J.div(Core._SCRAPS[Core.rarity$1(code)],3)*scrap)))/$L.Math.max$2(1,o.optDouble$2("maxState",100)));
+cost=(cost+($S.equals$1(slot,"weapon")?loss:(loss*((1-dodge)))));
+}
+return cost;
+}
+async worn$1(userId){return (await this.call$2("inventory.fetchCurrentEquipment",new $L.JSONObject().$c().put$2("userId",userId)));
+}
+static plan$4(aims,me,healthToSpend,costPerHit){let byBattle=new $L.LinkedHashMap().$c();
+for(let a of aims){if(!byBattle.containsKey$1(a._battle)){byBattle.put$2(a._battle,new $L.ArrayList().$c());
+}byBattle.get$1(a._battle).add$1(a);
+}
+let groups=new $L.ArrayList().$c();
+let fixed=((healthToSpend>0)?$J.toInt($L.Math.min$2(400,$L.Math.floor$1(((healthToSpend/me.healthPerHit$0())+1.0E-9)))):(-1));
+let most=0;
+for(let g of byBattle.values$0()){let steps=new $L.ArrayList().$c();
+for(let a of g){Core.add$5(steps,me,costPerHit,a,null);
+if(!a._whole){for(let b of g){if(b._whole){Core.add$5(steps,me,costPerHit,a,b);
+}}}}
+if(steps.isEmpty$0()){continue;
+}groups.add$1(steps);
+for(let s of steps){most=$L.Math.max$2(most,((fixed>=0)?fixed:$L.Math.min$2(400,me.hitsAt$1(s._closes))));
+}}
+$L.Collections.sort$2(groups,new (class extends $L.Object {
+compare$2(p,q){return $L.Long.compare$2(Core.first$1(p),Core.first$1(q));
+}
+})().$c());
+let best=$J.arr([(most+1)],0);
+$L.Arrays.fill$2(best,(-Infinity));
+best[0]=0;
+let pick=$J.arr([groups.size$0(),(most+1)],0);
+for(let g=0;(g<groups.size$0());g++){let next=best.slice();
+$L.Arrays.fill$2(pick[g],(-1));
+let steps=groups.get$1(g);
+for(let i=0;(i<steps.size$0());i++){let s=steps.get$1(i);
+let cap=$L.Math.min$2(most,((fixed>=0)?fixed:me.hitsAt$1(s._closes)));
+for(let u=s._hits;(u<=cap);u++){if(((best[(u-s._hits)]+s._net)>(next[u]+1.0E-9))){next[u]=(best[(u-s._hits)]+s._net);
+pick[g][u]=i;
+}
+}}
+best=next;
+}
+let u=0;
+for(let i=1;(i<=most);i++){if((best[i]>(best[u]+1.0E-9))){u=i;
+}}let out=new Core$Plan().$c$0();
+out._hits=u;
+out._net=best[u];
+for(let g=(groups.size$0()-1);(g>=0);g--){if((pick[g][u]>=0)){let s=groups.get$1(g).get$1(pick[g][u]);
+out._steps.add$1(s);
+u=(u-s._hits);
+}
+}$L.Collections.sort$2(out._steps,new (class extends $L.Object {
+compare$2(p,q){return $L.Long.compare$2(p._closes,q._closes);
+}
+})().$c());
+return out;
+}
+static first$1(g){let t=9223372036854775807;
+for(let s of g){t=$L.Math.min$2(t,s._closes);
+}return t;
+}
+static add$5(steps,me,costPerHit,a,b){let s=new Core$Step().$c$0();
+s._aims.add$1(a);
+s._damage=a._damage;
+s._closes=a._closes;
+s._net=a._worth;
+if((b!==null)){s._aims.add$1(b);
+s._damage=$L.Math.max$2(a._damage,b._damage);
+s._closes=$L.Math.min$2(a._closes,b._closes);
+s._net=(s._net+b._worth);
+}
+s._hits=me.hitsFor$1(s._damage);
+s._net=(s._net-(s._hits*costPerHit));
+if((s._net>0)){steps.add$1(s);
+}}
+async factories$2(userId,now){let ids=((await this.call$2("company.getCompanies",new $L.JSONObject().$c().put$2("userId",userId).put$2("perPage",20)))).optJSONArray$1("items");
+let out=new $L.JSONArray().$c();
+for(let i=0;((ids!==null)&&(i<ids.length$0()));i++){let o=(await this.call$2("company.getById",new $L.JSONObject().$c().put$2("companyId",ids.getString$1(i))));
+out.put$1(new $L.JSONObject().$c().put$2("name",o.optString$1("name")).put$2("itemCode",o.optString$1("itemCode")).put$2("production",o.optDouble$2("production",0)).putOpt$2("activeUpgradeLevels",o.optJSONObject$1("activeUpgradeLevels")).put$2("at",now));
+}
+return out;
+}
+static goodName$1(code){if($S.equals$1(code,"coca")){return "Mysterious plant";
+}if($S.equals$1(code,"cocain")){return "Pill";
+}let s=new $L.StringBuilder().$c();
+for(let ch of $S.toCharArray$0(code)){if($L.Character.isUpperCase$1(String.fromCharCode(ch))){s.append$1(String.fromCharCode(32));
+}s.append$1(String.fromCharCode($L.Character.toLowerCase$1(String.fromCharCode(ch))));
+}
+s.setCharAt$2(0,String.fromCharCode($L.Character.toUpperCase$1(String.fromCharCode(s.charAt$1(0)))));
+return s.toString$0();
+}
+static goods$2(items,prices){let all=new $L.HashMap().$c();
+let out=new $L.ArrayList().$c();
+let it=items.keys$0();
+while(it.hasNext$0()){let code=it.next$0();
+let o=items.optJSONObject$1(code);
+let work=((o===null)?0:o.optDouble$2("productionPoints",0));
+let price=prices.optDouble$2(code,0);
+if((!((work>0))||!((price>0)))){continue;
+}let g=new Core$Good().$c$0();
+g._code=code;
+g._work=work;
+g._price=price;
+g._raw=(o.optJSONObject$1("productionNeeds")===null);
+all.put$2(code,g);
+}
+for(let g of all.values$0()){let needs=(g._raw?null:items.optJSONObject$1(g._code).optJSONObject$1("productionNeeds"));
+let known=true;
+if((needs!==null)){let n=needs.keys$0();
+let rawValue=0;
+let rawWork=0;
+while(n.hasNext$0()){let code=n.next$0();
+let amount=needs.optDouble$2(code,0);
+let input=all.get$1(code);
+if((input===null)){known=false;
+break;
+}
+g._ingredients=(g._ingredients+(amount*input._price));
+g._from=((needs.length$0()===1)?code:null);
+rawValue=(rawValue+(amount*input._price));
+rawWork=(rawWork+(amount*input._work));
+g._recipe+=((((($S.isEmpty$0(g._recipe)?"":" + "))+$J.toLong(amount))+" ")+$S.toLowerCase$1(Core.goodName$1(code),$L.Locale.ROOT));
+}
+if((rawWork>0)){g._rawRate=(rawValue/rawWork);
+}}
+if(known){out.add$1(g);
+}}
+$L.Collections.sort$2(out,new (class extends $L.Object {
+compare$2(p,q){return $L.Double.compare$2(q.perWork$0(),p.perWork$0());
+}
+})().$c());
+return out;
+}
+async recipes$0(){let items=((await this.call$2("gameConfig.getGameConfig",new $L.JSONObject().$c()))).getJSONObject$1("items");
+let out=new $L.JSONObject().$c();
+let it=items.keys$0();
+while(it.hasNext$0()){let code=it.next$0();
+let o=items.optJSONObject$1(code);
+if(((o===null)||!o.has$1("productionPoints"))){continue;
+}out.put$2(code,new $L.JSONObject().$c().put$2("productionPoints",o.get$1("productionPoints")).putOpt$2("productionNeeds",o.optJSONObject$1("productionNeeds")));
+}
+return out;
+}
+async prices$0(){return (await this.call$2("itemTrading.getPrices",new $L.JSONObject().$c()));
+}
+async sales$2(code,now){return (await this.sales$3(code,1,now));
+}
+async sales$3(code,pages,now){let items=((await this.call$2("transaction.getPaginatedTransactions",new $L.JSONObject().$c().put$2("limit",100).put$2("itemCode",code).put$2("transactionType","itemMarket")))).optJSONArray$1("items");
+let s=new Core$Sales().$c$0();
+s._price=Core.middlePrice$1(items);
+s._perDay=Core.perDay$2(items,now);
+s._points=Core.points$2(items,s._times);
+if((((pages>1)&&(items!==null))&&(items.length$0()>=100))){let more=new $L.ArrayList().$c();
+(await this.records$5(null,"itemMarket",code,pages,more));
+let all=new $L.JSONArray().$c();
+for(let o of more){all.put$1(o);
+}s._times.clear$0();
+s._points=Core.points$2(all,s._times);
+}
+return s;
+}
+static perDay$2(sales,now){let n=0;
+let oldest=now;
+for(let i=0;((sales!==null)&&(i<sales.length$0()));i++){let o=sales.optJSONObject$1(i);
+let t=((o===null)?0:Core.parseTime$1(o.optString$1("createdAt")));
+if((t<=0)){continue;
+}n++;
+oldest=$L.Math.min$2(oldest,t);
+}
+return ((n===0)?0:(n/$L.Math.max$2((((now-oldest))/((24*3600000))),((n<100)?1:(1/24)))));
+}
+static middlePrice$1(sales){let fresh=new $L.ArrayList().$c();
+let all=new $L.ArrayList().$c();
+for(let i=0;((sales!==null)&&(i<sales.length$0()));i++){let s=sales.optJSONObject$1(i);
+if((s===null)){continue;
+}let each=(s.optDouble$2("money",0)/$L.Math.max$2(1,s.optDouble$2("quantity",1)));
+if(!((each>0))){continue;
+}all.add$1(each);
+let item=s.optJSONObject$1("item");
+if(((item!==null)&&(item.optDouble$2("state",0)>=(0.9*item.optDouble$2("maxState",100))))){fresh.add$1(each);
+}}
+let use=((fresh.size$0()>=3)?fresh:all);
+if(use.isEmpty$0()){return 0;
+}$L.Collections.sort$1(use);
+let n=use.size$0();
+return (((n%2)===1)?use.get$1($J.div(n,2)):(((use.get$1(($J.div(n,2)-1))+use.get$1($J.div(n,2))))/2));
+}
+async battleDamage$2(battleId,userId){return (await this.fight$2(battleId,userId)).getDouble$1("dmg");
+}
+async fight$2(battleId,userId){let d;
+try{d=(await this.call$2("battleLootSummary.getByBattleAndUser",new $L.JSONObject().$c().put$2("battleId",battleId).put$2("userId",userId)));
+}
+catch($e5){$e5=$J.ex($e5);if($e5 instanceof Core$NotFound){let e=$e5;{d=null;
+}
+}else throw $e5;}
+return Core.fight$1(((d instanceof $L.JSONObject)?d:new $L.JSONObject().$c()));
+}
+static fight$1(d){let loot=new $L.JSONArray().$c();
+let all=d.optJSONArray$1("poolLoot");
+for(let i=0;((all!==null)&&(i<all.length$0()));i++){let o=all.optJSONObject$1(i);
+let item=((o===null)?null:o.optJSONObject$1("item"));
+if(((item===null)||!Core.isGear$1(item.optString$1("code")))){continue;
+}loot.put$1(new $L.JSONObject().$c().put$2("id",item.optString$1("_id")).put$2("i",item.optString$1("code")).put$2("s",Core.condition$1(item)).put$2("st",Core.stats$1(item)).put$2("w",$S.equals$1("battle",o.optString$1("pool"))));
+}
+return new $L.JSONObject().$c().put$2("dmg",d.optDouble$2("totalDmg",0)).put$2("hits",d.optInt$2("hits",0)).put$2("c1",d.optInt$2("case1Count",0)).put$2("c2",d.optInt$2("case2Count",0)).put$2("money",(d.optDouble$2("totalMoneyFromBounty",0)+d.optDouble$2("totalMoneyFromContract",0))).put$2("loot",loot);
+}
+static addFight$5(before,read,eachHit,healthPerHit,now){let more=$L.Math.max$2(0,(read.getInt$1("hits")-(((before===null)?0:before.optInt$1("hits")))));
+let o=new $L.JSONObject().$c(read.toString$0());
+o.put$2("cost",((((before===null)?0:before.optDouble$2("cost",0)))+(more*eachHit)));
+o.put$2("hp",((((before===null)?0:before.optDouble$2("hp",0)))+(more*healthPerHit)));
+o.put$2("at",(((before===null)||(more>0))?now:before.optLong$2("at",now))).put$2("t",((before===null)?"":before.optString$1("t"))).put$2("read",now);
+return o;
+}
+static log$5$JSONObject$long$Worth$double$double(fights,from,worth,case1,case2){return Core.log$5$JSONObject$long$Priced$double$double(fights,from,new (class extends $L.Object {
+of$1(piece){return worth.of$1(piece.optString$1("i"));
+}
+})().$c(),case1,case2);
+}
+static log$5$JSONObject$long$Priced$double$double(fights,from,worth,case1,case2){let l=new Core$Log().$c$0();
+let it=fights.keys$0();
+while(it.hasNext$0()){let o=fights.optJSONObject$1(it.next$0());
+if(((o===null)||(o.optLong$1("at")<from))){continue;
+}l._battles++;
+l._hits=(l._hits+o.optInt$1("hits"));
+l._damage=(l._damage+o.optDouble$2("dmg",0));
+l._spent=(l._spent+o.optDouble$2("cost",0));
+l._health=(l._health+o.optDouble$2("hp",0));
+l._money=(l._money+o.optDouble$2("money",0));
+let n=(o.optInt$1("c1")+o.optInt$1("c2"));
+l._caseCount=(l._caseCount+n);
+l._cases=(l._cases+((o.optInt$1("c1")*case1)+(o.optInt$1("c2")*case2)));
+let loot=o.optJSONArray$1("loot");
+for(let i=0;((loot!==null)&&(i<loot.length$0()));i++){let code=loot.optJSONObject$1(i).optString$1("i");
+let v=worth.of$1(loot.optJSONObject$1(i));
+l._won[Core.rarity$1(code)]++;
+l._coins[Core.rarity$1(code)]=(l._coins[Core.rarity$1(code)]+v);
+l._gear=(l._gear+v);
+}
+if(((n===0)&&(((loot===null)||(loot.length$0()===0))))){l._empty++;
+l._emptySpent=(l._emptySpent+o.optDouble$2("cost",0));
+}
+}
+return l;
+}
+static isGear$1(code){let r=Core.rarity$1(code);
+if((r>0)){for(let s of Core.pieces$1(r)){if($S.equals$1(s,code)){return true;
+}}}return false;
+}
+static condition$1(item){return (($L.Math.max$2(0,$L.Math.min$2(100,$L.Math.round$1(((100*item.optDouble$2("state",100))/$L.Math.max$2(1,item.optDouble$2("maxState",100)))))))|0);
+}
+static scrapsAt$2(rarity,condition){return ((Core._SCRAPS[rarity]*((1+((2*condition)/100))))/3);
+}
+static slot$1(code){let all=Core.pieces$1($L.Math.max$2(1,Core.rarity$1(code)));
+for(let i=0;(i<all.length);i++){if($S.equals$1(all[i],code)){return i;
+}}return 0;
+}
+static stats$1(item){let out=new $L.JSONArray().$c();
+let skills=((item===null)?null:item.optJSONObject$1("skills"));
+for(let k of Core._STATS[Core.slot$1(((item===null)?"":item.optString$1("code")))]){if(((skills===null)||!skills.has$1(k))){return new $L.JSONArray().$c();
+}out.put$1(skills.optInt$1(k));
+}
+return out;
+}
+static statsText$2(code,st){if(((st===null)||(st.length$0()===0))){return "";
+}let s=Core.slot$1(code);
+let v=st.optInt$1(0);
+return ((s===0)?(((v+" attack, ")+st.optInt$1(1))+"% crit"):((s===1)?(v+"% crit damage"):((s===3)?(v+"% precision"):((s===5)?(v+"% dodge"):(v+" armor")))));
+}
+static market$2(points,stats){if((((points===null)||(stats===null))||(stats.length$0()===0))){return null;
+}let n=stats.length$0();
+let all=new $L.ArrayList().$c();
+let low=[1000000000,1000000000];
+let high=[(-1000000000),(-1000000000)];
+for(let i=0;(i<points.length$0());i++){let q=points.optJSONArray$1(i);
+if((((q===null)||(q.optInt$1(0)<100))||(q.length$0()<(2+n)))){continue;
+}let d=[(q.optDouble$1(1)/1000),q.optDouble$1(2),((n>1)?q.optDouble$1(3):0),0];
+for(let k=0;(k<n);k++){low[k]=$L.Math.min$2(low[k],d[(1+k)]);
+high[k]=$L.Math.max$2(high[k],d[(1+k)]);
+}
+all.add$1(d);
+}
+let same=new $L.ArrayList().$c();
+let near=new $L.ArrayList().$c();
+for(let d of all){for(let k=0;(k<n);k++){d[3]=(d[3]+($L.Math.abs$1((d[(1+k)]-stats.optInt$1(k)))/$L.Math.max$2(1,(high[k]-low[k]))));
+}if((d[3]===0)){same.add$1(d);
+}if((d[3]<=(0.2501*n))){near.add$1(d);
+}}
+let m=new Core$Market().$c$0();
+m._exact=(same.size$0()>=2);
+if(same.isEmpty$0()){if((near.size$0()<3)){return null;
+}$L.Collections.sort$2(near,new (class extends $L.Object {
+compare$2(p,q){return $L.Double.compare$2(p[3],q[3]);
+}
+})().$c());
+}
+let from=(same.isEmpty$0()?near:same);
+m._sales.addAll$1(from.subList$2(0,$L.Math.min$2(5,from.size$0())));
+let v=new $L.ArrayList().$c();
+for(let d of m._sales){v.add$1(d[0]);
+}$L.Collections.sort$1(v);
+let c=v.size$0();
+m._price=(((c%2)===1)?v.get$1($J.div(c,2)):(((v.get$1(($J.div(c,2)-1))+v.get$1($J.div(c,2))))/2));
+return m;
+}
+static points$1(sales){return Core.points$2(sales,null);
+}
+static points$2(sales,times){let out=new $L.JSONArray().$c();
+for(let i=0;((sales!==null)&&(i<sales.length$0()));i++){let s=sales.optJSONObject$1(i);
+let item=((s===null)?null:s.optJSONObject$1("item"));
+let each=((s===null)?0:(s.optDouble$2("money",0)/$L.Math.max$2(1,s.optDouble$2("quantity",1))));
+if((((item===null)||!item.has$1("state"))||!((each>0)))){continue;
+}let q=new $L.JSONArray().$c().put$1(Core.condition$1(item)).put$1($L.Math.round$1((each*1000)));
+let st=Core.stats$1((item.has$1("code")?item:new $L.JSONObject().$c(item,["skills"]).put$2("code",s.optString$1("itemCode"))));
+for(let k=0;(k<st.length$0());k++){q.put$1(st.get$1(k));
+}out.put$1(q);
+if((times!==null)){times.add$1(Core.parseTime$1(s.optString$1("createdAt")));
+}}
+return out;
+}
+static priceAt$2(points,condition){for(let near=0;((points!==null)&&(near<=20));near=(near+10)){let v=new $L.ArrayList().$c();
+for(let i=0;(i<points.length$0());i++){let q=points.optJSONArray$1(i);
+if(((q!==null)&&($L.Math.abs$1((q.optDouble$1(0)-condition))<=near))){v.add$1((q.optDouble$1(1)/1000));
+}}
+if((v.size$0()<3)){continue;
+}$L.Collections.sort$1(v);
+let n=v.size$0();
+return (((n%2)===1)?v.get$1($J.div(n,2)):(((v.get$1(($J.div(n,2)-1))+v.get$1($J.div(n,2))))/2));
+}
+return 0;
+}
+static usedPrice$4(rarity,condition,whenNew,scrap){let last=((Core._SCRAPS[rarity]/3)*scrap);
+return ((whenNew<=0)?0:(last+(($L.Math.max$2(0,(whenNew-last))*condition)/100)));
+}
+static verdict$3(scrapped,sold,real){let m=(real?1.05:1.15);
+return (((sold<=0)||(scrapped<=0))?0:((sold>(scrapped*m))?1:((sold<(scrapped/m))?2:3)));
+}
+static sellOrScrap$2(scrapped,sold){return (((sold<=0)||(scrapped<=0))?0:((sold>scrapped)?1:2));
+}
+async bid$1(code){let d=(await this.call$2("tradingOrder.getTopOrders",new $L.JSONObject().$c().put$2("itemCode",code)));
+let buy=((d instanceof $L.JSONObject)?(d).optJSONArray$1("buyOrders"):null);
+let best=0;
+for(let i=0;((buy!==null)&&(i<buy.length$0()));i++){best=$L.Math.max$2(best,buy.getJSONObject$1(i).optDouble$2("price",0));
+}return best;
+}
+static deal$4(rarity,scrap,m,ask){let d=new Core$Deal().$c$0();
+d._scrapped=(Core._SCRAPS[rarity]*scrap);
+d._market=m;
+if((m!==null)){d._sold=m._price;
+d._real=m._exact;
+}
+d._value=$L.Math.max$2(d._scrapped,d._sold);
+d._does=(((ask<=0)||(ask>=d._value))?0:(((ask<d._scrapped)||d._real)?1:2));
+return d;
+}
+static bargains$5(code,points,times,scrap,now){let alike=new $L.HashMap().$c();
+let of$=0;
+let oldest=now;
+for(let i=0;(i<points.length$0());i++){let q=points.getJSONArray$1(i);
+if((times.get$1(i)>0)){oldest=$L.Math.min$2(oldest,times.get$1(i));
+}if((q.optInt$1(0)<100)){continue;
+}of$++;
+if((q.length$0()<3)){continue;
+}let k=((q.optInt$1(2)+"/")+q.optInt$1(3));
+if(!alike.containsKey$1(k)){alike.put$2(k,new $L.ArrayList().$c());
+}alike.get$1(k).add$1(i);
+}
+let found=new $L.ArrayList().$c();
+let floor=(Core._SCRAPS[Core.rarity$1(code)]*scrap);
+let sum=0;
+for(let i=0;(i<points.length$0());i++){let q=points.getJSONArray$1(i);
+if((q.optInt$1(0)<100)){continue;
+}let price=(q.optDouble$1(1)/1000);
+let sells=0;
+let same=((q.length$0()<3)?null:alike.get$1(((q.optInt$1(2)+"/")+q.optInt$1(3))));
+if(((same!==null)&&(same.size$0()>=4))){let v=new $L.ArrayList().$c();
+for(let j of same){if((j!==i)){v.add$1((points.getJSONArray$1(j).optDouble$1(1)/1000));
+}}$L.Collections.sort$1(v);
+let c=v.size$0();
+sells=(((c%2)===1)?v.get$1($J.div(c,2)):(((v.get$1(($J.div(c,2)-1))+v.get$1($J.div(c,2))))/2));
+}
+let resale=(price<(sells*0.95));
+if(((price>=floor)&&!resale)){continue;
+}let worth=$L.Math.max$2(floor,(resale?sells:0));
+sum=(sum+(worth-price));
+let b=new $L.JSONArray().$c().put$1(price).put$1(worth).put$1(((worth===floor)?1:0)).put$1(times.get$1(i));
+for(let k=2;(k<q.length$0());k++){b.put$1(q.get$1(k));
+}found.add$1(b);
+}
+$L.Collections.sort$2(found,new (class extends $L.Object {
+compare$2(a,b){return $L.Double.compare$2((b.optDouble$1(1)-b.optDouble$1(0)),(a.optDouble$1(1)-a.optDouble$1(0)));
+}
+})().$c());
+let best=new $L.JSONArray().$c();
+for(let i=0;(i<$L.Math.min$2(5,found.size$0()));i++){best.put$1(found.get$1(i));
+}return new $L.JSONObject().$c().put$2("n",found.size$0()).put$2("of",of$).put$2("hours",$L.Math.max$2(0.1,(((now-oldest))/3600000))).put$2("sum",sum).put$2("best",best);
+}
+static comparable$1(piece){return (!$S.equals$1("worn",piece.optString$1("from"))&&(piece.optInt$1("s")>=100));
+}
+static sift$4(all,rarity,does,by){let out=new $L.ArrayList().$c();
+for(let q of all){if(((((rarity===0)||(((rarity===5)?(q._rarity>=5):(q._rarity===rarity)))))&&(((does===0)||(q._does===does))))){out.add$1(q);
+}}if((by!==0)){$L.Collections.sort$2(out,new (class extends $L.Object {
+compare$2(p,q){let k;
+if(($L.Math.abs$1(by)===4)){if((((p._does===0))!==((q._does===0)))){return ((p._does===0)?1:(-1));
+}k=$L.Integer.compare$2(p._does,q._does);
+if((k===0)){return $L.Double.compare$2(q.gain$0(),p.gain$0());
+}return ((by>0)?k:(-k));
+}
+if((($L.Math.abs$1(by)===3)&&(((p._sold<=0))!==((q._sold<=0))))){return ((p._sold<=0)?1:(-1));
+}k=(($L.Math.abs$1(by)===1)?$L.Integer.compare$2(q._rarity,p._rarity):(($L.Math.abs$1(by)===2)?$L.Double.compare$2(q._scrapped,p._scrapped):$L.Double.compare$2(q._sold,p._sold)));
+return ((by>0)?k:(-k));
+}
+})().$c());
+}return out;
+}
+static gearIn$1(record){let out=new $L.ArrayList().$c();
+Core.gather$2(record,out);
+let code=record.optString$1("itemCode");
+if((out.isEmpty$0()&&Core.isGear$1(code))){for(let i=0;(i<$L.Math.max$2(1,$L.Math.min$2(50,record.optInt$2("quantity",1))));i++){out.add$1(new $L.JSONObject().$c().put$2("id","").put$2("i",code).put$2("s",100));
+}}return out;
+}
+static gather$2(o,out){if((o instanceof $L.JSONArray)){for(let i=0;(i<(o).length$0());i++){Core.gather$2((o).get$1(i),out);
+}return;
+}
+if(!((o instanceof $L.JSONObject))){return;
+}let j=o;
+if(Core.isGear$1(j.optString$1("code"))){for(let i=0;(i<$L.Math.max$2(1,$L.Math.min$2(50,j.optInt$2("quantity",1))));i++){out.add$1(new $L.JSONObject().$c().put$2("id",j.optString$1("_id")).put$2("i",j.getString$1("code")).put$2("s",Core.condition$1(j)).put$2("st",Core.stats$1(j)));
+}return;
+}
+let it=j.keys$0();
+while(it.hasNext$0()){Core.gather$2(j.get$1(it.next$0()),out);
+}}
+static stillOwned$2(records,userId){let order=new $L.ArrayList().$c(records);
+$L.Collections.sort$2(order,new (class extends $L.Object {
+compare$2(p,q){let k=$S.compareTo$1(p.optString$1("createdAt"),q.optString$1("createdAt"));
+return ((k!==0)?k:$L.Boolean.compare$2(Core.leaves$2(p,""),Core.leaves$2(q,"")));
+}
+})().$c());
+let have=new $L.ArrayList().$c();
+for(let t of order){let out=Core.leaves$2(t,userId);
+let n=0;
+for(let g of Core.gearIn$1(t)){if(out){Core.take$2(have,g);
+}else {have.add$1(g.put$2("k",($S.isEmpty$0(g.optString$1("id"))?((t.optString$1("_id")+"/")+n):g.optString$1("id"))));
+}n++;
+}
+}
+let a=new $L.JSONArray().$c();
+for(let g of have){a.put$1(g);
+}return a;
+}
+static leaves$2(t,userId){let type=t.optString$1("transactionType");
+return ($S.equals$1(type,"dismantleItem")||($S.equals$1(type,"itemMarket")&&$S.equals$1(userId,t.optString$1("sellerId"))));
+}
+static take$2(have,g){let best=(-1);
+let off=1000000000;
+for(let i=0;(i<have.size$0());i++){let h=have.get$1(i);
+if(!$S.equals$1(h.optString$1("i"),g.optString$1("i"))){continue;
+}let d=((!$S.isEmpty$0(g.optString$1("id"))&&$S.equals$1(g.optString$1("id"),h.optString$1("id")))?(-1):($L.Math.abs$1((h.optDouble$1("s")-g.optDouble$1("s")))+(($S.equals$1($L.String.valueOf$1(h.opt$1("st")),$L.String.valueOf$1(g.opt$1("st")))?0:0.5))));
+if((d<off)){off=d;
+best=i;
+}
+}
+if((best>=0)){have.remove$1(best);
+}return (best>=0);
+}
+async records$4(userId,type,pages,out){return (await this.records$5(userId,type,null,pages,out));
+}
+async records$5(userId,type,code,pages,out){let cur=null;
+for(let page=0;(page<pages);page++){let in$=new $L.JSONObject().$c().put$2("limit",100).put$2("transactionType",type);
+if((userId!==null)){in$.put$2("userId",userId);
+}if((code!==null)){in$=new $L.JSONObject().$c().put$2("limit",100).put$2("itemCode",code).put$2("transactionType",type);
+}if((cur!==null)){in$.put$2("cursor",cur);
+}let d=(await this.call$2("transaction.getPaginatedTransactions",in$));
+let items=d.optJSONArray$1("items");
+for(let i=0;((items!==null)&&(i<items.length$0()));i++){if((items.optJSONObject$1(i)!==null)){let t=items.getJSONObject$1(i);
+if(!t.has$1("transactionType")){t.put$2("transactionType",type);
+}out.add$1(t);
+}
+}cur=(d.isNull$1("nextCursor")?null:d.optString$2("nextCursor",null));
+if(((((cur===null)||$S.isEmpty$0(cur))||(items===null))||(items.length$0()===0))){return true;
+}}
+return false;
+}
+static caseOdds$1(records){let out=new $L.JSONObject().$c();
+for(let t of records){let text=t.toString$0();
+let which=($S.contains$1(text,"\"case1\"")?"case1":($S.contains$1(text,"\"case2\"")?"case2":null));
+let got=((which===null)?new $L.ArrayList().$c():Core.gearIn$1(t));
+if(got.isEmpty$0()){continue;
+}if(!out.has$1(which)){out.put$2(which,new $L.JSONObject().$c());
+}for(let g of got){let r=$S.toLowerCase$1(Core._RARITY[Core.rarity$1(g.optString$1("i"))],$L.Locale.ROOT);
+out.getJSONObject$1(which).put$2(r,(out.getJSONObject$1(which).optInt$1(r)+1));
+}
+}
+return out;
+}
+static opened$1(byRarity){let n=0;
+for(let r=1;((byRarity!==null)&&(r<=6));r++){n=(n+byRarity.optInt$1($S.toLowerCase$1(Core._RARITY[r],$L.Locale.ROOT)));
+}return n;
+}
+static caseWorth$3(byRarity,worth,scrap){let n=Core.opened$1(byRarity);
+let v=0;
+for(let r=1;((n>0)&&(r<=6));r++){let each=0;
+for(let code of Core.pieces$1(r)){each=(each+($L.Math.max$2(worth.of$1(code),(Core._SCRAPS[r]*scrap))/6));
+}v=(v+((each*byRarity.optInt$1($S.toLowerCase$1(Core._RARITY[r],$L.Locale.ROOT)))/n));
+}
+return v;
+}
+static rings$2(alert,price){let v=alert.getDouble$1("v");
+let up=alert.getBoolean$1("up");
+let met=(up?(price>=v):(price<=v));
+let armed=alert.optBoolean$2("armed",true);
+if(!((price>0))){return false;
+}if((armed&&met)){alert.put$2("armed",false);
+return true;
+}
+if((!armed&&((up?(price<(v*0.99)):(price>(v*1.01)))))){alert.put$2("armed",true);
+}return false;
+}
+static side$2(ratio,before){return ((ratio>=1.01)?1:((ratio<=0.99)?(-1):before));
+}
+static weekStart$1(now){let d=$J.div(now,86400000);
+return (((d-(((d+3))%7)))*86400000);
+}
+static times$1(level){return ((level<=5)?1:$L.Math.pow$2(1.05,(((level-5))/5)));
+}
+static times$2(level,coins){let t=Core.times$1(level);
+return (((coins<=0)||($L.Math.round$1((150*t))===coins))?t:(coins/150));
+}
+static rating$1(level){return ($L.Math.min$2(50,level)+Math.imul(3,$L.Math.max$2(0,(level-50))));
+}
+static groupLevel$1(group){let sum=0;
+let n=0;
+for(let r of group){if(((r._p!==null)&&(r._p._level>0))){sum=(sum+Core.rating$1(r._p._level));
+n++;
+}
+}return ((n===0)?5:(($L.Math.max$2(5,(5*$L.Math.round$1(((sum/n)/5)))))|0));
+}
+static prize$3(first,shares,place){return (((place<1)||(place>shares.length))?0:(($L.Math.round$1((first*shares[(place-1)])))|0));
+}
+static hitsUntil$3(p,now,end){let h=(p.healthAt$1(now)+(p._regen*Core.hourMarks$2(now,end)));
+if((p._bars[2]!==null)){h=(h+((((p.barAt$2(2,now)+(p._bars[2][2]*Core.hourMarks$2(now,end))))*0.2)*p._maxHealth));
+}return $J.toInt($L.Math.floor$1((h/p.healthPerHit$0())));
+}
+static enoughAt$4(p,damage,now,end){for(let t=now;(t<=end);t=((($J.div(t,3600000)+1))*3600000)){if(((Core.hitsUntil$3(p,now,t)*p.perHit$0())>=damage)){return t;
+}}return 0;
+}
+static pace$4(readings,week,now,created){for(let i=0;((readings!==null)&&(i<readings.length$0()));i++){let r=readings.optJSONArray$1(i);
+let age=((r===null)?0:(now-r.optLong$1(0)));
+if((((age<=(86400000+3600000))&&(age>=(12*3600000)))&&(r.optLong$1(0)>=Core.weekStart$1(now)))){return ($L.Math.max$2(0,(week-r.optDouble$1(1)))/age);
+}}
+return (week/$L.Math.max$2((6*3600000),(now-$L.Math.max$2(Core.weekStart$1(now),created))));
+}
+static addWeekReading$3(before,week,now){let out=new $L.JSONArray().$c();
+let last=0;
+for(let i=0;((before!==null)&&(i<before.length$0()));i++){let r=before.getJSONArray$1(i);
+if(((r.getLong$1(0)<Core.weekStart$1(now))||((now-r.getLong$1(0))>(86400000+3600000)))){continue;
+}out.put$1(r);
+last=r.getLong$1(0);
+}
+if(((now-last)>=(3600000-60000))){out.put$1(new $L.JSONArray().$c().put$1(now).put$1(week));
+}return out;
+}
+static rank$1(group){$L.Collections.sort$2(group,new (class extends $L.Object {
+compare$2(p,q){return $L.Double.compare$2(q._week,p._week);
+}
+})().$c());
+}
+static forPlace$5(group,place,how,now,end){let others=new $L.ArrayList().$c();
+let mine=0;
+for(let r of group){if(r._me){mine=r._week;
+}else {others.add$1(((how===0)?r._week:((how===1)?r.at$2(now,end):r.most$2(now,end))));
+}}$L.Collections.sort$2(others,$L.Collections.reverseOrder$0());
+return ((place>others.size$0())?0:$J.toLong($L.Math.max$2(0,($L.Math.floor$1((others.get$1((place-1))-mine))+1))));
+}
+static place$1(group){let n=1;
+let mine=0;
+for(let r of group){if(r._me){mine=r._week;
+}}for(let r of group){if((!r._me&&(r._week>mine))){n++;
+}}return n;
+}
+static meet$4(ahead,behind,now,end){let closing=(behind._pace-ahead._pace);
+if((closing<=0)){return 0;
+}let t=((((ahead._week-behind._week)+1))/closing);
+return ((t>(end-now))?0:(now+$J.toLong($L.Math.max$2(0,t))));
+}
+static threat$4(me,other,now,end){return ((other._week>me._week)?0:((Core.meet$4(me,other,now,end)>0)?3:((other.most$2(now,end)>me._week)?2:1)));
+}
+async rival$1(text){let m=$L.Pattern.compile$1("(?:^|/)([0-9a-f]{24})(?:$|[/?#])").matcher$1(text);
+if(m.find$0()){let u=(await this.call$2("user.getUserLite",new $L.JSONObject().$c().put$2("userId",m.group$1(1))));
+return ((u instanceof $L.JSONObject)?[m.group$1(1),(u).optString$1("username")]:null);
+}
+for(let one of (await this.search$2(text,text))){if($S.equalsIgnoreCase$1(one[1],text)){return one;
+}}return null;
+}
+static pasted$2(text,me){let t=$S.replace$2($S.replace$2(text,String.fromCharCode(13),String.fromCharCode(10)),String.fromCharCode(160),String.fromCharCode(32));
+let from=$S.indexOf$1($S.toLowerCase$1(t,$L.Locale.ENGLISH),"weekly league");
+if((from>=0)){t=$S.substring$1(t,from);
+}let out=new $L.ArrayList().$c();
+for(let line of $S.split$1(t,"[\\n\\t]+")){let ranked=$S.matches$1(line,"\\s*#\\s?[0-9]{1,2}\\s+\\S.*");
+let s=$S.trim$0($S.replaceFirst$2(line,"^\\s*#\\s?[0-9]{1,2}(?=\\s|$)",""));
+if(((Core._PAGE.contains$1($S.toLowerCase$1(s,$L.Locale.ENGLISH))||$S.matches$1(s,"(?i)(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* [0-9]{1,2}(?:, ?[0-9]{4})?|[0-9]{1,2}:[0-9]{2}.*"))||$S.matches$1(s,"(?i)level\\s*[0-9]+.*"))){continue;
+}let name$=new $L.StringBuilder().$c();
+for(let w of $S.split$1(s,"\\s+")){w=$S.replaceAll$2(w,"^[^\\p{L}\\p{N}_.\\-]+|[^\\p{L}\\p{N}_.\\-]+$","");
+let first=(name$.length$0()===0);
+if(($S.isEmpty$0(w)||($S.matches$1(w,"[x\u00d7]?[0-9][0-9.,]*[kKmM]?|(?:[0-9]+[dhms])+")&&!(((ranked&&first)&&$S.matches$1(w,"[0-9]+")))))){if(!first){break;
+}continue;
+}
+if(((first&&($S.length$0(w)<3))&&($S.indexOf$1(s,String.fromCharCode(32))>0))){continue;
+}name$.append$1((first?"":" ")).append$1(w);
+}
+let n=name$.toString$0();
+if(((((($S.length$0(n)<3)||$S.equalsIgnoreCase$1(n,me))||Core._PAGE.contains$1($S.toLowerCase$1(n,$L.Locale.ENGLISH)))||out.contains$1(n))||(out.size$0()>=15))){continue;
+}out.add$1(n);
+}
+return out;
+}
+static pastedLevel$1(text){let m=$L.Pattern.compile$1("(?i)\\blevel\\s*([0-9]{1,3})\\b").matcher$1(text);
+return (m.find$0()?$L.Integer.parseInt$1(m.group$1(1)):0);
+}
+static names$1(text){let out=new $L.ArrayList().$c();
+for(let s of $S.split$1(text,"[,;\\n\\t]+")){s=$S.replaceFirst$2($S.trim$0(s),"^#\\d+\\s+","");
+if(((!$S.isEmpty$0(s)&&!out.contains$1(s))&&(out.size$0()<15))){out.add$1(s);
+}}
+return out;
+}
+static guard$6(ranking,userId,now,closes,few,before){let me=(-1);
+let cushion=1;
+for(let i=0;((i<ranking.size$0())&&(me<0));i++){if($S.equals$1(ranking.get$1(i)._user,userId)){me=i;
+}}let o=new $L.JSONObject().$c();
+if((me<0)){return o;
+}let own=ranking.get$1(me);
+for(let i=(me+1);(i<ranking.size$0());i++){if((Core.rarity$1(ranking.get$1(i)._code)>=Core.rarity$1(own._code))){cushion++;
+}}let below=ranking.subList$2((me+1),$L.Math.min$2(ranking.size$0(),((me+1)+$L.Math.max$2(60,(cushion+20)))));
+let up=$L.Math.min$2(5,me);
+o.put$2("cush",cushion).put$2("gap",(below.isEmpty$0()?(-1):($J.toLong(((own._value-below.get$1(0)._value)))+1))).put$2("upN",up).put$2("up",((up===0)?0:($J.toLong(((ranking.get$1((me-up))._value-own._value)))+1)));
+let v=new $L.JSONObject().$c();
+for(let e of below){v.put$2(e._user,e._value);
+}let read=new $L.JSONObject().$c().put$2("at",now).put$2("v",v).put$2("low",(below.isEmpty$0()?0:below.get$1((below.size$0()-1))._value));
+let base=((before===null)?null:before.optJSONObject$1("base"));
+let last=((before===null)?null:before.optJSONObject$1("last"));
+if((base===null)){base=read;
+}else if(((((now-base.getLong$1("at"))>(12*60000))&&(last!==null))&&((now-last.getLong$1("at"))>=90000))){base=last;
+}o.put$2("base",base).put$2("last",read);
+let near=0;
+for(let e of below){if(((own._value-e._value)<few)){near++;
+}}o.put$2("near",near);
+let dt=(now-base.getLong$1("at"));
+let left=$L.Math.max$2(0,(closes-now));
+if((dt<90000)){let same=(((before!==null)&&(before.optInt$1("cush")===cushion))&&(before.optInt$1("risk")!==0));
+return o.put$2("risk",(same?before.getInt$1("risk"):0)).put$2("lost",(same?before.optLong$1("lost"):0)).put$2("gain",(same?before.optInt$1("gain"):0));
+}
+let passes=new $L.ArrayList().$c();
+let then=base.getJSONObject$1("v");
+for(let e of below){let was=(then.has$1(e._user)?then.getDouble$1(e._user):$L.Math.min$2(e._value,base.getDouble$1("low")));
+let pace=(((e._value-was))/dt);
+if((pace>0)){passes.add$1(((((own._value-e._value)+1))/pace));
+}}
+$L.Collections.sort$1(passes);
+let gaining=0;
+for(let t of passes){if((t<=left)){gaining++;
+}}let lost=((passes.size$0()>=cushion)?passes.get$1((cushion-1)):1.7976931348623157E308);
+let risk=((lost<=left)?3:(((((cushion<=2)||(near>=cushion))||(Math.imul(gaining,2)>=cushion))||(lost<=(left*1.5)))?2:1));
+return o.put$2("risk",risk).put$2("lost",((lost<(Math.imul(7,24)*3600000))?(now+$J.toLong(lost)):0)).put$2("gain",gaining);
+}
+static watchEvery$1(closesIn){return ((closesIn<(10*60000))?(2*60000):((closesIn<(30*60000))?(5*60000):(10*60000)));
+}
+async ranking$5(b,whole,userId,minRarity,own){let out=new $L.ArrayList().$c();
+let cur=null;
+let me=false;
+let prizesDone=false;
+let extra=0;
+for(let page=0;(page<40);page++){let d=(await this.call$2("battleRanking.getRanking",Core.rankInput$3((whole?"battleId":"roundId"),(whole?b._id:b._roundId),cur)));
+let from=out.size$0();
+Core.addEntries$2(d,out);
+for(let i=from;(i<out.size$0());i++){if($S.equals$1(out.get$1(i)._user,userId)){me=true;
+}}cur=(d.isNull$1("nextCursor")?null:d.optString$2("nextCursor",null));
+if((((cur===null)||$S.isEmpty$0(cur))||(out.size$0()===from))){return out;
+}if((!prizesDone&&(Core.rarity$1(out.get$1((out.size$0()-1))._code)<$L.Math.max$2(1,minRarity)))){prizesDone=true;
+}if(!prizesDone){continue;
+}if(me){return out;
+}if((extra===0)){let dealt=(await own.damage$1(b._id));
+if(!((dealt>0))){return out;
+}if(whole){let mine=new Core$Entry().$c$0();
+mine._user=userId;
+mine._value=dealt;
+out.add$1(mine);
+return out;
+}
+}
+if((++extra>5)){return out;
+}}
+return out;
+}
+async player$2(id,now){return Core$Player.parse$2((await this.call$2("user.getUserById",new $L.JSONObject().$c().put$2("userId",id))),now);
+}
+async findPlayers$1(typed){let out=(await this.search$2(typed,typed));
+if((out.isEmpty$0()&&($S.length$0(typed)>5))){out=(await this.search$2($S.substring$2(typed,0,$L.Math.max$2(4,($S.length$0(typed)-3))),typed));
+}return out;
+}
+async search$2(text,exact){let out=new $L.ArrayList().$c();
+let d=(await this.call$2("search.searchAnything",new $L.JSONObject().$c().put$2("searchText",text)));
+let ids=d.optJSONArray$1("userIds");
+for(let i=0;((ids!==null)&&(i<$L.Math.min$2(8,ids.length$0())));i++){let id=ids.getString$1(i);
+let u=(await this.call$2("user.getUserLite",new $L.JSONObject().$c().put$2("userId",id)));
+if(!((u instanceof $L.JSONObject))){continue;
+}let one=[id,(u).optString$1("username")];
+if($S.equalsIgnoreCase$1(exact,one[1])){out.clear$0();
+out.add$1(one);
+return out;
+}
+out.add$1(one);
+}
+return out;
+}
+static validKey$1(k){return ((k!==null)&&$S.matches$1(k,"[\\x21-\\x7e]{8,400}"));
+}
+static gap$3(limit,left,resetMs){if(((limit<=0)||(left<0))){return 1000;
+}if((left>(limit*0.4))){return 250;
+}return $L.Math.max$2(250,$L.Math.min$2(3000,$J.div(resetMs,$L.Math.max$2(1,(left-20)))));
+}
+static remember$1(http){let known=new $L.HashMap().$c();
+return new (class extends $L.Object {
+async get$1(url){let s=known.get$1(url);
+if((s===null)){s=(await http.get$1(url));
+known.put$2(url,s);
+}
+return s;
+}
+})().$c();
+}
+}
+class Core$Http extends $L.Object {
+}
+class Core$Battle extends $L.Object {
+constructor(){super();this._id=null;this._roundId=null;this._attacker=null;this._defender=null;this._attPoints=0;this._defPoints=0;this._closesAt=0;this._battleClosesAt=0;this._battleMayEnd=false;}
+$c$0(){super.$c();
+return this;}
+link$0(){return ("https://app.warera.io/battle/"+this._id);
+}
+}
+class Core$Entry extends $L.Object {
+constructor(){super();this._user=null;this._code=null;this._value=0;}
+$c$0(){super.$c();
+return this;}
+}
+class Core$Prize extends $L.Object {
+constructor(){super();this._rarity=0;this._code=null;this._extra=0;this._wholeBattle=false;}
+$c$0(){super.$c();
+return this;}
+label$0(){return ((Core._RARITY[this._rarity]+" ")+Core.itemName$1(this._code));
+}
+}
+class Core$Player extends $L.Object {
+constructor(){super();this._id=null;this._name=null;this._level=0;this._attack=0;this._precision=0;this._crit=0;this._critDamage=0;this._armor=0;this._dodge=0;this._health=0;this._maxHealth=0;this._regen=0;this._fought=0;this._bars=$J.arr([Core._BARS.length],null);this._grown=$J.arr([Core._GROWN.length],0);this._cases=new $L.JSONObject().$c();this._week=0;this._created=0;this._at=0;}
+$c$0(){super.$c();
+return this;}
+static parse$2(u,now){let s=u.getJSONObject$1("skills");
+let p=new Core$Player().$c$0();
+p._id=u.getString$1("_id");
+p._name=u.optString$1("username");
+let lv=u.optJSONObject$1("leveling");
+p._level=((lv===null)?0:lv.optInt$1("level"));
+p._attack=s.getJSONObject$1("attack").getDouble$1("total");
+p._precision=(Core$Player.total$2(s,"precision")/100);
+p._crit=(Core$Player.total$2(s,"criticalChance")/100);
+p._critDamage=(Core$Player.total$2(s,"criticalDamages")/100);
+p._armor=Core$Player.capped$2(s,"armor");
+p._dodge=Core$Player.capped$2(s,"dodge");
+let h=s.getJSONObject$1("health");
+p._health=h.optDouble$2("currentBarValue",0);
+p._maxHealth=h.optDouble$2("total",100);
+p._regen=h.optDouble$2("hourlyBarRegen",(p._maxHealth/10));
+for(let i=0;(i<Core._BARS.length);i++){let o=s.optJSONObject$1(Core._BARS[i][0]);
+if((((o!==null)&&o.has$1("currentBarValue"))&&(o.optDouble$2("total",0)>0))){p._bars[i]=[o.optDouble$1("currentBarValue"),o.optDouble$1("total"),o.optDouble$2("hourlyBarRegen",(o.optDouble$1("total")/10))];
+}}
+let st=u.optJSONObject$1("stats");
+p._fought=((st===null)?0:st.optDouble$2("damagesCount",0));
+p._created=Core.parseTime$1(u.optString$1("createdAt"));
+let w=((st===null)?null:st.optJSONObject$1("wealth"));
+let ranks=u.optJSONObject$1("rankings");
+let g=p._grown;
+if((w!==null)){g[0]=w.optDouble$2("total",0);
+g[1]=w.optDouble$2("money",0);
+g[2]=w.optDouble$2("companies",0);
+g[3]=w.optDouble$2("items",0);
+g[4]=(w.optDouble$2("equipments",0)+w.optDouble$2("weapons",0));
+}
+g[5]=p._fought;
+let wk=((ranks===null)?null:ranks.optJSONObject$1("weeklyUserDamages"));
+p._week=((wk===null)?0:wk.optDouble$2("value",0));
+g[6]=((lv===null)?0:lv.optDouble$2("totalXp",0));
+g[7]=((st===null)?0:st.optDouble$2("worksCount",0));
+g[8]=(Core$Player.opened$2(st,"case1")+Core$Player.opened$2(st,"case2"));
+for(let k of ["case1","case2"]){let o=((st===null)?null:st.optJSONObject$1(k));
+if(((o!==null)&&(o.optJSONObject$1("byRarity")!==null))){p._cases.put$2(k,o.getJSONObject$1("byRarity"));
+}}
+g[9]=Core$Player.rank$2(ranks,"userWealth");
+g[10]=Core$Player.rank$2(ranks,"userDamages");
+g[11]=Core$Player.rank$2(ranks,"userLevel");
+p._at=now;
+return p;
+}
+static opened$2(st,k){let o=((st===null)?null:st.optJSONObject$1(k));
+return ((o===null)?0:o.optDouble$2("openedCount",0));
+}
+static rank$2(ranks,k){let o=((ranks===null)?null:ranks.optJSONObject$1(k));
+return ((o===null)?0:o.optDouble$2("rank",0));
+}
+static total$2(s,k){let o=s.optJSONObject$1(k);
+return ((o===null)?0:o.optDouble$2("total",0));
+}
+static capped$2(s,k){let o=s.optJSONObject$1(k);
+if((o===null)){return 0;
+}let t=o.optDouble$2("total",0);
+return (o.optDouble$2("totalAfterSoftCap",((100*t)/((t+40))))/100);
+}
+perHit$0(){let hit=$L.Math.min$2(1,this._precision);
+return (this._attack*(((hit*((1+($L.Math.min$2(1,this._crit)*this._critDamage))))+(((1-hit))*0.5))));
+}
+healthPerHit$0(){return ((10*((1-this._armor)))*((1-this._dodge)));
+}
+healthAt$1(t){return $L.Math.min$2(this._maxHealth,(this._health+(this._regen*Core.hourMarks$2(this._at,t))));
+}
+barAt$2(i,t){return $L.Math.min$2(this._bars[i][1],(this._bars[i][0]+(this._bars[i][2]*Core.hourMarks$2(this._at,t))));
+}
+fullAt$1(i){return Core.fillsAt$4(this._bars[i][0],this._bars[i][1],this._bars[i][2],this._at);
+}
+hitsAt$1(t){return $J.toInt($L.Math.floor$1((this.healthAt$1(t)/this.healthPerHit$0())));
+}
+hitsFor$1(damage){return $J.toInt($L.Math.max$2(1,$L.Math.ceil$1((damage/$L.Math.max$2(1,this.perHit$0())))));
+}
+damageAt$1(t){return (this.hitsAt$1(t)*this.perHit$0());
+}
+needText$1(damage){let n=((damage<=(this._attack*0.5))?1:this.hitsFor$1(damage));
+return ((((Core.need$1(damage)+" damage (")+(((damage<=(this._attack*0.5))?"":"about ")))+n)+(((n===1)?" hit)":" hits)")));
+}
+spread$0(){return (((((((("One hit does about "+Core.need$1($L.Math.round$1(this.perHit$0())))+" on average: ")+Core.need$1($L.Math.round$1((this._attack*0.5))))+" on a miss, ")+Core.need$1($L.Math.round$1(this._attack)))+" normally, ")+Core.need$1($L.Math.round$1((this._attack*((1+this._critDamage))))))+" with a crit.");
+}
+save$0(){return new $L.JSONObject().$c().put$2("id",this._id).put$2("name",this._name).put$2("level",this._level).put$2("attack",this._attack).put$2("precision",this._precision).put$2("crit",this._crit).put$2("critDamage",this._critDamage).put$2("armor",this._armor).put$2("dodge",this._dodge).put$2("health",this._health).put$2("maxHealth",this._maxHealth).put$2("regen",this._regen).put$2("at",this._at).put$2("fought",this._fought).put$2("bars",this.saveBars$0()).put$2("created",this._created).put$2("grown",this.saveGrown$0()).put$2("cases",this._cases).put$2("week",this._week);
+}
+saveGrown$0(){let a=new $L.JSONArray().$c();
+for(let v of this._grown){a.put$1(v);
+}return a;
+}
+saveBars$0(){let a=new $L.JSONArray().$c();
+for(let b of this._bars){a.put$1(((b===null)?$L.JSONObject.NULL:new $L.JSONArray().$c().put$1(b[0]).put$1(b[1]).put$1(b[2])));
+}return a;
+}
+static load$1(json){try{let o=new $L.JSONObject().$c(json);
+let p=new Core$Player().$c$0();
+p._id=o.getString$1("id");
+p._name=o.getString$1("name");
+p._level=o.getInt$1("level");
+p._attack=o.getDouble$1("attack");
+p._precision=o.getDouble$1("precision");
+p._crit=o.getDouble$1("crit");
+p._critDamage=o.getDouble$1("critDamage");
+p._armor=o.getDouble$1("armor");
+p._dodge=o.getDouble$1("dodge");
+p._health=o.getDouble$1("health");
+p._maxHealth=o.getDouble$1("maxHealth");
+p._regen=o.getDouble$1("regen");
+p._at=o.getLong$1("at");
+p._fought=o.optDouble$2("fought",0);
+p._created=o.optLong$2("created",0);
+p._week=o.optDouble$2("week",0);
+if((o.optJSONObject$1("cases")!==null)){p._cases=o.getJSONObject$1("cases");
+}let g=o.optJSONArray$1("grown");
+for(let i=0;((g!==null)&&(i<p._grown.length));i++){p._grown[i]=g.optDouble$2(i,0);
+}let a=o.optJSONArray$1("bars");
+for(let i=0;((a!==null)&&(i<Core._BARS.length));i++){let b=a.optJSONArray$1(i);
+if((b!==null)){p._bars[i]=[b.getDouble$1(0),b.getDouble$1(1),b.getDouble$1(2)];
+}}
+return p;
+}
+catch($e6){$e6=$J.ex($e6);if($e6 instanceof $L.Exception){let e=$e6;{return null;
+}
+}else throw $e6;}
+}
+}
+class Core$Progress extends $L.Object {
+}
+class Core$Pool extends $L.Object {
+constructor(){super();this._battle=null;this._whole=false;this._ranking=new $L.ArrayList().$c();this._failed=false;}
+$c$0(){super.$c();
+return this;}
+closesAt$0(){return (this._whole?this._battle._battleClosesAt:this._battle._closesAt);
+}
+}
+class Core$Own extends $L.Object {
+}
+class Core$Good extends $L.Object {
+constructor(){super();this._code=null;this._recipe="";this._from=null;this._price=0;this._work=0;this._ingredients=0;this._rawRate=0;this._raw=false;}
+$c$0(){super.$c();
+return this;}
+perWork$0(){return (((this._price-this._ingredients))/this._work);
+}
+ratio$0(){return (this._price/this.breakEven$0());
+}
+breakEven$0(){return (this._raw?this._price:(this._ingredients+(this._work*this._rawRate)));
+}
+}
+class Core$Worth extends $L.Object {
+}
+class Core$Aim extends $L.Object {
+constructor(){super();this._battle=null;this._whole=false;this._damage=0;this._closes=0;this._worth=0;this._row=null;}
+$c$0(){super.$c();
+return this;}
+}
+class Core$Step extends $L.Object {
+constructor(){super();this._aims=new $L.ArrayList().$c();this._damage=0;this._closes=0;this._hits=0;this._net=0;}
+$c$0(){super.$c();
+return this;}
+}
+class Core$Plan extends $L.Object {
+constructor(){super();this._steps=new $L.ArrayList().$c();this._hits=0;this._net=0;}
+$c$0(){super.$c();
+return this;}
+}
+class Core$Factory extends $L.Object {
+constructor(){super();this._name=null;this._item=null;this._engine=0;this._storage=0;this._stored=0;this._at=0;}
+$c$0(){super.$c();
+return this;}
+most$0(){return Math.imul(this._storage,200);
+}
+storedAt$1(t){return $L.Math.min$2(this.most$0(),(this._stored+(this._engine*Core.hourMarks$2(this._at,t))));
+}
+fullAt$0(){return Core.fillsAt$4(this._stored,this.most$0(),this._engine,this._at);
+}
+perDay$1(g){return ((g===null)?0:((g.perWork$0()*this._engine)*24));
+}
+static parse$2(o,at){let f=new Core$Factory().$c$0();
+f._name=o.optString$2("name","Factory");
+f._item=o.optString$1("itemCode");
+f._stored=o.optDouble$2("production",0);
+f._at=o.optLong$2("at",at);
+let up=o.optJSONObject$1("activeUpgradeLevels");
+f._engine=((up===null)?1:up.optInt$2("automatedEngine",1));
+f._storage=((up===null)?1:$L.Math.max$2(1,up.optInt$2("storage",1)));
+return f;
+}
+}
+class Core$Sales extends $L.Object {
+constructor(){super();this._price=0;this._perDay=0;this._points=null;this._times=new $L.ArrayList().$c();}
+$c$0(){super.$c();
+return this;}
+}
+class Core$Log extends $L.Object {
+constructor(){super();this._battles=0;this._hits=0;this._empty=0;this._damage=0;this._spent=0;this._emptySpent=0;this._gear=0;this._cases=0;this._money=0;this._health=0;this._caseCount=0;this._won=$J.arr([7],0);this._coins=$J.arr([7],0);}
+$c$0(){super.$c();
+return this;}
+earned$0(){return ((this._gear+this._cases)+this._money);
+}
+net$0(){return (this.earned$0()-this._spent);
+}
+}
+class Core$Priced extends $L.Object {
+}
+class Core$Market extends $L.Object {
+constructor(){super();this._price=0;this._exact=false;this._sales=new $L.ArrayList().$c();}
+$c$0(){super.$c();
+return this;}
+}
+class Core$Deal extends $L.Object {
+constructor(){super();this._scrapped=0;this._sold=0;this._value=0;this._real=false;this._does=0;this._market=null;}
+$c$0(){super.$c();
+return this;}
+profit$1(ask){return (this._value-ask);
+}
+asScraps$0(){return (this._scrapped>=this._sold);
+}
+}
+class Core$Piece extends $L.Object {
+constructor(){super();this._item=null;this._rarity=0;this._does=0;this._scraps=0;this._scrapped=0;this._sold=0;this._real=false;this._market=null;}
+$c$0(){super.$c();
+return this;}
+gain$0(){return ((this._does===0)?0:$L.Math.abs$1((this._sold-this._scrapped)));
+}
+}
+class Core$Rival extends $L.Object {
+constructor(){super();this._id=null;this._name=null;this._p=null;this._week=0;this._pace=0;this._at=0;this._gear=null;this._me=false;}
+$c$0(){super.$c();
+return this;}
+at$2(now,t){return (this._week+(this._pace*$L.Math.max$2(0,(t-now))));
+}
+most$2(now,end){return (this._week+(((this._p===null)?0:(Core.hitsUntil$3(this._p,now,end)*this._p.perHit$0()))));
+}
+}
+class Core$Net extends $L.Object {
+constructor(){super();this._last=0;this._blockedUntil=0;this._limit=0;this._left=(-1);this._resetAt=0;}
+$c$0(){super.$c();
+return this;}
+header$2(c,name$){try{return $L.Long.parseLong$1($S.trim$0(c.getHeaderField$1(name$)));
+}
+catch($e7){$e7=$J.ex($e7);if($e7 instanceof $L.Exception){let e=$e7;{return (-1);
+}
+}else throw $e7;}
+}
+async gently$1(url){return (await this.get$2(url,true));
+}
+}
+class MainActivity$Number extends $L.Object {
+}
+class Scanner extends $L.Object {
+$c$0(){super.$c();
+return this;}
+static prefs$1(c){return c.getSharedPreferences$2("loot",0);
+}
+static on$1(c){return Scanner.prefs$1(c).getBoolean$2("on",true);
+}
+static useKey$1(p){let k=p.getString$2("apiKey",null);
+if(((k===null)?(Core._apiKey!==null):!$S.equals$1(k,Core._apiKey))){Core._apiKey=k;
+Core._keyRefused=false;
+}
+}
+static sale$2(p,code){let one=Scanner.sales$1(p).optJSONObject$1(code);
+return (((one===null)||(($L.System.currentTimeMillis$0()-one.optLong$1("at"))>(((7*24)*60)*60000)))?null:one);
+}
+static sales$1(p){if(!p.contains$1("apiKey")){return new $L.JSONObject().$c();
+}let text=p.getString$2("sales","{}");
+let r=Scanner._salesRead;
+if(((r===null)||!$S.equals$1(r._text,text))){try{r=new Scanner$Read().$c$2(text,new $L.JSONObject().$c(text));
+}
+catch($e8){$e8=$J.ex($e8);if($e8 instanceof $L.JSONException){let e=$e8;{return new $L.JSONObject().$c();
+}
+}else throw $e8;}
+Scanner._salesRead=r;
+}
+return r._json;
+}
+static salesPerDay$2(p,code){let one=Scanner.sale$2(p,code);
+return ((one===null)?(-1):one.optDouble$2("d",(-1)));
+}
+static salePrice$2(p,code){let one=Scanner.sale$2(p,code);
+return ((one===null)?0:one.optDouble$2("v",0));
+}
+static usedPrice$4(p,code,condition,scrap){let one=Scanner.sale$2(p,code);
+let v=((one===null)?0:Core.priceAt$2(one.optJSONArray$1("p"),condition));
+if((v>0)){return [v,1];
+}let fresh=Scanner.salePrice$2(p,code);
+return [Core.usedPrice$4(Core.rarity$1(code),condition,((fresh>0)?fresh:Scanner.gearPrice$2(p,Core.rarity$1(code))),scrap),0];
+}
+static market$2(p,piece){let one=Scanner.sale$2(p,piece.optString$1("i"));
+return ((one===null)?null:Core.market$2(one.optJSONArray$1("p"),piece.optJSONArray$1("st")));
+}
+static priced$1(p){return new (class extends $L.Object {
+of$1(piece){let m=Scanner.market$2(p,piece);
+return ((m!==null)?m._price:Scanner.worth$2(p,piece.optString$1("i")));
+}
+})().$c();
+}
+static worth$2(p,code){let sold=Scanner.salePrice$2(p,code);
+if((sold>0)){return sold;
+}let v=0;
+for(let k=Core.rarity$1(code);((k>=2)&&(v===0));k--){v=Scanner.gearPrice$2(p,k);
+}return v;
+}
+static worths$1(p){return new (class extends $L.Object {
+of$1(code){return Scanner.worth$2(p,code);
+}
+})().$c();
+}
+static json$2(p,key){try{return new $L.JSONObject().$c(p.getString$2(key,"{}"));
+}
+catch($e9){$e9=$J.ex($e9);if($e9 instanceof $L.JSONException){let e=$e9;{return new $L.JSONObject().$c();
+}
+}else throw $e9;}
+}
+static list$2(p,key){try{return new $L.JSONArray().$c(p.getString$2(key,"[]"));
+}
+catch($e10){$e10=$J.ex($e10);if($e10 instanceof $L.JSONException){let e=$e10;{return new $L.JSONArray().$c();
+}
+}else throw $e10;}
+}
+static price$2(p,code){return Scanner.json$2(p,"goods").optDouble$2(code,0);
+}
+static scrapNow$1(p){let bid=p.getFloat$2("scrapBid",0);
+let price=Scanner.price$2(p,"scraps");
+return (((bid>0)&&(((price<=0)||($L.Math.abs$1(((bid/price)-1))<0.2))))?bid:price);
+}
+static hitCost$2(p,me){return Core.hitCost$4(Scanner.json$2(p,"worn"),Scanner.json$2(p,"goods"),me._dodge,Scanner.worths$1(p));
+}
+static gearPrice$2(p,rarity){return p.getInt$2(("gear"+rarity),Core._GEAR_PRICE[rarity]);
+}
+static loading$1(p){return p.getInt$2("load",1);
+}
+static planLoads$1(c){let js=c.getSystemService$1("jobscheduler");
+let p=Scanner.prefs$1(c);
+let how=Scanner.loading$1(p);
+if((how===0)){js.cancel$1(2);
+js.cancel$1(3);
+p.edit$0().remove$1("planned").apply$0();
+return;
+}
+let there=false;
+for(let j of js.getAllPendingJobs$0()){there=!!(there|(j.getId$0()===2));
+}if((there&&(p.getInt$2("planned",(-1))===how))){return;
+}js.schedule$1(new $L.JobInfo$Builder().$c(2,new $L.ComponentName().$c(c,$L.LoadJob)).setPeriodic$1((15*60000)).setPersisted$1(true).setRequiredNetworkType$1(((how===1)?2:1)).build$0());
+p.edit$0().putInt$2("planned",how).apply$0();
+}
+static finishLater$1(c){let how=Scanner.loading$1(Scanner.prefs$1(c));
+if((how===0)){return;
+}(c.getSystemService$1("jobscheduler")).schedule$1(new $L.JobInfo$Builder().$c(3,new $L.ComponentName().$c(c,$L.LoadJob)).setRequiredNetworkType$1(((how===1)?2:1)).build$0());
+}
+static saveBattles$3(p,battles,now){let list=new $L.JSONArray().$c();
+for(let b of battles){list.put$1(new $L.JSONObject().$c().put$2("t",((b._attacker+" vs ")+b._defender)).put$2("s",((b._attPoints+" to ")+b._defPoints)).put$2("c",b._closesAt).put$2("l",b.link$0()).put$2("r",b._roundId).put$2("b",b._id));
+}p.edit$0().putString$2("list",list.toString$0()).putLong$2("last",now).apply$0();
+}
+static own$3(c,core,user){let p=Scanner.prefs$1(c);
+let fought=Scanner.fought$1(p);
+return new (class extends $L.Object {
+async damage$1(battleId){{const $o11=Scanner._OWN,$k11=await $J.enter($o11);try{let now=$L.System.currentTimeMillis$0();
+let o=Scanner.json$2(p,"own");
+if(((!$S.equals$1(user,o.optString$1("user"))||(o.optDouble$2("fought",(-2))!==fought))||((now-o.optLong$1("at"))>(60*60000)))){o=new $L.JSONObject().$c().put$2("user",user).put$2("fought",fought).put$2("at",now).put$2("b",new $L.JSONObject().$c());
+}let b=o.getJSONObject$1("b");
+if(b.has$1(battleId)){return b.getDouble$1(battleId);
+}let f=(await core.fight$2(battleId,user));
+let v=f.getDouble$1("dmg");
+b.put$2(battleId,v);
+p.edit$0().putString$2("own",o.toString$0()).apply$0();
+if((v>0)){Scanner.noteFight$4(c,user,battleId,f);
+}return v;
+}
+finally{$J.exit($o11,$k11);}}
+}
+})().$c();
+}
+static fought$1(p){let me=Scanner.player$1(p);
+return ((me===null)?(-1):me._fought);
+}
+static log$1(c){return c.getSharedPreferences$2("log",0);
+}
+static noteFight$4(c,user,battleId,read){let p=Scanner.prefs$1(c);
+let g=Scanner.log$1(c);
+let me=Scanner.player$1(p);
+if((me===null)){return;
+}let now=$L.System.currentTimeMillis$0();
+{let all=Scanner.json$2(g,("fights:"+user));
+let before=all.optJSONObject$1(battleId);
+let o=Core.addFight$5(before,read,Scanner.hitCost$2(p,me),me.healthPerHit$0(),now);
+if(((before!==null)&&before.has$1("ended"))){o.put$2("ended",before.getLong$1("ended"));
+}if($S.isEmpty$0(o.optString$1("t"))){let open$=Scanner.list$2(p,"list");
+for(let i=0;(i<open$.length$0());i++){if($S.equals$1(battleId,open$.getJSONObject$1(i).optString$1("b"))){o.put$2("t",open$.getJSONObject$1(i).getString$1("t"));
+}}}
+all.put$2(battleId,o);
+while((all.length$0()>400)){let old=null;
+let t=9223372036854775807;
+let it=all.keys$0();
+while(it.hasNext$0()){let k=it.next$0();
+let at=all.getJSONObject$1(k).optLong$1("at");
+if((at<t)){t=at;
+old=k;
+}
+}
+all.remove$1(old);
+}
+g.edit$0().putString$2(("fights:"+user),all.toString$0()).apply$0();
+}
+}
+static async followFights$5(c,core,user,battles,now){let open$=new $L.HashSet().$c();
+for(let b of battles){open$.add$1(b._id);
+}let all=Scanner.json$2(Scanner.log$1(c),("fights:"+user));
+let it=all.keys$0();
+while(it.hasNext$0()){let id=it.next$0();
+let o=all.getJSONObject$1(id);
+let bare=false;
+let loot=o.optJSONArray$1("loot");
+for(let i=0;((loot!==null)&&(i<loot.length$0()));i++){bare=!!(bare|!loot.getJSONObject$1(i).has$1("st"));
+}if((o.optBoolean$1("done")&&!bare)){continue;
+}let ended=!open$.contains$1(id);
+if((!ended&&((now-o.optLong$1("read"))<(30*60000)))){continue;
+}if(((ended&&o.has$1("ended"))&&((now-o.getLong$1("ended"))<(2*60000)))){continue;
+}let f=(await core.fight$2(id,user));
+if((f.getDouble$1("dmg")<=0)){continue;
+}Scanner.noteFight$4(c,user,id,f);
+if(ended){{let a=Scanner.json$2(Scanner.log$1(c),("fights:"+user));
+if(o.has$1("ended")){a.getJSONObject$1(id).put$2("done",true);
+}else {a.getJSONObject$1(id).put$2("ended",now);
+}Scanner.log$1(c).edit$0().putString$2(("fights:"+user),a.toString$0()).apply$0();
+}
+}}
+}
+static gear$1(c){let p=Scanner.prefs$1(c);
+let g=Scanner.log$1(c);
+let user=p.getString$2("userId","");
+let out=new $L.ArrayList().$c();
+let found=new $L.ArrayList().$c();
+try{let worn=Scanner.json$2(p,"worn");
+let gone=Scanner.json$2(g,("gone:"+user));
+let past=Scanner.json$2(g,("past:"+user));
+let full=(p.contains$1("apiKey")&&past.has$1("items"));
+if(full){let a=past.getJSONArray$1("items");
+for(let i=0;(i<a.length$0());i++){found.add$1(a.getJSONObject$1(i).put$2("from","past"));
+}}
+else {let fights=Scanner.json$2(g,("fights:"+user));
+let it=fights.keys$0();
+while(it.hasNext$0()){let a=fights.getJSONObject$1(it.next$0()).optJSONArray$1("loot");
+for(let i=0;((a!==null)&&(i<a.length$0()));i++){let o=a.getJSONObject$1(i);
+found.add$1(o.put$2("k",o.getString$1("id")).put$2("from","loot"));
+}
+}
+}
+for(let slot of ["weapon","helmet","chest","gloves","pants","boots"]){let o=worn.optJSONObject$1(slot);
+if(((o===null)||!Core.isGear$1(o.optString$1("code")))){continue;
+}let w=new $L.JSONObject().$c().put$2("id",o.optString$1("_id")).put$2("k",("worn "+slot)).put$2("i",o.getString$1("code")).put$2("s",Core.condition$1(o)).put$2("from","worn");
+out.add$1(w);
+if(full){Core.take$2(found,w);
+}else {for(let f=found.iterator$0();f.hasNext$0();){if($S.equals$1(w.getString$1("id"),f.next$0().optString$1("id"))){f.remove$0();
+}}}}
+let mine=Scanner.list$2(g,("items:"+user));
+for(let i=(mine.length$0()-1);(i>=0);i--){out.add$1(mine.getJSONObject$1(i).put$2("from","added"));
+}for(let o of found){if(!gone.has$1(o.getString$1("k"))){out.add$1(o);
+}}}
+catch($e12){$e12=$J.ex($e12);if($e12 instanceof $L.JSONException){let ignored=$e12;{}
+}else throw $e12;}
+return out;
+}
+static addGear$4(c,code,condition,stats){let key=("items:"+Scanner.prefs$1(c).getString$2("userId",""));
+{try{let a=Scanner.list$2(Scanner.log$1(c),key);
+a.put$1(new $L.JSONObject().$c().put$2("k",((("m"+$L.System.currentTimeMillis$0())+"/")+a.length$0())).put$2("i",code).put$2("s",condition).put$2("st",stats));
+Scanner.log$1(c).edit$0().putString$2(key,a.toString$0()).apply$0();
+}
+catch($e13){$e13=$J.ex($e13);if($e13 instanceof $L.JSONException){let ignored=$e13;{}
+}else throw $e13;}
+}
+}
+static dropGear$2(c,item){let user=Scanner.prefs$1(c).getString$2("userId","");
+{try{if($S.equals$1(item.optString$1("from"),"added")){let a=Scanner.list$2(Scanner.log$1(c),("items:"+user));
+let left=new $L.JSONArray().$c();
+for(let i=0;(i<a.length$0());i++){if(!$S.equals$1(a.getJSONObject$1(i).getString$1("k"),item.getString$1("k"))){left.put$1(a.getJSONObject$1(i));
+}}Scanner.log$1(c).edit$0().putString$2(("items:"+user),left.toString$0()).apply$0();
+}
+else {Scanner.log$1(c).edit$0().putString$2(("gone:"+user),Scanner.json$2(Scanner.log$1(c),("gone:"+user)).put$2(item.getString$1("k"),1).toString$0()).apply$0();
+}}
+catch($e14){$e14=$J.ex($e14);if($e14 instanceof $L.JSONException){let ignored=$e14;{}
+}else throw $e14;}
+}
+}
+static league$1(c){let o=Scanner.json$2(Scanner.log$1(c),("league:"+Scanner.prefs$1(c).getString$2("userId","")));
+return ((o.optLong$1("week")===Core.weekStart$1($L.System.currentTimeMillis$0()))?o:new $L.JSONObject().$c());
+}
+static saveLeague$2(c,o){Scanner.log$1(c).edit$0().putString$2(("league:"+Scanner.prefs$1(c).getString$2("userId","")),o.put$2("week",Core.weekStart$1($L.System.currentTimeMillis$0())).toString$0()).apply$0();
+}
+static leagueNames$2(c,names){{try{let o=Scanner.league$1(c);
+let keep=new $L.JSONArray().$c();
+let ask=new $L.JSONArray().$c();
+let was=o.optJSONArray$1("rivals");
+for(let n of names){let known=false;
+for(let i=0;(((was!==null)&&(i<was.length$0()))&&!known);i++){if($S.equalsIgnoreCase$1(was.getJSONObject$1(i).getString$1("name"),n)){keep.put$1(was.getJSONObject$1(i));
+known=true;
+}
+}if(!known){ask.put$1(n);
+}}
+o.remove$1("lost");
+Scanner.saveLeague$2(c,o.put$2("rivals",keep).put$2("ask",ask));
+}
+catch($e15){$e15=$J.ex($e15);if($e15 instanceof $L.JSONException){let ignored=$e15;{}
+}else throw $e15;}
+}
+}
+static group$3(c,me,now){let out=new $L.ArrayList().$c();
+let o=Scanner.league$1(c);
+let data=o.optJSONObject$1("data");
+let rivals=o.optJSONArray$1("rivals");
+let m=new Core$Rival().$c$0();
+m._me=true;
+m._id=me._id;
+m._name=me._name;
+m._p=me;
+m._week=me._week;
+m._at=me._at;
+let mine=((data===null)?null:data.optJSONObject$1(me._id));
+m._pace=Core.pace$4(((mine===null)?null:mine.optJSONArray$1("r")),m._week,now,me._created);
+out.add$1(m);
+for(let i=0;((rivals!==null)&&(i<rivals.length$0()));i++){let one=rivals.optJSONObject$1(i);
+let d=((data===null)?null:data.optJSONObject$1(one.optString$1("id")));
+if(((d===null)||$S.equals$1(one.optString$1("id"),me._id))){continue;
+}let r=new Core$Rival().$c$0();
+r._id=one.optString$1("id");
+r._name=one.optString$1("name");
+r._week=d.optDouble$2("week",0);
+r._at=d.optLong$1("at");
+r._p=((d.optJSONObject$1("p")===null)?null:Core$Player.load$1(d.optJSONObject$1("p").toString$0()));
+r._gear=d.optJSONObject$1("gear");
+r._pace=Core.pace$4(d.optJSONArray$1("r"),r._week,now,((r._p===null)?0:r._p._created));
+out.add$1(r);
+}
+Core.rank$1(out);
+return out;
+}
+static leagueAlerts$2(c,now){let p=Scanner.prefs$1(c);
+let me=Scanner.player$1(p);
+if((((me===null)||!p.getBoolean$2("league",true))||Scanner.quiet$2(p,now))){return;
+}let group=Scanner.group$3(c,me,now);
+if((group.size$0()<2)){return;
+}let end=(Core.weekStart$1(now)+(7*86400000));
+let place=Core.place$1(group);
+let mine=null;
+for(let r of group){if(r._me){mine=r;
+}}{let o=Scanner.league$1(c);
+let told=((o.optJSONObject$1("told")===null)?new $L.JSONObject().$c():o.getJSONObject$1("told"));
+let before=told.optInt$2("place",0);
+let size=told.optInt$2("size",0);
+if(((((before>0)&&(size===group.size$0()))&&(place>before))&&(before<=8))){Scanner.show$8(c,"closing",31,(("You dropped to place "+place)+" in the league"),((((("To be "+before)+(((before===1)?"st":((before===2)?"nd":((before===3)?"rd":"th")))))+" again: ")+me.needText$1(Core.forPlace$5(group,before,0,now,end)))+"."),Scanner.healthText$2(me,now),null,(Math.imul(12,60)*60000));
+}else if(((place<=8)&&(mine._week>0))){for(let r of group){if(((r._me||told.has$1(r._id))||(Core.threat$4(mine,r,now,end)!==3))){continue;
+}told.put$2(r._id,1);
+Scanner.show$8(c,"closing",32,(r._name+" may pass you in the league"),(("At both paces, "+Scanner.day$1(Core.meet$4(mine,r,now,end)))+"."),(((("They are "+Core.need$1($L.Math.round$1((mine._week-r._week))))+" damage behind your place ")+place)+"."),null,(Math.imul(12,60)*60000));
+break;
+}
+}Scanner.saveLeague$2(c,o.put$2("told",told.put$2("place",place).put$2("size",group.size$0())));
+}
+}
+static day$1(t){return ((new $L.SimpleDateFormat().$c("EEEE",$L.Locale.ENGLISH).format$1(new $L.Date().$c(t))+" at about ")+Scanner.time$1(t));
+}
+static key$1(pool){return (pool._whole?("b"+pool._battle._id):("r"+pool._battle._roundId));
+}
+static async seen$5(c,pool,user,depth,own){let p=Scanner.prefs$1(c);
+for(let e of pool._ranking){if($S.equals$1(e._user,user)){try{(await own.damage$1(pool._battle._id));
+}
+catch($e16){$e16=$J.ex($e16);if($e16 instanceof $L.IOException){let ignored=$e16;{}
+}else throw $e16;}
+break;
+}
+}let k=Scanner.key$1(pool);
+let code=Core.held$2(pool._ranking,user);
+let now=$L.System.currentTimeMillis$0();
+let closes=pool.closesAt$0();
+{let all=Scanner.json$2(p,"holds");
+let old=all.optJSONObject$1(k);
+let before=((old===null)?0:Core.rarity$1(old.optString$1("i")));
+let held=Core.rarity$1(code);
+if(((held===0)&&(before===0))){return;
+}if(((held<before)&&(depth>before))){return;
+}let me=Scanner.player$1(p);
+if((held>0)){let g=((depth<=held)?Core.guard$6(pool._ranking,user,now,closes,((me===null)?0:(3*me.perHit$0())),old):((before===held)?new $L.JSONObject().$c(old.toString$0()):new $L.JSONObject().$c()));
+g.put$2("i",code).put$2("at",now).put$2("w",pool._whole).put$2("t",((pool._battle._attacker+" vs ")+pool._battle._defender)).put$2("l",pool._battle.link$0());
+let told=(((before===held)&&old.optBoolean$1("told"))&&(g.optInt$1("risk")!==1));
+if((((((((g.optInt$1("risk")===3)&&!told)&&(held>=before))&&(me!==null))&&p.getBoolean$2("slip",true))&&(closes>now))&&!Scanner.quiet$2(p,now))){told=true;
+Scanner.show$8(c,"closing",$S.hashCode$0((("slip"+k))),(((("Your "+Core._RARITY[held])+" ")+Core.itemName$1(code))+" is in danger"),(("At this pace you lose it at about "+Scanner.time$1(g.optLong$1("lost")))+"."),(((((((((pool._battle._attacker+" vs ")+pool._battle._defender)+((pool._whole?", whole battle":", this round")))+", closes ")+Scanner.time$1(closes))+" at the earliest\n")+Scanner.safer$2(g,me))+"\n")+Scanner.healthText$2(me,closes)),pool._battle.link$0(),$L.Math.max$2(60000,((closes-now)+(5*60000))));
+}
+all.put$2(k,g.put$2("told",told));
+}
+else {all.remove$1(k);
+}p.edit$0().putString$2("holds",all.toString$0()).apply$0();
+if((((((held>=before)||(me===null))||!p.getBoolean$2("slip",true))||(closes<now))||Scanner.quiet$2(p,now))){return;
+}let back=null;
+for(let z of Core.prizes$5(pool._ranking,user,before,9223372036854775807,pool._whole)){if(((back===null)||(z._extra<back._extra))){back=z;
+}}let lost=((Core._RARITY[before]+" ")+Core.itemName$1(old.optString$1("i")));
+Scanner.show$8(c,"closing",$S.hashCode$0((("slip"+k))),("You lost the "+lost),((back===null)?"No prize that good is left in reach.":(((back.label$0()+" again: ")+me.needText$1(back._extra))+".")),(((((((pool._battle._attacker+" vs ")+pool._battle._defender)+((pool._whole?", whole battle":", this round")))+", closes ")+Scanner.time$1(closes))+" at the earliest\n")+Scanner.healthText$2(me,closes)),pool._battle.link$0(),$L.Math.max$2(60000,((closes-now)+(5*60000))));
+}
+}
+static safer$2(g,me){let n=g.optInt$1("upN");
+return ((n===0)?"You are first.":(((me.needText$1(g.optLong$1("up"))+" would move you up ")+n)+(((n===1)?" place.":" places."))));
+}
+static async watch$6(c,core,battles,user,now,until){let p=Scanner.prefs$1(c);
+let next=9223372036854775807;
+let fought=Scanner.fought$1(p);
+let fresh=((fought>=0)&&($J.toLong(fought)!==p.getLong$2("watched",(-1))));
+let own=Scanner.own$3(c,core,user);
+let holds=Scanner.json$2(p,"holds");
+let kept=new $L.JSONObject().$c();
+let all=true;
+for(let pool of Core.pools$2(battles,0)){let k=Scanner.key$1(pool);
+let h=holds.optJSONObject$1(k);
+let left=(pool.closesAt$0()-now);
+if((h!==null)){kept.put$2(k,h);
+}let bare=((h!==null)&&!h.has$1("cush"));
+if(((left>(60*60000))&&!bare)){if((h!==null)){next=$L.Math.min$2(next,(pool.closesAt$0()-(60*60000)));
+}continue;
+}
+let look=(bare||((h!==null)&&((now-h.optLong$1("at"))>=(Core.watchEvery$1(left)-20000))));
+if(($L.System.currentTimeMillis$0()>until)){all=false;
+if((h!==null)){next=$L.Math.min$2(next,(now+60000));
+}continue;
+}
+if(((h===null)&&fresh)){look=((await own.damage$1(pool._battle._id))>0);
+}if(look){let depth=((h===null)?2:Core.rarity$1(h.optString$1("i")));
+pool._ranking=(await core.ranking$5(pool._battle,pool._whole,user,depth,own));
+(await Scanner.seen$5(c,pool,user,depth,own));
+pool._ranking=null;
+}
+if(((h!==null)||look)){next=$L.Math.min$2(next,(now+Core.watchEvery$1(left)));
+}}
+{let o=Scanner.json$2(p,"holds");
+let out=new $L.JSONObject().$c();
+let it=o.keys$0();
+while(it.hasNext$0()){let k=it.next$0();
+if((kept.has$1(k)||(o.getJSONObject$1(k).optLong$1("at")>=now))){out.put$2(k,o.get$1(k));
+}}
+p.edit$0().putString$2("holds",out.toString$0()).apply$0();
+}
+if((fresh&&all)){p.edit$0().putLong$2("watched",$J.toLong(fought)).apply$0();
+}return next;
+}
+static async fullSoon$4(c,core,user,now){let p=Scanner.prefs$1(c);
+let next=9223372036854775807;
+let told=Scanner.json$2(p,"toldFull");
+let quiet=Scanner.quiet$2(p,now);
+let me=Scanner.player$1(p);
+if((p.getBoolean$2("barsFull",true)&&(me!==null))){let title="";
+let more="";
+let full=true;
+for(let i=0;(i<Core._BARS.length);i++){if((me._bars[i]===null)){continue;
+}let at=me.fullAt$1(i);
+if(((at-now)>(30*60000))){told.remove$1(("bar"+i));
+next=$L.Math.min$2(next,((at-(30*60000))+5000));
+continue;
+}
+if((quiet||told.has$1(("bar"+i)))){continue;
+}told.put$2(("bar"+i),1);
+full=!!(full&(at<=now));
+title+=((($S.isEmpty$0(title)?"":" and "))+(($S.isEmpty$0(title)?Core._BARS[i][1]:$S.toLowerCase$0(Core._BARS[i][1]))));
+more+=((((((($S.isEmpty$0(more)?"":"\n"))+Core._BARS[i][1])+(((at<=now)?" is full":(" fills at "+Scanner.time$1(at)))))+". After that you lose ")+$L.String.format$2(((me._bars[i][2]<2)?"%.1f":"%.0f"),[me._bars[i][2]]))+" an hour.");
+}
+if(!$S.isEmpty$0(title)){Scanner.show$8(c,"other",11,((title+(($S.contains$1(title," and ")?" are":" is")))+((full?" full":" almost full"))),$S.split$1(more,"\n")[0],more,null,(120*60000));
+}}
+if(p.getBoolean$2("storageFull",true)){for(let read=0;(read<2);read++){let a=Scanner.list$2(p,"factories");
+let more="";
+let n=0;
+let mark=new $L.JSONObject().$c(told.toString$0());
+for(let i=0;(i<a.length$0());i++){let f=Core$Factory.parse$2(a.getJSONObject$1(i),now);
+let at=f.fullAt$0();
+let k=("store"+i);
+if(((at-now)>(120*60000))){mark.remove$1(k);
+if((at!==9223372036854775807)){next=$L.Math.min$2(next,((at-(120*60000))+5000));
+}continue;
+}
+if((quiet||mark.has$1(k))){continue;
+}mark.put$2(k,1);
+n++;
+more+=((((((((n===1)?"":"\n"))+f._name)+" (")+$S.toLowerCase$0(Core.goodName$1(f._item)))+")")+(((at<=now)?" is full and its engine has stopped":(" fills by "+Scanner.time$1(at)))));
+}
+if((((n>0)&&((now-p.getLong$2("factoriesAt",0))>(5*60000)))&&(read===0))){p.edit$0().putString$2("factories",(await core.factories$2(user,now)).toString$0()).putLong$2("factoriesAt",now).apply$0();
+continue;
+}
+told=mark;
+if((n>0)){Scanner.show$8(c,"other",12,((n===1)?"A factory's storage is nearly full":(n+" factories are nearly full")),$S.split$1(more,"\n")[0],more,null,(Math.imul(6,60)*60000));
+}break;
+}
+}
+p.edit$0().putString$2("toldFull",told.toString$0()).apply$0();
+return next;
+}
+static aims$2(p,now){let rarity=p.getInt$2("filterRarity",2);
+let within=p.getInt$2("filterCloses",60);
+let most=p.getInt$2("filterDamage",0);
+let a=Scanner.list$2(p,"snipes");
+let open$=new $L.ArrayList().$c();
+let held=new $L.ArrayList().$c();
+for(let i=0;(i<a.length$0());i++){let o=a.optJSONObject$1(i);
+let left=(o.optLong$1("c")-now);
+if(((left<=0)||((within>0)&&(left>(within*60000))))){continue;
+}if((o.optLong$1("d")===0)){held.add$1(o);
+}else if(((Core.rarity$1(o.optString$1("i"))>=rarity)&&(((most===0)||(o.optLong$1("d")<=most))))){open$.add$1(o);
+}}
+return Scanner.aims$3(p,open$,held);
+}
+static aims$3(p,open$,held){let have=new $L.HashMap().$c();
+for(let o of held){have.put$2(o.optString$1("k"),Scanner.worth$2(p,o.optString$1("i")));
+}let aims=new $L.ArrayList().$c();
+for(let o of open$){let a=new Core$Aim().$c$0();
+a._battle=o.optString$1("l");
+a._whole=o.optBoolean$1("w");
+a._damage=o.optLong$1("d");
+a._closes=o.optLong$1("c");
+a._row=o;
+a._worth=(Scanner.worth$2(p,o.optString$1("i"))-((have.containsKey$1(o.optString$1("k"))?have.get$1(o.optString$1("k")):0)));
+aims.add$1(a);
+}
+return aims;
+}
+static watchesPrices$1(p){return (p.getBoolean$2("flip",true)||(Scanner.list$2(p,"priceAlerts").length$0()>0));
+}
+static priceAlerts$2(c,now){let p=Scanner.prefs$1(c);
+if(Scanner.quiet$2(p,now)){return;
+}let prices=Scanner.json$2(p,"goods");
+{let a=Scanner.list$2(p,"priceAlerts");
+for(let i=0;(i<a.length$0());i++){let o=a.getJSONObject$1(i);
+let code=o.getString$1("i");
+let v=prices.optDouble$2(code,0);
+if(Core.rings$2(o,v)){Scanner.show$8(c,"other",$S.hashCode$0(((("price"+code)+o.getBoolean$1("up")))),((Core.goodName$1(code)+" is at ")+$L.String.format$2("%.4f",[v])),((("You asked to know when it goes "+((o.getBoolean$1("up")?"above ":"below ")))+Scanner.number$1(o.getDouble$1("v")))+"."),(("Read at "+Scanner.time$1(p.getLong$2("goodsAt",now)))+"."),null,(Math.imul(12,60)*60000));
+}}
+p.edit$0().putString$2("priceAlerts",a.toString$0()).apply$0();
+}
+if(!p.getBoolean$2("flip",true)){return;
+}let made=new $L.HashSet().$c();
+let f=Scanner.list$2(p,"factories");
+for(let i=0;(i<f.length$0());i++){made.add$1(f.getJSONObject$1(i).optString$1("itemCode"));
+}let was=Scanner.json$2(p,"sides");
+for(let g of Core.goods$2(Scanner.json$2(p,"recipes"),prices)){if(((g._raw||(g._from===null))||(!made.contains$1(g._from)&&!made.contains$1(g._code)))){continue;
+}let before=was.optInt$1(g._code);
+let side=Core.side$2(g.ratio$0(),before);
+was.put$2(g._code,side);
+if(((before===0)||(side===before))){continue;
+}let a=Core.goodName$1(g._code);
+let b=$S.toLowerCase$0(Core.goodName$1(g._from));
+Scanner.show$8(c,"other",$S.hashCode$0((("side"+g._code))),((side>0)?((a+" now beats ")+b):((Core.goodName$1(g._from)+" now beats ")+$S.toLowerCase$0(a))),(((((((("Per work: "+$S.toLowerCase$0(a))+" ")+$L.String.format$2("%.4f",[g.perWork$0()]))+", ")+b)+" ")+$L.String.format$2("%.4f",[g._rawRate]))+"."),(((("Changing a factory costs "+5)+" concrete, about ")+$L.String.format$2("%.0f",[(5*prices.optDouble$2("concrete",0))]))+" coins."),null,(Math.imul(12,60)*60000));
+}
+p.edit$0().putString$2("sides",was.toString$0()).apply$0();
+}
+static number$1(v){return new $L.DecimalFormat().$c("0.####",new $L.DecimalFormatSymbols().$c($L.Locale.ENGLISH)).format$1(v);
+}
+static async run$1(c){let wl=(c.getSystemService$1("power")).newWakeLock$2(1,"lootalerts:scan");
+wl.acquire$1(90000);
+try{Scanner.useKey$1(Scanner.prefs$1(c));
+(await Scanner.scan$4(c,new Core().$c$1(Core.remember$1(Core._NET)),null,$L.System.currentTimeMillis$0()));
+$L.Widget.update$1(c);
+}
+finally{if(wl.isHeld$0()){wl.release$0();
+}}
+}
+static any$1(c){let p=Scanner.prefs$1(c);
+return (((((Scanner.on$1(c)||p.getBoolean$2("slip",true))||(p.getBoolean$2("league",true)&&(Scanner.league$1(c).optJSONArray$1("rivals")!==null)))||p.getBoolean$2("barsFull",true))||p.getBoolean$2("storageFull",true))||Scanner.watchesPrices$1(p));
+}
+static async scan$4(c,core,battles,now){{const $o17=Scanner._LOCK,$k17=await $J.enter($o17);try{(await Scanner.scanNow$4(c,core,battles,now));
+}
+finally{$J.exit($o17,$k17);}}
+}
+static async scanNow$4(c,core,battles,now){let p=Scanner.prefs$1(c);
+let user=p.getString$2("userId",null);
+if((user===null)){p.edit$0().putString$2("status","Enter your name in the game to start.").apply$0();
+return;
+}
+let started=$L.System.currentTimeMillis$0();
+let lead=(p.getInt$2("lead",20)*60000);
+let next=(now+1800000);
+let status$;
+if(Scanner.any$1(c)){Scanner.schedule$2(c,(now+(5*60000)));
+}try{let me=Scanner.player$1(p);
+if((((me===null)||!$S.equals$1(user,me._id))||((now-me._at)>60000))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
+}
+catch($e18){$e18=$J.ex($e18);if($e18 instanceof $L.Exception){let e=$e18;{if(((me===null)||!$S.equals$1(user,me._id))){throw e;
+}}
+}else throw $e18;}
+}if((battles===null)){battles=(await core.battles$2((await Scanner.countries$3(c,core,now)),now));
+Scanner.saveBattles$3(p,battles,now);
+}
+let own=Scanner.own$3(c,core,user);
+let alerted=Scanner.json$2(p,"alerted");
+let minRarity=p.getInt$2("rarity",2);
+let max=$J.toLong(((p.getInt$2("hits",5)*me.perHit$0())));
+let quiet=Scanner.quiet$2(p,now);
+let found=0;
+let failed=0;
+for(let b of battles){if(!Scanner.on$1(c)){break;
+}let due=((b._closesAt-now)<=lead);
+let prizes=null;
+let alert=(due&&!alerted.has$1(b._roundId));
+if((alert&&(($L.System.currentTimeMillis$0()-started)<30000))){try{prizes=Core.prizes$5((await core.ranking$5(b,false,user,minRarity,own)),user,minRarity,max,false);
+if(b._battleMayEnd){prizes.addAll$1(Core.prizes$5((await core.ranking$5(b,true,user,minRarity,own)),user,minRarity,max,true));
+}}
+catch($e19){$e19=$J.ex($e19);if($e19 instanceof $L.Exception){let e=$e19;{failed++;
+next=$L.Math.min$2(next,(now+(3*60000)));
+}
+}else throw $e19;}
+}
+else if(alert){next=$L.Math.min$2(next,(now+(2*60000)));
+}if((prizes!==null)){if((!prizes.isEmpty$0()&&!quiet)){Scanner.notifyBattle$4(c,b,prizes,me);
+found++;
+}
+alerted.put$2(b._roundId,now);
+}
+if(!due){next=$L.Math.min$2(next,(b._closesAt-lead));
+}}
+let it=alerted.keys$0();
+while(it.hasNext$0()){if(((now-alerted.optLong$1(it.next$0()))>(Math.imul(24,60)*60000))){it.remove$0();
+}}p.edit$0().putString$2("alerted",alerted.toString$0()).apply$0();
+if(p.getBoolean$2("slip",true)){try{next=$L.Math.min$2(next,(await Scanner.watch$6(c,core,battles,user,now,(started+45000))));
+}
+catch($e20){$e20=$J.ex($e20);if($e20 instanceof $L.Exception){let e=$e20;{failed++;
+next=$L.Math.min$2(next,(now+(3*60000)));
+}
+}else throw $e20;}
+}try{next=$L.Math.min$2(next,(await Scanner.fullSoon$4(c,core,user,now)));
+}
+catch($e21){$e21=$J.ex($e21);if($e21 instanceof $L.Exception){let e=$e21;{failed++;
+}
+}else throw $e21;}
+if(Scanner.watchesPrices$1(p)){try{if(((now-p.getLong$2("goodsAt",0))>(15*60000))){p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).apply$0();
+}Scanner.priceAlerts$2(c,now);
+}
+catch($e22){$e22=$J.ex($e22);if($e22 instanceof $L.Exception){let e=$e22;{failed++;
+}
+}else throw $e22;}
+}status$=((((battles.size$0()+" battles checked at ")+Scanner.time$1(now))+(((failed>0)?((". "+failed)+" could not be read, retrying soon"):"")))+(((found>0)?((". "+found)+(((found===1)?" alert sent":" alerts sent"))):"")));
+}
+catch($e23){$e23=$J.ex($e23);if($e23 instanceof $L.Exception){let e=$e23;{next=(now+(5*60000));
+status$=((("Check failed at "+Scanner.time$1(now))+": ")+(((e.getMessage$0()===null)?"no connection":e.getMessage$0())));
+}
+}else throw $e23;}
+p.edit$0().putString$2("status",status$).apply$0();
+if(Scanner.any$1(c)){Scanner.schedule$2(c,$L.Math.max$2(next,($L.System.currentTimeMillis$0()+60000)));
+}}
+static growth$1(c){return c.getSharedPreferences$2("growth",0);
+}
+static history$1(c){try{return new $L.JSONArray().$c(Scanner.growth$1(c).getString$2(Scanner.prefs$1(c).getString$2("userId",""),"[]"));
+}
+catch($e24){$e24=$J.ex($e24);if($e24 instanceof $L.JSONException){let e=$e24;{return new $L.JSONArray().$c();
+}
+}else throw $e24;}
+}
+static player$1(p){return Core$Player.load$1(p.getString$2("player",""));
+}
+static async refreshPlayer$4(c,core,id,now){let me=(await core.player$2(id,now));
+let p=Scanner.prefs$1(c);
+p.edit$0().putString$2("player",me.save$0().toString$0()).apply$0();
+if((me._grown[0]>0)){{let g=Scanner.growth$1(c);
+g.edit$0().putString$2(id,Core.addReading$3(new $L.JSONArray().$c(g.getString$2(id,"[]")),now,me._grown).toString$0()).apply$0();
+}
+}return me;
+}
+static async countries$3(c,core,now){let p=Scanner.prefs$1(c);
+let m=new $L.HashMap().$c();
+let saved=p.getString$2("countries",null);
+if(((saved!==null)&&((now-p.getLong$2("countriesAt",0))<(((7*24)*60)*60000)))){let o=new $L.JSONObject().$c(saved);
+let it=o.keys$0();
+while(it.hasNext$0()){let k=it.next$0();
+m.put$2(k,o.getString$1(k));
+}
+return m;
+}
+m=(await core.countries$0());
+if(!m.isEmpty$0()){p.edit$0().putString$2("countries",new $L.JSONObject().$c(m).toString$0()).putLong$2("countriesAt",now).apply$0();
+}return m;
+}
+static quiet$2(p,now){let q=p.getInt$2("quiet",0);
+if((q===0)){return false;
+}let cal=$L.Calendar.getInstance$0();
+cal.setTimeInMillis$1(now);
+let h=cal.get$1(11);
+let from=[0,23,0,1][q];
+return ((((((h-from)+24))%24))<8);
+}
+static describe$2(prizes,me){if(prizes.isEmpty$0()){return "No better prize within your hit limit";
+}let s=new $L.StringBuilder().$c();
+for(let x of prizes){if((s.length$0()>0)){s.append$1(String.fromCharCode(10));
+}s.append$1(x.label$0()).append$1(": ").append$1(me.needText$1(x._extra));
+if(x._wholeBattle){s.append$1(", if the battle ends");
+}}
+return s.toString$0();
+}
+static time$1(t){return $L.DateFormat.getTimeInstance$1(3).format$1(new $L.Date().$c(t));
+}
+static channel$1(c){try{let k=$L.Class.forName$1("android.app.NotificationChannel");
+let ch=k.getConstructor$1([$L.String,$L.CharSequence,$L.int]).newInstance$1(["closing","Battles and prizes",4]);
+k.getMethod$2("enableVibration",[$L.boolean]).invoke$2(ch,[true]);
+let add=$L.NotificationManager.getMethod$2("createNotificationChannel",[k]);
+add.invoke$2(Scanner.manager$1(c),[ch]);
+add.invoke$2(Scanner.manager$1(c),[k.getConstructor$1([$L.String,$L.CharSequence,$L.int]).newInstance$1(["other","Bars, storage and prices",3])]);
+}
+catch($e25){$e25=$J.ex($e25);if($e25 instanceof $L.Exception){let e=$e25;{throw new $L.IllegalStateException().$c(e);
+}
+}else throw $e25;}
+}
+static manager$1(c){return c.getSystemService$1("notification");
+}
+static builder$2(c,channel){try{return $L.Notification$Builder.getConstructor$1([$L.Context,$L.String]).newInstance$1([c,channel]);
+}
+catch($e26){$e26=$J.ex($e26);if($e26 instanceof $L.Exception){let e=$e26;{throw new $L.IllegalStateException().$c(e);
+}
+}else throw $e26;}
+}
+static notifyBattle$4(c,b,prizes,me){let first=prizes.get$1(0);
+let mins=$L.Math.max$2(1,$J.div(((b._closesAt-$L.System.currentTimeMillis$0())),60000));
+Scanner.show$8(c,"closing",$S.hashCode$0(b._roundId),((first.label$0()+": ")+me.needText$1(first._extra)),(((((((b._attacker+" vs ")+b._defender)+", closes in about ")+mins)+" min (")+Scanner.time$1(b._closesAt))+")"),((Scanner.describe$2(prizes,me)+"\n")+Scanner.healthText$2(me,b._closesAt)),b.link$0(),$L.Math.max$2(60000,((b._closesAt-$L.System.currentTimeMillis$0())+(10*60000))));
+}
+static healthText$2(me,closesAt){let n=me.hitsAt$1(closesAt);
+return ((n<1)?"You won't have the health for a hit by then without food.":((((("You'll have health for about "+n)+(((n===1)?" hit":" hits")))+" by then, roughly ")+Core.need$1($L.Math.round$1(me.damageAt$1(closesAt))))+" damage."));
+}
+static show$8(c,channel,id,title,text,more,link,ttl){Scanner.channel$1(c);
+let open$=(((link===null)?new $L.Intent().$c(c,MainActivity):new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(link)))).addFlags$1(268435456);
+let pi=$L.PendingIntent.getActivity$4(c,id,open$,(134217728|67108864));
+let n=Scanner.builder$2(c,channel).setSmallIcon$1(2130837505).setColor$1((-1001909)).setContentTitle$1(title).setContentText$1(text).setStyle$1(new $L.Notification$BigTextStyle().$c().bigText$1(((text+"\n")+more))).setContentIntent$1(pi).setAutoCancel$1(true).setCategory$1("reminder");
+try{$L.Notification$Builder.getMethod$2("setTimeoutAfter",[$L.long]).invoke$2(n,[ttl]);
+}
+catch($e27){$e27=$J.ex($e27);if($e27 instanceof $L.Exception){let ignored=$e27;{}
+}else throw $e27;}
+Scanner.manager$1(c).notify$2(id,n.build$0());
+}
+static alarm$1(c){return $L.PendingIntent.getBroadcast$4(c,1,new $L.Intent().$c(c,$L.AlarmReceiver),(134217728|67108864));
+}
+static schedule$2(c,at){Scanner.prefs$1(c).edit$0().putLong$2("next",at).apply$0();
+let am=c.getSystemService$1("alarm");
+try{am.setExactAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
+}
+catch($e28){$e28=$J.ex($e28);if($e28 instanceof $L.SecurityException){let e=$e28;{am.setAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
+}
+}else throw $e28;}
+}
+static start$1(c){Scanner.backup$1(c);
+Scanner.schedule$2(c,($L.System.currentTimeMillis$0()+5000));
+}
+static backup$1(c){let js=c.getSystemService$1("jobscheduler");
+js.schedule$1(new $L.JobInfo$Builder().$c(1,new $L.ComponentName().$c(c,$L.BackupJob)).setPeriodic$1((15*60000)).setPersisted$1(true).setRequiredNetworkType$1(1).build$0());
+}
+static stop$1(c){(c.getSystemService$1("jobscheduler")).cancel$1(1);
+(c.getSystemService$1("alarm")).cancel$1(Scanner.alarm$1(c));
+}
+}
+class Scanner$Read extends $L.Object {
+constructor(){super();this._text=null;this._json=null;}
+$c$2(t,j){super.$c();
+this._text=t;
+this._json=j;
+return this;}
+}
+class Trainer extends $L.Object {
+$c$0(){super.$c();
+return this;}
+static average$2(m,f){let s=0;
+let n=m.days$0();
+for(let d=0;(d<n);d++){s=(s+f.at$1(d));
+}return (s/n);
+}
+static traits$1(m){let t=new $L.ArrayList().$c();
+let c=m._coworkers;
+let with$=(c>0);
+t.add$1(new Trainer$Trait().$c$4("Talks to Machines",1,(with$?0:(Math.imul(m._engine,24)*m._price)),(with$?"Only when working alone":"Doubles the engine, alone only")));
+t.add$1(new Trainer$Trait().$c$4("Quick Study",1,Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){return m.percent$1(($L.Math.min$2(20,Math.imul(2,d))-$L.Math.min$2(20,d)));
+}
+})().$c()),"Reaches the 20% for one good twice as fast"));
+t.add$1(new Trainer$Trait().$c$4("Veteran",1,Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){return ((d>=30)?m.percent$1(20):0);
+}
+})().$c()),"+20% after 30 days in one factory"));
+t.add$1(new Trainer$Trait().$c$4("Diamond in the Rough",1,Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){return m.free$1($L.Math.min$2(4,$J.div(d,10)));
+}
+})().$c()),"+1 every 10 days in one factory, up to 4. Counted as Production"));
+t.add$1(new Trainer$Trait().$c$4("Late Bloomer",1,Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){return m.free$1($L.Math.max$2(0,$L.Math.min$2(6,Math.imul($J.div((((m._age+d)-40)),10),2))));
+}
+})().$c()),"+2 for every 10 years past 40"));
+t.add$1(new Trainer$Trait().$c$4("Early Bloomer",1,Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){let a=(m._age+d);
+return m.free$1(((a<40)?6:((a<50)?4:((a<60)?2:0))));
+}
+})().$c()),"+6 until 40, then less"));
+t.add$1(new Trainer$Trait().$c$4("Modest",1,(m.wage$0()*0.15),"15% less pay"));
+t.add$1(new Trainer$Trait().$c$4("Stockpiler",1,0,"Only helps when storage is full"));
+t.add$1(new Trainer$Trait().$c$4("Salvager",1,0,"Only helps when storage is full"));
+t.add$1(new Trainer$Trait().$c$4("Lucky Charm",1,0,"+3 Luck to coworkers, not in coins"));
+t.add$1(new Trainer$Trait().$c$4("Recruiter",1,0,"Better recruits every day, not in coins"));
+t.add$1(new Trainer$Trait().$c$4("Trainer",1,0,"2 more sessions a day for coworkers, not in coins"));
+t.add$1(new Trainer$Trait().$c$4("Old Friends",2,(with$?m.percent$1(15):0),"Beside their friend"));
+t.add$1(new Trainer$Trait().$c$4("Girl Power",2,m.percent$1(Math.imul(15,$L.Math.min$2(2,c))),"Women, for each female coworker"));
+t.add$1(new Trainer$Trait().$c$4("Band of Brothers",2,m.percent$1(Math.imul(15,$L.Math.min$2(2,c))),"Men, for each male coworker"));
+t.add$1(new Trainer$Trait().$c$4("Specialist",2,(m.free$1(3)+m.happiness$1(5)),"While making their good"));
+t.add$1(new Trainer$Trait().$c$4("Craftsman",2,m.free$1((m._raw?(-1):3)),"+3 on manufactured goods, -1 on raw ones"));
+t.add$1(new Trainer$Trait().$c$4("Laborer",2,m.free$1((m._raw?3:(-1))),"+3 on raw goods, -1 on manufactured ones"));
+t.add$1(new Trainer$Trait().$c$4("Patriot",2,(m.free$1(2)+m.happiness$1(10)),"In their homeland"));
+t.add$1(new Trainer$Trait().$c$4("Expat",2,m.free$1(2),"Working abroad"));
+t.add$1(new Trainer$Trait().$c$4("Statist",2,m.happiness$1(6),"With employee tax at 20% or more"));
+t.add$1(new Trainer$Trait().$c$4("Loyal",3,0,"Half the happiness losses"));
+t.add$1(new Trainer$Trait().$c$4("Anchor",3,0,"Never quits, but -50% below 30 happiness"));
+t.add$1(new Trainer$Trait().$c$4("Scavenger",3,m.percent$1((-25)),"Twice the toolboxes, which are not in coins"));
+t.add$1(new Trainer$Trait().$c$4("Gambler",3,m.percent$1((-15)),"+3 Luck, which is not in coins"));
+t.add$1(new Trainer$Trait().$c$4("Xenophobe",4,(with$?(m.free$1((-2))+m.happiness$1((-5))):0),"With a foreign coworker"));
+t.add$1(new Trainer$Trait().$c$4("Bully",4,(with$?(m.free$1(2)+(c*m.happiness$1((-10)))):0),"+2, but -10 happiness for coworkers, taken as similar workers"));
+t.add$1(new Trainer$Trait().$c$4("Envious",4,m.happiness$1(Math.imul((-5),$L.Math.min$2(2,c))),"For each better-paid coworker"));
+t.add$1(new Trainer$Trait().$c$4("Nemesis",4,(with$?m.percent$1((-15)):0),"Beside their nemesis"));
+t.add$1(new Trainer$Trait().$c$4("Misandrist",4,m.percent$1(Math.imul((-15),$L.Math.min$2(2,c))),"Women, for each male coworker"));
+t.add$1(new Trainer$Trait().$c$4("Misogynist",4,m.percent$1(Math.imul((-15),$L.Math.min$2(2,c))),"Men, for each female coworker"));
+t.add$1(new Trainer$Trait().$c$4("Claustrophobe",4,((m._storage>=3)?0:m.percent$1((-20))),"Until storage is level 3"));
+t.add$1(new Trainer$Trait().$c$4("Creature of Habit",4,0,"-30% for 3 days after each move"));
+t.add$1(new Trainer$Trait().$c$4("Burnout",4,Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){return m.free$1((-$L.Math.min$2(3,$J.div(d,20))));
+}
+})().$c()),"-1 to all stats every 20 days, up to 3"));
+t.add$1(new Trainer$Trait().$c$4("Worn Out",4,Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){return m.free$1((-$L.Math.max$2(0,$L.Math.min$2(6,Math.imul($J.div((((m._age+d)-50)),10),2)))));
+}
+})().$c()),"-2 for every 10 years past 50"));
+t.add$1(new Trainer$Trait().$c$4("Homesick",4,(m.free$1((-2))+m.happiness$1((-10))),"Working abroad"));
+t.add$1(new Trainer$Trait().$c$4("Tax-shy",4,m.percent$1((-10)),"-1% for each 1% of employee tax, shown for 10%"));
+t.add$1(new Trainer$Trait().$c$4("Greedy",4,((-m.wage$0())*0.2),"20% more pay"));
+t.add$1(new Trainer$Trait().$c$4("Climber",4,(-Trainer.average$2(m,new (class extends $L.Object {
+at$1(d){return ((Trainer.POINTS_PAY$1(m)*0.02)*($J.div(d,7)));
+}
+})().$c())),"Pay rises every week"));
+t.add$1(new Trainer$Trait().$c$4("Flight Risk",4,0,"Quits below 50 happiness"));
+$L.Collections.sort$2(t,new (class extends $L.Object {
+compare$2(a,b){return $L.Double.compare$2(b._worth,a._worth);
+}
+})().$c());
+return t;
+}
+static POINTS_PAY$1(m){return ((6*m._production)*m._price);
+}
+static usualTrait$1(all){let s=0;
+let n=0;
+for(let t of all){if(((t._kind===1)||(t._kind===2))){s=(s+((t._kind===1)?t._worth:(t._worth/2)));
+n++;
+}
+}return ((n===0)?0:(s/n));
+}
+static hand$5(m,tier,trait,flaw,session){let w;
+if((tier===0)){w=[m.trained$1(1),m.cheaper$1(0.05),(m.trained$1(3)-session),0,Trainer.longShot$1(m),0,0];
+}else if((tier===1)){w=[m.trained$1(2),m.cheaper$1(0.1),0,(m.trained$1(3)+flaw),m.trained$1(1),m.cheaper$1(0.15)];
+}else if((tier===2)){w=[m.cheaper$1(0.2),(m.trained$1(2)/3),0];
+}else if((tier===3)){w=[m.trained$1(3),trait,0];
+}else {w=[m.trained$1(4),(2*trait),0];
+}let s=0;
+let n=0;
+for(let a=0;(a<w.length);a++){for(let b=(a+1);(b<w.length);b++){for(let c=(b+1);(c<w.length);c++){s=(s+$L.Math.max$2(0,$L.Math.max$2(w[a],$L.Math.max$2(w[b],w[c]))));
+n++;
+}
+}}return (s/n);
+}
+static session$2(m,from){let traits=Trainer.traits$1(m);
+let trait=Trainer.usualTrait$1(traits);
+let flaw=0;
+let each=0;
+let out=0;
+let n=0;
+for(let t of traits){if((t._kind===4)){flaw=(flaw+$L.Math.min$2(0,t._worth));
+n++;
+}
+}for(let round=0;(round<6);round++){let s=0;
+let all=0;
+let whole=0;
+for(let i=0;(i<5);i++){let w=(Trainer._ODDS[i]*Trainer.hand$5(m,i,trait,(flaw/n),each));
+whole=(whole+w);
+if((i>=from)){s=(s+w);
+all=(all+Trainer._ODDS[i]);
+}
+}
+each=whole;
+out=(s/all);
+}
+return out;
+}
+static longShot$1(m){return ((m.trained$1(3)*$L.Math.min$2(40,(30+m._luck)))/100);
+}
+static cards$6(m,tier,good,goods,bad,bads){let c=new $L.ArrayList().$c();
+let s=Trainer.session$2(m,0);
+let more=(("More sessions, at about "+$L.String.format$3($L.Locale.ENGLISH,"%.2f",[s]))+" each. Each also costs 10 energy");
+if((tier===0)){c.add$1(new Trainer$Card().$c$3("Drill +1",m.trained$1(1),"On Production"));
+c.add$1(new Trainer$Card().$c$3("Negotiation -0.05",m.cheaper$1(0.05),"Lower pay"));
+if((m._left>0)){c.add$1(new Trainer$Card().$c$3("Cram +3",(m.trained$1(3)-s),"On Production, less the session it uses up"));
+c.add$1(new Trainer$Card().$c$3("Double down",$L.Math.max$2(0,(Trainer.session$2(m,1)-s)),"A better next hand"));
+}
+c.add$1(new Trainer$Card().$c$3("Long shot +3",Trainer.longShot$1(m),($L.Math.min$2(40,(30+m._luck))+"% chance, on Production")));
+c.add$1(new Trainer$Card().$c$3("Retrain 2",m.trained$1(2),"Into Production. Needs 3 in the stat it comes from, which loses 2"));
+c.add$1(new Trainer$Card().$c$3("Health kick",0,"One more day before they retire"));
+}
+else if((tier===1)){c.add$1(new Trainer$Card().$c$3("Intensive drill +2",m.trained$1(2),"On Production"));
+c.add$1(new Trainer$Card().$c$3("Negotiation -0.1",m.cheaper$1(0.1),"Lower pay"));
+c.add$1(new Trainer$Card().$c$3("Long contract -0.15",m.cheaper$1(0.15),"Cannot be moved or fired for 10 days"));
+c.add$1(new Trainer$Card().$c$4("Cut corners +3",(m.trained$1(3)+bad),((bads===0)?"Less the bad trait. Tap that trait below":"On Production, with the bad trait you chose"),(bads===0)));
+c.add$1(new Trainer$Card().$c$3("Study buddy +1",m.trained$1(((m._coworkers>0)?2:1)),"Both workers, if they are alike"));
+c.add$1(new Trainer$Card().$c$3("Reroll",s,"An average new hand"));
+}
+else if((tier===2)){c.add$1(new Trainer$Card().$c$3("Negotiation -0.2",m.cheaper$1(0.2),"Lower pay"));
+c.add$1(new Trainer$Card().$c$4("Rehab",(-bad),((bads===0)?"Tap the bad trait below":"Without the bad trait you chose"),(bads===0)));
+c.add$1(new Trainer$Card().$c$3("Wild card",(m.trained$1(2)/3),"+2 to a random stat, and a trait that may be bad"));
+c.add$1(new Trainer$Card().$c$3("Second wind +2",(2*s),more));
+}
+else if((tier===3)){c.add$1(new Trainer$Card().$c$3("Intensive drill +3",m.trained$1(3),"On Production"));
+c.add$1(new Trainer$Card().$c$4("New habit",good,((goods===0)?"Tap its trait below":"The trait you chose"),(goods===0)));
+c.add$1(new Trainer$Card().$c$3("Second wind +3",(3*s),more));
+}
+else {c.add$1(new Trainer$Card().$c$3("Intensive drill +4",m.trained$1(4),"On Production"));
+c.add$1(new Trainer$Card().$c$4("Two new habits",good,((goods===0)?"Tap both traits below":((goods===1)?"One trait chosen. Tap the other too":"The traits you chose")),(goods===0)));
+c.add$1(new Trainer$Card().$c$3("Second wind +4",(4*s),more));
+c.add$1(new Trainer$Card().$c$4("Clean slate",(-bad),((bads===0)?"Tap the bad traits below":"Without the bad traits you chose"),(bads===0)));
+}
+$L.Collections.sort$2(c,new (class extends $L.Object {
+compare$2(a,b){return ((a._needs!==b._needs)?((a._needs?1:(-1))):$L.Double.compare$2(b._worth,a._worth));
+}
+})().$c());
+return c;
+}
+}
+class Trainer$Man extends $L.Object {
+constructor(){super();this._production=4;this._bonus=1;this._pay=1;this._happy=50;this._luck=1;this._age=30;this._coworkers=0;this._left=0;this._price=0;this._engine=1;this._storage=1;this._raw=true;}
+$c$0(){super.$c();
+return this;}
+days$0(){return $L.Math.max$2(5,(65-this._age));
+}
+earns$0(){return (((6*this._production)*this._bonus)*this._price);
+}
+wage$0(){return (((6*this._production)*this._pay)*this._price);
+}
+profit$0(){return (this.earns$0()-this.wage$0());
+}
+trained$1(n){return (((6*n)*this._price)*((this._bonus-this._pay)));
+}
+free$1(n){return (((6*n)*this._price)*this._bonus);
+}
+percent$1(pc){return ((this.earns$0()*pc)/100);
+}
+happiness$1(n){return ((this.earns$0()*n)/$L.Math.max$2(50,(50+this._happy)));
+}
+cheaper$1(n){return (((6*this._production)*this._price)*$L.Math.min$2(n,this._pay));
+}
+}
+class Trainer$Trait extends $L.Object {
+constructor(){super();this._name=null;this._note=null;this._kind=0;this._worth=0;}
+$c$4(name$,kind,worth,note){super.$c();
+this._name=name$;
+this._kind=kind;
+this._worth=worth;
+this._note=note;
+return this;}
+}
+class Trainer$OnDay extends $L.Object {
+}
+class Trainer$Card extends $L.Object {
+constructor(){super();this._name=null;this._note=null;this._worth=0;this._needs=false;}
+$c$3(name$,worth,note){this.$c$4(name$,worth,note,false);
+return this;}
+$c$4(name$,worth,note,needs){super.$c();
+this._name=name$;
+this._worth=worth;
+this._note=note;
+this._needs=needs;
+return this;}
+}
+class Worker extends $L.Object {
+$c$0(){super.$c();
+return this;}
+static inFront$0(){return (Worker._screen!==null);
+}
+static tell$0(){let s=Worker._screen;
+if((s!==null)){s.changed$0();
+}}
+static open$2(c,s){let app=c.getApplicationContext$0();
+{Worker._screen=s;
+if((Worker._front!==null)){($J.notifyAll(Worker._BELL));
+return;
+}
+Worker._front=new $L.Thread().$c(new (class extends $L.Object {
+async run$0(){(await Worker.rounds$1(app));
+}
+})().$c());
+Worker._front.start$0();
+}
+}
+static close$2(c,s){{if((Worker._screen!==s)){return;
+}Worker._screen=null;
+($J.notifyAll(Worker._BELL));
+}
+if(!$S.isEmpty$0(Worker._doing)){Scanner.finishLater$1(c);
+}}
+static wake$1(hard){{if(hard){Worker._strict=true;
+}Worker._again=true;
+($J.notifyAll(Worker._BELL));
+}
+}
+static async rounds$1(c){while(true){{if(!Worker.inFront$0()){Worker._front=null;
+return;
+}
+Worker._again=false;
+}
+try{{const $o29=Worker._ROUND,$k29=await $J.enter($o29);try{(await Worker.round$1(c));
+}
+finally{$J.exit($o29,$k29);}}
+}
+catch($e30){$e30=$J.ex($e30);if($e30 instanceof $L.RuntimeException){let e=$e30;{Worker._doing="";
+}
+}else throw $e30;}
+{const $o31=Worker._BELL,$k31=await $J.enter($o31);try{if((!Worker._again&&Worker.inFront$0())){try{(await $J.wait(Worker._BELL,90000));
+}
+catch($e32){$e32=$J.ex($e32);if($e32 instanceof $L.InterruptedException){let e=$e32;{Worker._front=null;
+return;
+}
+}else throw $e32;}
+}}
+finally{$J.exit($o31,$k31);}}
+}
+}
+static async background$1(c){Worker._stop=false;
+{const $o33=Worker._ROUND,$k33=await $J.enter($o33);try{if(((Worker._stop||Worker.inFront$0())||(Scanner.loading$1(Scanner.prefs$1(c))===0))){return;
+}Worker._again=false;
+(await Worker.round$1(c));
+}
+finally{$J.exit($o33,$k33);}}
+}
+static stopBackground$0(){Worker._stop=true;
+}
+static enough$1(started){return (Worker._again||(!Worker.inFront$0()&&(($L.System.currentTimeMillis$0()-started)>480000)));
+}
+static http$1(progress){let quick=Core.patient$2(Core._NET,progress);
+return Core.remember$1(new (class extends $L.Object {
+async get$1(url){while(true){if(Worker.inFront$0()){return (await quick.get$1(url));
+}if(Worker._stop){throw new Worker$Stopped().$c$0();
+}try{return (await Core._NET.gently$1(url));
+}
+catch($e34){$e34=$J.ex($e34);if($e34 instanceof Core$LimitReached){let e=$e34;{if(!Worker.inFront$0()){throw e;
+}}
+}else throw $e34;}
+}
+}
+})().$c());
+}
+static why$1(e){return ((e.getMessage$0()===null)?"no connection":e.getMessage$0());
+}
+static serious$1(e){if(((e instanceof Worker$Stopped)||((e instanceof Core$LimitReached)&&!Worker.inFront$0()))){throw e;
+}}
+static async round$1(c){let p=Scanner.prefs$1(c);
+let user=p.getString$2("userId",null);
+if((user===null)){return;
+}let hard=Worker._strict;
+let opened=Worker.inFront$0();
+Worker._strict=false;
+let started=$L.System.currentTimeMillis$0();
+let bytes=Core._received.get$0();
+let now=started;
+let progress=new (class extends $L.Object {
+constructor(){super();this._done=0;this._total=0;}
+at$3(d,t,read){this._done=d;
+this._total=t;
+Worker._doing=(((("Updating prizes: "+d)+" of ")+t)+" lists");
+Worker.tell$0();
+}
+waiting$1(seconds){Worker._doing=((((((this._total===0)?"":(((("Updating prizes: "+this._done)+" of ")+this._total)+" lists. ")))+"Pausing ")+seconds)+" seconds for the game's request limit");
+Worker.tell$0();
+}
+})().$c();
+Scanner.useKey$1(p);
+let core=new Core().$c$1(Worker.http$1(progress));
+let said;
+Worker._doing="Checking battles\u2026";
+Worker.tell$0();
+try{let me=Scanner.player$1(p);
+let fought=((me===null)?(-1):me._fought);
+if((((me===null)||!$S.equals$1(user,me._id))||Worker.due$5(me._at,now,hard,45,60))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
+}
+catch($e35){$e35=$J.ex($e35);if($e35 instanceof $L.Exception){let e=$e35;{Worker.serious$1(e);
+}
+}else throw $e35;}
+}if(Worker.due$5(p.getLong$2("goodsAt",0),now,hard,300,900)){try{p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).remove$1("badGoods").apply$0();
+}
+catch($e36){$e36=$J.ex($e36);if($e36 instanceof $L.Exception){let e=$e36;{Worker.serious$1(e);
+p.edit$0().putString$2("badGoods",("Could not load prices: "+Worker.why$1(e))).apply$0();
+}
+}else throw $e36;}
+}if(Worker.due$5(p.getLong$2("scrapBidAt",0),now,hard,300,3600)){try{p.edit$0().putFloat$2("scrapBid",(await core.bid$1("scraps"))).putLong$2("scrapBidAt",now).apply$0();
+}
+catch($e37){$e37=$J.ex($e37);if($e37 instanceof $L.Exception){let e=$e37;{Worker.serious$1(e);
+}
+}else throw $e37;}
+}if((((me!==null)&&(me._fought!==fought))||Worker.due$5(p.getLong$2("wornAt",0),now,hard,180,1800))){try{p.edit$0().putString$2("worn",(await core.worn$1(user)).toString$0()).putLong$2("wornAt",now).apply$0();
+}
+catch($e38){$e38=$J.ex($e38);if($e38 instanceof $L.Exception){let e=$e38;{Worker.serious$1(e);
+}
+}else throw $e38;}
+}Worker.tell$0();
+if(((p.contains$1("apiKey")&&!Core._keyRefused)&&Worker.checking$2(p,now))){(await Worker.sale$5(p,core,p.getString$2("dealCode",""),true,now));
+}let ask=Scanner.league$1(c).optJSONArray$1("ask");
+let first=(Worker._leagueFirst||((ask!==null)&&(ask.length$0()>0)));
+if(first){(await Worker.league$4(c,core,me,hard));
+}Worker._doing="Checking battles\u2026";
+let battles=null;
+let read=0;
+try{read=$L.System.currentTimeMillis$0();
+battles=(await core.battles$2((await Scanner.countries$3(c,core,read)),read));
+Scanner.saveBattles$3(p,battles,read);
+let lists=new Worker$Lists().$c$2(p,battles);
+Worker.tell$0();
+let within=p.getInt$2("filterCloses",60);
+let bad=(await lists.read$8(c,core,user,read,(((within===0)||Worker.inFront$0())?within:$L.Math.max$2(within,90)),hard,started,progress));
+p.edit$0().putString$2("badSnipes",bad).apply$0();
+}
+catch($e39){$e39=$J.ex($e39);if($e39 instanceof $L.Exception){let e=$e39;{Worker.serious$1(e);
+p.edit$0().putString$2("badSnipes",("Could not load the prizes: "+Worker.why$1(e))).apply$0();
+}
+}else throw $e39;}
+Worker._doing="Updating";
+Worker.tell$0();
+now=$L.System.currentTimeMillis$0();
+if((!Worker.enough$1(started)&&Worker.due$5(p.getLong$2("recipesAt",0),now,false,86400,86400))){try{p.edit$0().putString$2("recipes",(await core.recipes$0()).toString$0()).putLong$2("recipesAt",now).apply$0();
+}
+catch($e40){$e40=$J.ex($e40);if($e40 instanceof $L.Exception){let e=$e40;{Worker.serious$1(e);
+p.edit$0().putString$2("badGoods",("Could not load recipes: "+Worker.why$1(e))).apply$0();
+}
+}else throw $e40;}
+}if((!Worker.enough$1(started)&&Worker.due$5(p.getLong$2("factoriesAt",0),now,hard,600,3600))){try{p.edit$0().putString$2("factories",(await core.factories$2(user,now)).toString$0()).putLong$2("factoriesAt",now).remove$1("badFactories").apply$0();
+}
+catch($e41){$e41=$J.ex($e41);if($e41 instanceof $L.Exception){let e=$e41;{Worker.serious$1(e);
+p.edit$0().putString$2("badFactories",("Could not load your factories: "+Worker.why$1(e))).apply$0();
+}
+}else throw $e41;}
+}Worker.tell$0();
+if(((battles!==null)&&!Worker.enough$1(started))){(await Scanner.scan$4(c,core,battles,read));
+try{(await Scanner.followFights$5(c,core,user,battles,$L.System.currentTimeMillis$0()));
+}
+catch($e42){$e42=$J.ex($e42);if($e42 instanceof $L.Exception){let e=$e42;{Worker.serious$1(e);
+}
+}else throw $e42;}
+Worker.tell$0();
+}
+if((!first&&!Worker.enough$1(started))){(await Worker.league$4(c,core,me,hard));
+}if((p.contains$1("apiKey")&&!Core._keyRefused)){(await Worker.withKey$4(c,core,user,started));
+}said=("Last loaded at "+Scanner.time$1($L.System.currentTimeMillis$0()));
+}
+catch($e43){$e43=$J.ex($e43);if($e43 instanceof Worker$Stopped){let e=$e43;{said=(("Paused at "+Scanner.time$1($L.System.currentTimeMillis$0()))+" because the phone stopped it");
+}
+}else if($e43 instanceof $L.Exception){let e=$e43;{said=((("Stopped at "+Scanner.time$1($L.System.currentTimeMillis$0()))+": ")+Worker.why$1(e));
+}
+}else throw $e43;}
+Worker._doing="";
+if(!opened){let today=new $L.SimpleDateFormat().$c("yyyy-MM-dd",$L.Locale.ENGLISH).format$1(new $L.Date().$c(started));
+let used=(((($S.equals$1(today,p.getString$2("usedDay",""))?p.getLong$2("used",0):0))+Core._received.get$0())-bytes);
+p.edit$0().putString$2("loadSaid",said).putString$2("usedDay",today).putLong$2("used",used).apply$0();
+}
+$L.Widget.update$1(c);
+Worker.tell$0();
+}
+static due$5(at,now,hard,open$,closed){return ((now-at)>(((hard?5:(Worker.inFront$0()?open$:closed)))*1000));
+}
+static async league$4(c,core,me,hard){let now=$L.System.currentTimeMillis$0();
+let o=Scanner.league$1(c);
+let ask=o.optJSONArray$1("ask");
+let rivals=o.optJSONArray$1("rivals");
+if(((me===null)||(rivals===null))){return;
+}let fresh=((ask!==null)&&(ask.length$0()>0));
+if(fresh){Worker._doing="Finding your league rivals";
+Worker.tell$0();
+let lost=new $L.JSONArray().$c();
+let later=new $L.JSONArray().$c();
+for(let i=0;(i<ask.length$0());i++){let r=null;
+try{r=(await core.rival$1(ask.getString$1(i)));
+if((r===null)){lost.put$1(ask.getString$1(i));
+}}
+catch($e44){$e44=$J.ex($e44);if($e44 instanceof Core$NotFound){let e=$e44;{lost.put$1(ask.getString$1(i));
+}
+}else if($e44 instanceof $L.Exception){let e=$e44;{Worker.serious$1(e);
+later.put$1(ask.getString$1(i));
+}
+}else throw $e44;}
+let twice=((r!==null)&&$S.equals$1(r[0],me._id));
+for(let j=0;((r!==null)&&(j<rivals.length$0()));j++){twice=!!(twice|$S.equals$1(rivals.getJSONObject$1(j).getString$1("id"),r[0]));
+}if(((r!==null)&&!twice)){rivals.put$1(new $L.JSONObject().$c().put$2("id",r[0]).put$2("name",r[1]));
+}}
+{let now2=Scanner.league$1(c);
+if(!$S.equals$1($L.String.valueOf$1(now2.opt$1("ask")),$L.String.valueOf$1(ask))){return;
+}Scanner.saveLeague$2(c,now2.put$2("rivals",rivals).put$2("ask",later).put$2("lost",lost));
+}
+}
+else if(!Worker.due$5(o.optLong$1("read"),now,hard,180,1800)){return;
+}Worker._doing="Reading your league";
+let data=((o.optJSONObject$1("data")===null)?new $L.JSONObject().$c():o.getJSONObject$1("data"));
+let next=new $L.JSONObject().$c();
+let gear=Worker.due$5(o.optLong$1("gearAt"),now,false,1800,10800);
+let mine=data.optJSONObject$1(me._id);
+next.put$2(me._id,new $L.JSONObject().$c().put$2("r",Core.addWeekReading$3(((mine===null)?null:mine.optJSONArray$1("r")),me._week,now)));
+for(let i=0;(i<rivals.length$0());i++){let id=rivals.getJSONObject$1(i).getString$1("id");
+let d=((data.optJSONObject$1(id)===null)?new $L.JSONObject().$c():data.getJSONObject$1(id));
+try{let r=(await core.player$2(id,now));
+d.put$2("p",r.save$0()).put$2("week",r._week).put$2("at",now).put$2("r",Core.addWeekReading$3(d.optJSONArray$1("r"),r._week,now));
+if((gear||!d.has$1("gear"))){d.put$2("gear",(await core.worn$1(id)));
+}}
+catch($e45){$e45=$J.ex($e45);if($e45 instanceof $L.Exception){let e=$e45;{Worker.serious$1(e);
+}
+}else throw $e45;}
+next.put$2(id,d);
+}
+{let a=Scanner.league$1(c);
+if(gear){a.put$2("gearAt",now);
+}Scanner.saveLeague$2(c,a.put$2("data",next).put$2("read",now));
+}
+Scanner.leagueAlerts$2(c,now);
+Worker.tell$0();
+}
+static async withKey$4(c,core,user,started){let p=Scanner.prefs$1(c);
+let g=Scanner.log$1(c);
+let now=$L.System.currentTimeMillis$0();
+let past=Scanner.json$2(g,("past:"+user));
+if(((p.getBoolean$2("pastWanted",false)||(past.optInt$1("tryVer")<2))||(((now-past.optLong$1("at"))>(Math.imul(3,60)*60000))&&((now-past.optLong$1("tried"))>(30*60000))))){p.edit$0().putBoolean$2("pastWanted",false).apply$0();
+Worker._doing="Reading your gear records";
+Worker.tell$0();
+let o;
+try{let all=new $L.ArrayList().$c();
+let whole=true;
+let bare=0;
+for(let type of Core._GEAR_RECORDS){whole=!!(whole&(await core.records$4(user,type,10,all)));
+}for(let t of all){if(($S.matches$1(t.optString$1("transactionType"),"craftItem|dismantleItem")&&Core.gearIn$1(t).isEmpty$0())){bare++;
+}}o=new $L.JSONObject().$c().put$2("at",now).put$2("items",Core.stillOwned$2(all,user)).put$2("n",all.size$0()).put$2("bare",bare).put$2("cut",!whole);
+}
+catch($e46){$e46=$J.ex($e46);if($e46 instanceof $L.Exception){let e=$e46;{Worker.serious$1(e);
+o=past.put$2("bad",("Could not read your records: "+Worker.why$1(e)));
+}
+}else throw $e46;}
+{g.edit$0().putString$2(("past:"+user),o.put$2("tried",now).put$2("tryVer",2).toString$0()).apply$0();
+}
+Worker.tell$0();
+}
+if((!Worker.enough$1(started)&&((now-p.getLong$2("caseOddsAt",0))>(Math.imul(24,60)*60000)))){try{let some=new $L.ArrayList().$c();
+(await core.records$4(null,"openCase",3,some));
+p.edit$0().putString$2("caseOdds",Core.caseOdds$1(some).toString$0()).putLong$2("caseOddsAt",now).apply$0();
+}
+catch($e47){$e47=$J.ex($e47);if($e47 instanceof $L.Exception){let e=$e47;{Worker.serious$1(e);
+}
+}else throw $e47;}
+}let codes=new $L.LinkedHashSet().$c();
+if(Worker.checking$2(p,now)){codes.add$1(p.getString$2("dealCode",""));
+}for(let o of Scanner.gear$1(c)){if(Core.comparable$1(o)){codes.add$1(o.optString$1("i"));
+}}let mine=new $L.HashSet().$c(codes);
+let rows=Scanner.list$2(p,"snipes");
+for(let i=0;(i<rows.length$0());i++){codes.add$1(rows.optJSONObject$1(i).optString$1("i"));
+}for(let r=6;(r>=1);r--){codes.addAll$1($L.Arrays.asList$1(Core.pieces$1(r)));
+}for(let code of codes){if(Worker.enough$1(started)){return;
+}if(!(await Worker.sale$5(p,core,code,mine.contains$1(code),now))){return;
+}}
+}
+static checking$2(p,now){return (Core.isGear$1(p.getString$2("dealCode",""))&&((now-p.getLong$2("dealAt",0))<86400000));
+}
+static async sale$5(p,core,code,deep,now){let saved=Scanner.json$2(p,"sales");
+let one=saved.optJSONObject$1(code);
+if(((((one!==null)&&(one.optInt$1("ver")>=3))&&((!deep||one.optBoolean$1("deep"))))&&((now-one.optLong$1("at"))<(Math.imul(((deep?1:12)),60)*60000)))){return true;
+}Worker._doing="Reading gear sales";
+let v;
+try{v=(await core.sales$3(code,(deep?((Core.slot$1(code)===0)?4:2):1),now));
+}
+catch($e48){$e48=$J.ex($e48);if($e48 instanceof $L.Exception){let e=$e48;{Worker.serious$1(e);
+return false;
+}
+}else throw $e48;}
+p.edit$0().putString$2("sales",saved.put$2(code,new $L.JSONObject().$c().put$2("v",v._price).put$2("d",v._perDay).put$2("p",v._points).put$2("at",now).put$2("ver",3).put$2("deep",deep).put$2("b",Core.bargains$5(code,v._points,v._times,Scanner.scrapNow$1(p),now))).toString$0()).apply$0();
+Worker.tell$0();
+return true;
+}
+static addRows$4(rows,pool,user,rarity){let held=Core.held$2(pool._ranking,user);
+if((held!==null)){rows.add$1(Worker.row$3(pool,held,0));
+}for(let z of Core.prizes$5(pool._ranking,user,rarity,9223372036854775807,pool._whole)){rows.add$1(Worker.row$3(pool,z._code,z._extra));
+}}
+static row$3(pool,code,extra){return new $L.JSONObject().$c().put$2("k",Scanner.key$1(pool)).put$2("i",code).put$2("d",extra).put$2("w",pool._whole).put$2("c",pool.closesAt$0()).put$2("t",((pool._battle._attacker+" vs ")+pool._battle._defender)).put$2("l",pool._battle.link$0());
+}
+}
+class Worker$Screen extends $L.Object {
+}
+class Worker$Lists extends $L.Object {
+constructor(){super();this._p=null;this._open=null;this._rows=new $L.HashMap().$c();this._reads=null;}
+$c$2(p,battles){super.$c();
+this._p=p;
+this._open=Core.pools$2(battles,0);
+let saved=new $L.JSONArray().$c(p.getString$2("snipes","[]"));
+let before=new $L.JSONObject().$c(p.getString$2("reads","{}"));
+this._reads=new $L.JSONObject().$c();
+let pools=new $L.JSONArray().$c();
+for(let pool of this._open){let k=Scanner.key$1(pool);
+pools.put$1(new $L.JSONObject().$c().put$2("k",k).put$2("c",pool.closesAt$0()));
+if(!before.has$1(k)){continue;
+}this._reads.put$2(k,before.getJSONObject$1(k));
+let mine=new $L.ArrayList().$c();
+for(let i=0;(i<saved.length$0());i++){let o=saved.getJSONObject$1(i);
+if($S.equals$1(k,o.optString$1("k"))){mine.add$1(o.put$2("c",pool.closesAt$0()));
+}}
+this._rows.put$2(k,mine);
+}
+p.edit$0().putString$2("pools",pools.toString$0()).apply$0();
+this.save$0();
+return this;}
+save$0(){let out=new $L.JSONArray().$c();
+for(let l of this._rows.values$0()){for(let o of l){out.put$1(o);
+}}this._p.edit$0().putString$2("snipes",out.toString$0()).putString$2("reads",this._reads.toString$0()).apply$0();
+}
+good$4(pool,now,rarity,strict){let o=this._reads.optJSONObject$1(Scanner.key$1(pool));
+if(((o===null)||(o.optInt$2("depth",9)>rarity))){return false;
+}let most=Core.goodFor$1((pool.closesAt$0()-now));
+return ((now-o.optLong$1("at"))<=((strict?$L.Math.min$2(60000,most):most)));
+}
+async sameDamage$3(pool,fought,own){let o=this._reads.getJSONObject$1(Scanner.key$1(pool));
+if((o.optDouble$2("fought",(-1))===fought)){return true;
+}let dealt=(await own.damage$1(pool._battle._id));
+let then=o.optDouble$2("mine",0);
+if(((then<0)||(((then===0)?(dealt>0):(!pool._whole||($L.Math.abs$1((dealt-then))>=1)))))){return false;
+}o.put$2("fought",fought);
+return true;
+}
+async read$8(c,core,user,now,within,strict,started,progress){let rarity=this._p.getInt$2("filterRarity",2);
+let fought=Scanner.fought$1(this._p);
+let own=Scanner.own$3(c,core,user);
+let need=new $L.ArrayList().$c();
+for(let pool of this._open){if(((within!==0)&&((pool.closesAt$0()-now)>(within*60000)))){continue;
+}if(!this.good$4(pool,now,rarity,strict)){need.add$1(pool);
+continue;
+}
+try{if(!(await this.sameDamage$3(pool,fought,own))){need.add$1(pool);
+}}
+catch($e49){$e49=$J.ex($e49);if($e49 instanceof Worker$Stopped){let e=$e49;{throw e;
+}
+}else if($e49 instanceof $L.IOException){let e=$e49;{need.add$1(pool);
+}
+}else throw $e49;}
+}
+let failed=0;
+let shown=$L.System.currentTimeMillis$0();
+try{for(let i=0;(i<need.size$0());i++){if(Worker.enough$1(started)){return "";
+}let pool=need.get$1(i);
+try{pool._ranking=(await core.ranking$5(pool._battle,pool._whole,user,rarity,own));
+}
+catch($e50){$e50=$J.ex($e50);if($e50 instanceof Worker$Stopped){let e=$e50;{throw e;
+}
+}else if($e50 instanceof Core$LimitReached){let e=$e50;{if(!Worker.inFront$0()){throw e;
+}failed++;
+pool._failed=true;
+}
+}else if($e50 instanceof $L.IOException){let e=$e50;{failed++;
+pool._failed=true;
+}
+}else throw $e50;}
+if(!pool._failed){(await Scanner.seen$5(c,pool,user,rarity,own));
+let l=new $L.ArrayList().$c();
+Worker.addRows$4(l,pool,user,rarity);
+this._rows.put$2(Scanner.key$1(pool),l);
+let mine=0;
+for(let e of pool._ranking){if($S.equals$1(e._user,user)){mine=(pool._whole?e._value:(-1));
+}}this._reads.put$2(Scanner.key$1(pool),new $L.JSONObject().$c().put$2("at",$L.System.currentTimeMillis$0()).put$2("depth",rarity).put$2("fought",fought).put$2("mine",mine));
+pool._ranking=null;
+}
+if((($L.System.currentTimeMillis$0()-shown)>1500)){shown=$L.System.currentTimeMillis$0();
+this.save$0();
+Worker.tell$0();
+}
+progress.at$3((i+1),need.size$0(),pool);
+}
+}
+finally{this.save$0();
+}
+if((failed===0)){this._p.edit$0().putLong$2("snipesAt",now).apply$0();
+return "";
+}
+if((failed===need.size$0())){return "Could not read the prizes. The app keeps trying.";
+}return (((failed+" of ")+need.size$0())+" prize lists could not be read, so some prizes are missing.");
+}
+}
+class Chart extends $L.View {
+constructor(){super();this._paint=new $L.Paint().$c(1);this._values=[];this._labels=[];this._bars=false;this._color=0;this._picked=(-1);this._d=0;}
+$c$1(c){super.$c(c);
+this._d=c.getResources$0().getDisplayMetrics$0().density;
+return this;}
+show$4(values,labels,bars,color){if(((values.length!==this._values.length)||(bars!==this._bars))){this._picked=(-1);
+}this._values=values;
+this._labels=labels;
+this._bars=bars;
+this._color=color;
+this.invalidate$0();
+}
+static number$1(v){let a=$L.Math.abs$1(v);
+return ((a>=1000000)?$L.String.format$2("%.2fM",[(v/1000000)]):((a>=10000)?$L.String.format$2("%.1fK",[(v/1000)]):(((a>=100)||(v===$L.Math.rint$1(v)))?$L.String.format$2("%,.0f",[v]):$L.String.format$2("%.1f",[v]))));
+}
+left$0(){return (4*this._d);
+}
+slot$0(){return (((this.getWidth$0()-(8*this._d)))/$L.Math.max$2(1,this._values.length));
+}
+onDraw$1(c){let n=this._values.length;
+let lo=1.7976931348623157E308;
+let hi=(-1.7976931348623157E308);
+for(let v of this._values){if(!$L.Double.isNaN$1(v)){lo=$L.Math.min$2(lo,v);
+hi=$L.Math.max$2(hi,v);
+}
+}if(((n===0)||(hi<lo))){return;
+}let top$=hi;
+let low=lo;
+if(this._bars){lo=$L.Math.min$2(0,lo);
+hi=$L.Math.max$2(0,hi);
+}
+if(((hi-lo)<1.0E-9)){hi=(hi+1);
+if(!this._bars){lo=(lo-1);
+}}
+let t=(24*this._d);
+let b=(this.getHeight$0()-(22*this._d));
+let x0=this.left$0();
+let s=this.slot$0();
+this._paint.setStyle$1($L.Paint$Style.STROKE);
+this._paint.setStrokeWidth$1(this._d);
+this._paint.setColor$1((-14800842));
+for(let i=0;(i<=3);i++){let y=(t+((((b-t))*i)/3));
+c.drawLine$5(x0,y,(this.getWidth$0()-(4*this._d)),y,this._paint);
+}
+this._paint.setTypeface$1($L.Typeface.create$2("sans-serif-condensed",0));
+this._paint.setTextSize$1((12*this.getResources$0().getDisplayMetrics$0().scaledDensity));
+if(this._bars){let zero=((b-((((b-t))*((0-lo)))/((hi-lo)))));
+this._paint.setStyle$1($L.Paint$Style.FILL);
+for(let i=0;(i<n);i++){if(!$L.Double.isNaN$1(this._values[i])){let y=((b-((((b-t))*((this._values[i]-lo)))/((hi-lo)))));
+let gap=$L.Math.min$2((3*this._d),(s*0.2));
+if(($L.Math.abs$1((y-zero))<this._d)){y=(zero-this._d);
+}this._paint.setColor$1(((i===this._picked)?(-1):((this._values[i]<0)?(-887189):this._color)));
+c.drawRect$5(((x0+(i*s))+gap),$L.Math.min$2(y,zero),((x0+(((i+1))*s))-gap),$L.Math.max$2(y,zero),this._paint);
+}
+}}
+else {let p=new $L.Path().$c();
+let on=false;
+let px=0;
+let py=0;
+for(let i=0;(i<n);i++){if($L.Double.isNaN$1(this._values[i])){on=false;
+continue;
+}
+let x=(x0+(((i+0.5))*s));
+let y=((b-((((b-t))*((this._values[i]-lo)))/((hi-lo)))));
+if(on){p.lineTo$2(x,y);
+}else {p.moveTo$2(x,y);
+}on=true;
+if(((i===this._picked)||(this._picked<0))){px=x;
+py=y;
+}
+}
+this._paint.setStyle$1($L.Paint$Style.STROKE);
+this._paint.setStrokeWidth$1((2*this._d));
+this._paint.setColor$1(this._color);
+c.drawPath$2(p,this._paint);
+this._paint.setStyle$1($L.Paint$Style.FILL);
+c.drawCircle$4(px,py,(4*this._d),this._paint);
+}
+this._paint.setStyle$1($L.Paint$Style.FILL);
+let chosen=(((this._picked>=0)&&(this._picked<n))&&!$L.Double.isNaN$1(this._values[this._picked]));
+this._paint.setColor$1((chosen?(-1):(-7102284)));
+c.drawText$4((chosen?((this._labels[this._picked]+": ")+Chart.number$1(this._values[this._picked])):((((this._bars?"Highest ":"High "))+Chart.number$1(top$))+((this._bars?"":(", low "+Chart.number$1(low)))))),x0,(14*this._d),this._paint);
+this._paint.setColor$1((-7102284));
+c.drawText$4(this._labels[0],x0,(this.getHeight$0()-(5*this._d)),this._paint);
+let end=this._labels[(n-1)];
+c.drawText$4(end,((this.getWidth$0()-(4*this._d))-this._paint.measureText$1(end)),(this.getHeight$0()-(5*this._d)),this._paint);
+}
+onTouchEvent$1(e){if(((e.getAction$0()!==0)||(this._values.length===0))){return super.onTouchEvent$1(e);
+}let i=$L.Math.max$2(0,$L.Math.min$2((this._values.length-1),$J.toInt(((((e.getX$0()-this.left$0()))/this.slot$0())))));
+this._picked=((i===this._picked)?(-1):i);
+this.invalidate$0();
+return true;
+}
+}
+class Cut extends $L.Drawable {
+constructor(){super();this._paint=new $L.Paint().$c(1);this._fill=0;this._line=0;this._edge=0;this._cut=0;this._width=0;}
+$c$5(fill,line,edge,cut,width){super.$c();
+this._fill=fill;
+this._line=line;
+this._edge=edge;
+this._cut=cut;
+this._width=width;
+return this;}
+draw$1(c){let b=this.getBounds$0();
+let h=(this._width/2);
+let l=(b.left+h);
+let t=(b.top+h);
+let r=(b.right-h);
+let m=(b.bottom-h);
+let k=$L.Math.min$2(this._cut,(((m-t))/2));
+let p=new $L.Path().$c();
+p.moveTo$2((l+k),t);
+p.lineTo$2(r,t);
+p.lineTo$2(r,(m-k));
+p.lineTo$2((r-k),m);
+p.lineTo$2(l,m);
+p.lineTo$2(l,(t+k));
+p.close$0();
+this._paint.setStyle$1($L.Paint$Style.FILL);
+this._paint.setColor$1(this._fill);
+c.drawPath$2(p,this._paint);
+this._paint.setStyle$1($L.Paint$Style.STROKE);
+this._paint.setStrokeWidth$1(this._width);
+this._paint.setColor$1(this._line);
+c.drawPath$2(p,this._paint);
+if((this._edge!==0)){this._paint.setStrokeWidth$1((this._width*2));
+this._paint.setColor$1(this._edge);
+c.drawLine$5(l,m,(r-k),m,this._paint);
+}
+}
+setAlpha$1(a){}
+setColorFilter$1(f){}
+getOpacity$0(){return (-3);
+}
+}
+class Core$LimitReached extends $L.IOException {
+constructor(){super();this._waitMs=0;}
+$c$1(waitMs){super.$c("Waiting for the game's request limit to reset");
+this._waitMs=waitMs;
+return this;}
+}
+class Core$NotFound extends $L.IOException {
+$c$0(){super.$c("The game has no such record");
+return this;}
+}
+class Core$KeyNeeded extends $L.IOException {
+$c$0(){super.$c("The game refused the request");
+return this;}
+}
+class Worker$Stopped extends $L.IOException {
+$c$0(){super.$c("Stopped");
+return this;}
+}
+class MainActivity extends $L.Activity {
+constructor(){super();const self$1=this;this._clock=new $L.Handler().$c();this._minute=new (class extends $L.Object {
+run$0(){self$1.render$0();
+self$1._clock.postDelayed$2(this,30000);
+}
+})().$c();this._pages=$J.arr([MainActivity._TABS.length],null);this._tabs=$J.arr([MainActivity._TABS.length],null);this._choices=new $L.ArrayList().$c();this._opened=new $L.HashSet().$c();this._list=null;this._battery=null;this._snipes=null;this._goods=null;this._planBox=null;this._factories=null;this._crafting=null;this._tiles=null;this._gearList=null;this._cases=null;this._priceList=null;this._logBox=null;this._holding=null;this._leagueBox=null;this._leagueNote=null;this._trainBox=null;this._dealBox=null;this._floorBox=null;this._missedBox=null;this._scroll=null;this._chart=null;this._current=0;this._drawn=0;this._waiting=false;this._status=null;this._strip=null;this._keyState=null;this._graphNote=null;this._loadState=null;this._playerName=null;this._maxNote=null;this._max=null;this._alertPrice=null;this._addStat=null;this._addCrit=null;this._rivals=null;this._leagueLevel=null;this._dealStat=null;this._dealCrit=null;this._dealAsk=null;this._pastedNote="";this._check=null;this._picked=new $L.HashSet().$c();}
+$c$0(){super.$c();
+return this;}
+dp$1(v){return $L.Math.round$1((v*this.getResources$0().getDisplayMetrics$0().density));
+}
+text$3(s,size,color){let t=new $L.TextView().$c(this);
+t.setText$1(s);
+t.setTextSize$1(size);
+t.setTextColor$1(color);
+return t;
+}
+label$3(s,size,color){let t=this.text$3($S.toUpperCase$0(s),size,color);
+t.setTypeface$1($L.Typeface.create$2("sans-serif-condensed",1));
+t.setLetterSpacing$1(0.04);
+t.setSingleLine$0();
+t.setEllipsize$1($L.TextUtils$TruncateAt.END);
+return t;
+}
+number$3(s,size,color){let t=this.text$3(s,size,color);
+t.setTypeface$1($L.Typeface.create$2("monospace",1));
+t.setSingleLine$0();
+return t;
+}
+box$3(fill,line,edge){return new Cut().$c$5(fill,line,edge,this.dp$1(6),this.dp$1(1));
+}
+column$0(){let l=new $L.LinearLayout().$c(this);
+l.setOrientation$1(1);
+return l;
+}
+across$0(){let l=new $L.LinearLayout().$c(this);
+l.setGravity$1(16);
+return l;
+}
+static share$1(weight){return new $L.LinearLayout$LayoutParams().$c(0,(-2),weight);
+}
+below$1(top$){let p=new $L.LinearLayout$LayoutParams().$c((-1),(-2));
+p.topMargin=this.dp$1(top$);
+return p;
+}
+panel$3(parent$,title,color){let l=this.column$0();
+l.setBackground$1(this.box$3((-16052458),(-14800842),0));
+l.setPadding$4(this.dp$1(12),this.dp$1(10),this.dp$1(12),this.dp$1(12));
+parent$.addView$2(l,this.below$1(10));
+if((title!==null)){let head=this.across$0();
+let tick=new $L.View().$c(this);
+tick.setBackgroundColor$1(color);
+let tp=new $L.LinearLayout$LayoutParams().$c(this.dp$1(4),this.dp$1(14));
+tp.rightMargin=this.dp$1(8);
+head.addView$2(tick,tp);
+head.addView$2(this.label$3(title,15,(-1643534)),MainActivity.share$1(1));
+l.addView$1(head);
+this.line$3(l,8,4);
+}
+return l;
+}
+line$3(parent$,above,under){let v=new $L.View().$c(this);
+v.setBackgroundColor$1((-14800842));
+let p=new $L.LinearLayout$LayoutParams().$c((-1),$L.Math.max$2(1,this.dp$1(1)));
+p.topMargin=this.dp$1(above);
+p.bottomMargin=this.dp$1(under);
+parent$.addView$2(v,p);
+}
+note$3(parent$,s,color){parent$.addView$2(this.text$3(s,13,color),this.below$1(6));
+}
+button$2(s,l){let b=new $L.Button().$c(this);
+b.setText$1($S.toUpperCase$0(s));
+b.setTextSize$1(13);
+b.setTextColor$1((-1643534));
+b.setTypeface$1($L.Typeface.create$2("sans-serif-condensed",1));
+b.setBackground$1(this.box$3((-15591132),(-13417894),0));
+b.setMinHeight$1(this.dp$1(48));
+b.setMinimumHeight$1(this.dp$1(48));
+b.setMinWidth$1(0);
+b.setMinimumWidth$1(0);
+b.setPadding$4(this.dp$1(12),0,this.dp$1(12),0);
+b.setStateListAnimator$1(null);
+b.setOnClickListener$1(l);
+return b;
+}
+field$5(value,hint,about,digits,got){const self$1=this;let e=new $L.EditText().$c(this);
+e.setInputType$1(2);
+e.setFilters$1([new $L.InputFilter$LengthFilter().$c(digits)]);
+if((value>0)){e.setText$1($L.String.valueOf$1(value));
+}this.style$3(e,hint,about);
+if((got!==null)){e.addTextChangedListener$1(new (class extends $L.Object {
+beforeTextChanged$4(s,a,b,c){}
+onTextChanged$4(s,a,b,c){}
+afterTextChanged$1(s){let v=0;
+try{v=$L.Integer.parseInt$1($S.trim$0(s.toString$0()));
+}
+catch($e51){$e51=$J.ex($e51);if($e51 instanceof $L.NumberFormatException){let ignored=$e51;{}
+}else throw $e51;}
+got.changed$1(v);
+}
+})().$c());
+}return e;
+}
+style$3(e,hint,about){e.setTextSize$1(15);
+e.setTextColor$1((-1643534));
+e.setHint$1(hint);
+e.setHintTextColor$1((-7102284));
+e.setBackground$1(this.box$3((-16381940),(-14800842),0));
+e.setPadding$4(this.dp$1(10),0,this.dp$1(10),0);
+e.setMinHeight$1(this.dp$1(48));
+e.setSingleLine$0();
+e.setImeOptions$1(6);
+e.setContentDescription$1(about);
+}
+row$3(parent$,name$,field){let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(52));
+r.addView$2(this.text$3(name$,15,(-1643534)),MainActivity.share$1(1));
+r.addView$2(field,new $L.LinearLayout$LayoutParams().$c(this.dp$1(150),(-2)));
+parent$.addView$2(r,this.below$1(4));
+}
+named$2(name$,field){let l=this.column$0();
+l.addView$1(this.label$3(name$,12,(-7102284)));
+l.addView$2(field,this.below$1(2));
+return l;
+}
+choose$8(parent$,name$,names,values,key,start,colors,then){const self$1=this;let p=Scanner.prefs$1(this);
+let r=this.across$0();
+if((name$!==null)){r.addView$2(this.label$3(name$,12,(-7102284)),new $L.LinearLayout$LayoutParams().$c(this.dp$1(56),(-2)));
+}let all=$J.arr([names.length],null);
+for(let i=0;(i<names.length);i++){let value=values[i];
+let t=this.label$3(names[i],13,(-7102284));
+t.setGravity$1(17);
+t.setMinHeight$1(this.dp$1(44));
+t.setContentDescription$1(((((name$===null)?"":(name$+": ")))+names[i]));
+t.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){if((p.getInt$2(key,start)===value)){return;
+}p.edit$0().putInt$2(key,value).apply$0();
+self$1.render$0();
+if((then!==null)){then.run$0();
+}}
+})().$c());
+let lp=MainActivity.share$1(1);
+if((i>0)){lp.leftMargin=this.dp$1(4);
+}r.addView$2(t,lp);
+all[i]=t;
+}
+parent$.addView$2(r,this.below$1(6));
+let paint=new (class extends $L.Object {
+run$0(){let v=p.getInt$2(key,start);
+for(let i=0;(i<all.length);i++){let on=(values[i]===v);
+let color=((colors.length===1)?colors[0]:colors[i]);
+all[i].setTextColor$1((on?color:(-7102284)));
+all[i].setBackground$1((on?self$1.box$3((((color&16777215))|637534208),color,color):self$1.box$3((-16381940),(-14800842),0)));
+all[i].setSelected$1(on);
+}
+}
+})().$c();
+this._choices.add$1(paint);
+paint.run$0();
+}
+spinner$4(items,selected,key,values){const self$1=this;let s=new $L.Spinner().$c(this);
+let a=new $L.ArrayAdapter().$c(this,17367048,items);
+a.setDropDownViewResource$1(17367049);
+s.setAdapter$1(a);
+s.setSelection$1(selected);
+s.setOnItemSelectedListener$1(new (class extends $L.Object {
+onItemSelected$4(p,v,pos,id){let value=((values===null)?pos:values[pos]);
+let sp=Scanner.prefs$1(self$1);
+if((sp.contains$1(key)&&(sp.getInt$2(key,0)===value))){return;
+}let first=!sp.contains$1(key);
+sp.edit$0().putInt$2(key,value).apply$0();
+if(!first){self$1.settingsChanged$0();
+}}
+onNothingSelected$1(p){}
+})().$c());
+return s;
+}
+settingsChanged$0(){Scanner.prefs$1(this).edit$0().remove$1("alerted").apply$0();
+if(Scanner.any$1(this)){Scanner.schedule$2(this,($L.System.currentTimeMillis$0()+5000));
+}}
+onCreate$1(b){const self$1=this;super.onCreate$1(b);
+let p=Scanner.prefs$1(this);
+Scanner.channel$1(this);
+let root=this.column$0();
+root.setBackgroundColor$1((-16381940));
+root.setFocusableInTouchMode$1(true);
+let bar=new $L.LinearLayout().$c(this);
+bar.setPadding$4(this.dp$1(6),this.dp$1(6),this.dp$1(6),this.dp$1(6));
+for(let i=0;(i<MainActivity._TABS.length);i++){let n=i;
+this._tabs[i]=this.label$3(MainActivity._TABS[i],11,(-7102284));
+this._tabs[i].setGravity$1(17);
+this._tabs[i].setMinHeight$1(this.dp$1(48));
+this._tabs[i].setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){self$1.tab$1(n);
+}
+})().$c());
+let lp=MainActivity.share$1(MainActivity._TAB_WIDTH[i]);
+if((i>0)){lp.leftMargin=this.dp$1(3);
+}this._tabs[i].setContentDescription$1(((i===6)?"Settings":((i===5)?"Economy":MainActivity._TABS[i])));
+bar.addView$2(this._tabs[i],lp);
+this._pages[i]=this.column$0();
+}
+root.addView$1(bar);
+let top$=this.across$0();
+top$.setPadding$4(this.dp$1(10),0,this.dp$1(6),this.dp$1(4));
+let said=this.column$0();
+this._strip=this.text$3("",14,(-1643534));
+this._strip.setTypeface$1($L.Typeface.create$2("sans-serif-condensed",1));
+said.addView$1(this._strip);
+this._status=this.text$3("",12,(-7102284));
+this._status.setMaxLines$1(3);
+said.addView$1(this._status);
+top$.addView$2(said,MainActivity.share$1(1));
+this._check=this.button$2("Refresh",new (class extends $L.Object {
+onClick$1(v){self$1.save$0();
+self$1.reread$1(true);
+}
+})().$c());
+top$.addView$2(this._check,new $L.LinearLayout$LayoutParams().$c((-2),(-2)));
+root.addView$1(top$);
+this.line$3(root,2,0);
+this._scroll=new $L.ScrollView().$c(this);
+let all=this.column$0();
+all.setPadding$4(this.dp$1(10),0,this.dp$1(10),this.dp$1(28));
+for(let page of this._pages){all.addView$1(page);
+}this._scroll.addView$1(all);
+root.addView$2(this._scroll,new $L.LinearLayout$LayoutParams().$c((-1),0,1));
+this.buildSnipes$1(p);
+this._list=this.column$0();
+this._pages[1].addView$1(this._list);
+this.buildLeague$1(p);
+this.buildGear$1(p);
+this.buildGrowth$0();
+this._factories=this.column$0();
+this._goods=this.column$0();
+this._pages[5].addView$1(this._factories);
+this.buildTrainer$1(p);
+this.buildPriceAlerts$1(p);
+this._pages[5].addView$1(this._goods);
+this.buildSettings$1(p);
+this.setContentView$1(root);
+this.tab$1(0);
+if((($L.Build$VERSION.SDK_INT>=33)&&(this.checkSelfPermission$1("android.permission.POST_NOTIFICATIONS")!==0))){this.requestPermissions$2(["android.permission.POST_NOTIFICATIONS"],1);
+}if(Scanner.any$1(this)){Scanner.backup$1(this);
+}Scanner.planLoads$1(this);
+this.render$0();
+if((p.getString$2("userId",null)===null)){this.askName$1(null);
+}}
+buildSnipes$1(p){const self$1=this;this._battery=this.panel$3(this._pages[0],"Battery saving is on",(-887189));
+this.note$3(this._battery,"Your phone may hold back background loading and alerts. Set this app's battery use to Unrestricted.",(-1643534));
+let two=this.across$0();
+two.addView$2(this.button$2("Open settings",new (class extends $L.Object {
+onClick$1(v){self$1.appSettings$0();
+}
+})().$c()),MainActivity.share$1(1));
+let gap=MainActivity.share$1(1);
+gap.leftMargin=this.dp$1(8);
+two.addView$2(this.button$2("Not now",new (class extends $L.Object {
+onClick$1(v){p.edit$0().putBoolean$2("batteryHidden",true).apply$0();
+self$1.render$0();
+}
+})().$c()),gap);
+this._battery.addView$2(two,this.below$1(8));
+let reread=new (class extends $L.Object {
+run$0(){self$1.reread$1(false);
+}
+})().$c();
+this._holding=this.column$0();
+this._pages[0].addView$1(this._holding);
+let f=this.panel$3(this._pages[0],null,0);
+if(!p.contains$1("lighter")){p.edit$0().putBoolean$2("lighter",true).putInt$2("filterCloses",60).apply$0();
+}let known=false;
+for(let v of MainActivity._CLOSES){known=!!(known|(v===p.getInt$2("filterCloses",60)));
+}if(!known){p.edit$0().putInt$2("filterCloses",60).apply$0();
+}this.choose$8(f,"Prizes",["Any","Rare+","Epic+","Leg+","Myth"],[2,3,4,5,6],"filterRarity",2,[(-1643534),(-10836491),(-4160260),(-1001909),(-887189)],reread);
+this.choose$8(f,"Closes",["Any","5m","15m","30m","1h"],MainActivity._CLOSES,"filterCloses",60,[(-1001909)],reread);
+this.choose$8(f,"Sort",["Value","Least dmg","Soonest"],[0,1,2],"filterSort",0,[(-1001909)],null);
+let boxes=this.across$0();
+let right=MainActivity.share$1(1);
+right.leftMargin=this.dp$1(8);
+boxes.addView$2(this.named$2("Most damage",this.field$5(p.getInt$2("filterDamage",0),"No limit","Most damage needed",9,new (class extends $L.Object {
+changed$1(v){p.edit$0().putInt$2("filterDamage",v).apply$0();
+self$1.renderSnipes$2(p,Scanner.player$1(p));
+}
+})().$c())),MainActivity.share$1(1));
+boxes.addView$2(this.named$2("Health to spend",this.field$5(p.getInt$2("planHealth",0),"What I have","Health to spend",4,new (class extends $L.Object {
+changed$1(v){p.edit$0().putInt$2("planHealth",v).apply$0();
+self$1.renderSnipes$2(p,Scanner.player$1(p));
+}
+})().$c())),right);
+f.addView$2(boxes,this.below$1(8));
+let plan=this.panel$3(this._pages[0],"Best plan for your health",(-12723049));
+this._planBox=this.column$0();
+plan.addView$1(this._planBox);
+this._snipes=this.column$0();
+this._pages[0].addView$1(this._snipes);
+}
+buildGrowth$0(){this._tiles=this.column$0();
+this._pages[4].addView$1(this._tiles);
+let l=this.panel$3(this._pages[4],"Snipe profit",(-1001909));
+this.choose$8(l,null,["Today","24 h","7 days","30 days","All"],[(-1),1,7,30,0],"logDays",7,[(-1001909)],null);
+this._logBox=this.column$0();
+l.addView$1(this._logBox);
+let g=this.panel$3(this._pages[4],"Growth",(-12723049));
+this.choose$8(g,null,["Income","Worth","Damage","XP","Works"],[0,1,2,3,4],"graph",0,MainActivity._GRAPH_COLOR,null);
+this.choose$8(g,null,["24 h","7 days","30 days","All"],[1,7,30,0],"graphDays",7,[(-1643534)],null);
+this._chart=new Chart().$c$1(this);
+g.addView$2(this._chart,new $L.LinearLayout$LayoutParams().$c((-1),this.dp$1(210)));
+this._graphNote=this.text$3("",13,(-7102284));
+g.addView$2(this._graphNote,this.below$1(6));
+}
+buildSettings$1(p){const self$1=this;let page=this._pages[6];
+let who=this.panel$3(page,"Player",(-10836491));
+this._playerName=this.text$3("",16,(-1643534));
+who.addView$1(this._playerName);
+who.addView$2(this.button$2("Change player",new (class extends $L.Object {
+onClick$1(v){self$1.askName$1(null);
+}
+})().$c()),this.below$1(8));
+let load=this.panel$3(page,"Load data while the app is closed",(-12723049));
+this.choose$8(load,null,["Off","Wi-Fi only","Wi-Fi and data"],[0,1,2],"load",1,[(-12723049)],new (class extends $L.Object {
+run$0(){Scanner.planLoads$1(self$1);
+}
+})().$c());
+this.note$3(load,"About every 15 minutes the app slowly reads what needs it: prizes, your battles, factories and figures. Android decides the exact times and waits longer while the phone sleeps.",(-7102284));
+this._loadState=this.text$3("",13,(-1643534));
+load.addView$2(this._loadState,this.below$1(6));
+let set=this.panel$3(page,"Alerts",(-1001909));
+this.row$3(set,"Before battles close",this.toggle$3("on",true,"Tell me before battles close"));
+this.row$3(set,"When a prize I hold is in danger or lost",this.toggle$3("slip",true,"Tell me when a prize I hold is in danger or lost"));
+this.row$3(set,"When I may lose, or lose, my league place",this.toggle$3("league",true,"Tell me when I may lose or lose my league place"));
+this.row$3(set,"When a bar is about to fill",this.toggle$3("barsFull",true,"Tell me when health, energy or hunger is about to fill"));
+this.row$3(set,"When factory storage fills",this.toggle$3("storageFull",true,"Tell me two hours before factory storage is full"));
+this.row$3(set,"When steel or another good starts to beat its raw material",this.toggle$3("flip",true,"Tell me when a finished good starts or stops beating its raw material"));
+this.line$3(set,6,2);
+let leadNames=$J.arr([MainActivity._LEADS.length],null);
+let li=2;
+for(let i=0;(i<MainActivity._LEADS.length);i++){leadNames[i]=(MainActivity._LEADS[i]+" min");
+if((MainActivity._LEADS[i]===p.getInt$2("lead",20))){li=i;
+}}
+this.row$3(set,"How long before closing",this.spinner$4(leadNames,li,"lead",MainActivity._LEADS));
+this._max=this.field$5(p.getInt$2("hits",5),"5","Most hits I will spend",3,null);
+this.row$3(set,"Most hits I will spend",this._max);
+this._maxNote=this.text$3("",12,(-7102284));
+set.addView$1(this._maxNote);
+this.row$3(set,"Lowest prize",this.spinner$4(["Uncommon","Rare","Epic","Legendary","Mythic"],(p.getInt$2("rarity",2)-2),"rarity",[2,3,4,5,6]));
+this.row$3(set,"Quiet hours",this.spinner$4(["Off","23:00 to 07:00","00:00 to 08:00","01:00 to 09:00"],p.getInt$2("quiet",0),"quiet",null));
+let test=this.button$2("Send a test alert",null);
+test.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){let c=self$1;
+if((($L.Build$VERSION.SDK_INT>=33)&&(self$1.checkSelfPermission$1("android.permission.POST_NOTIFICATIONS")!==0))){$L.Toast.makeText$3(c,"Notifications are blocked. Allow them for Loot Alerts in the app settings.",1).show$0();
+self$1.open$1(new $L.Intent().$c("android.settings.APPLICATION_DETAILS_SETTINGS",$L.Uri.parse$1(("package:"+self$1.getPackageName$0()))));
+return;
+}
+let link="https://app.warera.io";
+try{link=new $L.JSONArray().$c(p.getString$2("list","[]")).getJSONObject$1(0).getString$1("l");
+}
+catch($e52){$e52=$J.ex($e52);if($e52 instanceof $L.JSONException){let ignored=$e52;{}
+}else throw $e52;}
+Scanner.show$8(c,"closing",7,"Test alert","Tap to open the battle that closes next","Real alerts name the prize and the damage needed.",link,(10*60000));
+}
+})().$c());
+set.addView$2(test,this.below$1(8));
+let keys=this.panel$3(page,"API key (optional)",(-4160260));
+this.note$3(keys,"Reads real gear sales, and your own records of gear won, bought, crafted, sold and scrapped. It may also raise the request limit. It stays on this phone and is sent only to War Era.",(-7102284));
+let key=new $L.EditText().$c(this);
+key.setInputType$1(((1|128)|524288));
+this.style$3(key,"Paste your key","API key");
+key.setSaveEnabled$1(false);
+keys.addView$2(key,this.below$1(8));
+let keyRow=this.across$0();
+let saveKey=this.button$2("Test and save",null);
+let dropKey=this.button$2("Remove key",null);
+keyRow.addView$2(saveKey,MainActivity.share$1(1));
+let gap=MainActivity.share$1(1);
+gap.leftMargin=this.dp$1(8);
+keyRow.addView$2(dropKey,gap);
+keys.addView$2(keyRow,this.below$1(8));
+this._keyState=this.text$3("",14,(-1643534));
+keys.addView$2(this._keyState,this.below$1(6));
+dropKey.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){p.edit$0().remove$1("apiKey").remove$1("sales").apply$0();
+Scanner.useKey$1(p);
+key.setText$1("");
+self$1.render$0();
+}
+})().$c());
+saveKey.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){const self$2=this;let k=$S.trim$0(key.getText$0().toString$0());
+if(!Core.validKey$1(k)){self$1._keyState.setText$1("That does not look like a key. Copy it again from the game.");
+return;
+}
+saveKey.setEnabled$1(false);
+self$1._keyState.setText$1("Testing the key\u2026");
+new $L.Thread().$c(new (class extends $L.Object {
+async run$0(){const self$3=this;let said;
+Core._apiKey=k;
+Core._keyRefused=false;
+try{(await new Core().$c$1(Core._NET).sales$2("gun",$L.System.currentTimeMillis$0()));
+if(Core._keyRefused){throw new Core$KeyNeeded().$c$0();
+}p.edit$0().putString$2("apiKey",k).putBoolean$2("pastWanted",true).apply$0();
+said=null;
+}
+catch($e53){$e53=$J.ex($e53);if($e53 instanceof Core$KeyNeeded){let e=$e53;{said="The game refused this key, so it was not saved.";
+}
+}else if($e53 instanceof $L.Exception){let e=$e53;{said="Could not test the key, so it was not saved. Check your connection and try again.";
+}
+}else throw $e53;}
+Scanner.useKey$1(p);
+let message=said;
+self$1.runOnUiThread$1(new (class extends $L.Object {
+run$0(){saveKey.setEnabled$1(true);
+if((message===null)){key.setText$1("");
+self$1.render$0();
+self$1.reread$1(false);
+}
+else {self$1._keyState.setText$1(message);
+}}
+})().$c());
+}
+})().$c()).start$0();
+}
+})().$c());
+let gear=this.panel$3(page,"Gear prices, in coins",(-1001909));
+this.note$3(gear,"Used to sort snipes by value when there is no real sale price. The simulator shows current prices in Battle, Chase.",(-7102284));
+for(let k=2;(k<=6);k++){let rarity=k;
+this.row$3(gear,Core._RARITY[k],this.field$5(Scanner.gearPrice$2(p,k),"Unknown",(Core._RARITY[k]+" price"),6,new (class extends $L.Object {
+changed$1(v){p.edit$0().putInt$2(("gear"+rarity),v).apply$0();
+}
+})().$c()));
+}
+gear.addView$2(this.button$2("Open the simulator",new (class extends $L.Object {
+onClick$1(v){self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1("https://sim.warera.app/battleintel")));
+}
+})().$c()),this.below$1(8));
+let about=this.panel$3(page,"About these numbers",(-7102284));
+this.note$3(about,"Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer. Closing times are the earliest possible: a round runs longer if the losing side scores. Your growth history is kept only on this phone, and removing the app deletes it.",(-7102284));
+this.note$3(about,"Loot Alerts is unofficial. It uses the game's public data and never signs in.",(-7102284));
+about.addView$2(this.button$2("Battery and app settings",new (class extends $L.Object {
+onClick$1(v){self$1.appSettings$0();
+}
+})().$c()),this.below$1(8));
+}
+toggle$3(key,start,about){const self$1=this;let p=Scanner.prefs$1(this);
+let sw=new $L.Switch().$c(this);
+sw.setMinHeight$1(this.dp$1(48));
+sw.setContentDescription$1(about);
+sw.setChecked$1(p.getBoolean$2(key,start));
+sw.setOnCheckedChangeListener$1(new (class extends $L.Object {
+onCheckedChanged$2(v,on){p.edit$0().putBoolean$2(key,on).apply$0();
+if(Scanner.any$1(self$1)){Scanner.start$1(self$1);
+}else {Scanner.stop$1(self$1);
+}self$1.render$0();
+}
+})().$c());
+return sw;
+}
+appSettings$0(){this.open$1(new $L.Intent().$c("android.settings.APPLICATION_DETAILS_SETTINGS",$L.Uri.parse$1(("package:"+this.getPackageName$0()))));
+}
+open$1(i){try{this.startActivity$1(i);
+}
+catch($e54){$e54=$J.ex($e54);if($e54 instanceof $L.ActivityNotFoundException){let e=$e54;{$L.Toast.makeText$3(this,"No app can open this",1).show$0();
+}
+}else throw $e54;}
+}
+opens$1(link){const self$1=this;return new (class extends $L.Object {
+onClick$1(v){self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(link)));
+}
+})().$c();
+}
+save$0(){let p=Scanner.prefs$1(this);
+let m;
+try{m=$L.Math.max$2(1,$L.Math.min$2(999,$L.Integer.parseInt$1($S.trim$0(this._max.getText$0().toString$0()))));
+}
+catch($e55){$e55=$J.ex($e55);if($e55 instanceof $L.NumberFormatException){let e=$e55;{m=5;
+}
+}else throw $e55;}
+if((m!==p.getInt$2("hits",5))){p.edit$0().putInt$2("hits",m).apply$0();
+this.settingsChanged$0();
+}
+this._max.setText$1($L.String.valueOf$1(m));
+}
+askName$1(problem){const self$1=this;let in$=new $L.EditText().$c(this);
+in$.setSingleLine$0();
+in$.setInputType$1((1|524288));
+in$.setText$1(Scanner.prefs$1(this).getString$2("name",""));
+in$.setHint$1("Exactly as in the game");
+in$.setSelection$1(in$.length$0());
+in$.setContentDescription$1("Your name in the game");
+let box=new $L.FrameLayout().$c(this);
+box.setPadding$4(this.dp$1(20),this.dp$1(8),this.dp$1(20),0);
+box.addView$1(in$);
+new $L.AlertDialog$Builder().$c(this).setTitle$1("Your name in the game").setMessage$1(((problem===null)?"The app reads your public stats to work out how much damage and how many hits each prize needs.":problem)).setView$1(box).setNegativeButton$2("Cancel",null).setPositiveButton$2("Find me",new (class extends $L.Object {
+onClick$2(d,w){let name$=$S.trim$0(in$.getText$0().toString$0());
+if(($S.length$0(name$)<3)){self$1.askName$1("Type at least 3 letters.");
+}else {self$1.find$1(name$);
+}}
+})().$c()).show$0();
+}
+find$1(name$){const self$1=this;this._status.setText$1((("Looking for "+name$)+"\u2026"));
+new $L.Thread().$c(new (class extends $L.Object {
+async run$0(){const self$2=this;let got=null;
+try{got=(await new Core().$c$1(Core._NET).findPlayers$1(name$));
+}
+catch($e56){$e56=$J.ex($e56);if($e56 instanceof $L.Exception){let ignored=$e56;{}
+}else throw $e56;}
+let found=got;
+self$1.runOnUiThread$1(new (class extends $L.Object {
+run$0(){if((self$1.isFinishing$0()||self$1.isDestroyed$0())){return;
+}self$1.render$0();
+if((found===null)){self$1.askName$1("Could not reach the game. Check your connection and try again.");
+}else if(found.isEmpty$0()){self$1.askName$1((("No player found called "+name$)+"."));
+}else if(((found.size$0()===1)&&$S.equalsIgnoreCase$1(found.get$1(0)[1],name$))){self$1.use$1(found.get$1(0));
+}else {self$1.choose$1(found);
+}}
+})().$c());
+}
+})().$c()).start$0();
+}
+choose$1(found){const self$1=this;let names=$J.arr([found.size$0()],null);
+for(let i=0;(i<names.length);i++){names[i]=found.get$1(i)[1];
+}new $L.AlertDialog$Builder().$c(this).setTitle$1("Which one is you?").setItems$2(names,new (class extends $L.Object {
+onClick$2(d,i){self$1.use$1(found.get$1(i));
+}
+})().$c()).setNegativeButton$2("Try another name",new (class extends $L.Object {
+onClick$2(d,w){self$1.askName$1(null);
+}
+})().$c()).show$0();
+}
+use$1(player){Scanner.prefs$1(this).edit$0().putString$2("userId",player[0]).putString$2("name",player[1]).remove$1("player").remove$1("alerted").remove$1("list").remove$1("snipes").remove$1("reads").remove$1("snipesAt").remove$1("factories").remove$1("factoriesAt").remove$1("own").remove$1("holds").remove$1("watched").remove$1("toldFull").remove$1("worn").remove$1("wornAt").remove$1("pools").putBoolean$2("pastWanted",true).apply$0();
+this.render$0();
+this.reread$1(false);
+}
+reread$1(hard){if((Scanner.prefs$1(this).getString$2("userId",null)===null)){this.askName$1(null);
+return;
+}
+Worker.wake$1(hard);
+}
+changed$0(){const self$1=this;{if(this._waiting){return;
+}this._waiting=true;
+}
+this.runOnUiThread$1(new (class extends $L.Object {
+run$0(){const self$2=this;let since=($L.System.currentTimeMillis$0()-self$1._drawn);
+let now=new (class extends $L.Object {
+run$0(){{self$1._waiting=false;
+}
+if((!self$1.isFinishing$0()&&!self$1.isDestroyed$0())){self$1.render$0();
+}}
+})().$c();
+if((since>=1200)){now.run$0();
+}else {self$1.said$0();
+self$1._clock.postDelayed$2(now,(1200-since));
+}
+}
+})().$c());
+}
+onPause$0(){super.onPause$0();
+this._clock.removeCallbacks$1(this._minute);
+this.save$0();
+Worker.close$2(this,this);
+}
+onResume$0(){super.onResume$0();
+this._clock.postDelayed$2(this._minute,30000);
+this.render$0();
+Worker.open$2(this,this);
+}
+tab$1(n){let moved=(this._current!==n);
+this._current=n;
+Worker._leagueFirst=(n===2);
+for(let i=0;(i<MainActivity._TABS.length);i++){this._pages[i].setVisibility$1(((i===n)?0:8));
+let color=MainActivity._TAB_COLOR[i];
+this._tabs[i].setTextColor$1(((i===n)?color:(-7102284)));
+this._tabs[i].setBackground$1(((i===n)?this.box$3((((color&16777215))|637534208),color,color):this.box$3((-16052458),(-14800842),0)));
+this._tabs[i].setSelected$1((i===n));
+}
+this.page$0();
+if(moved){this._scroll.scrollTo$2(0,0);
+}}
+page$0(){let p=Scanner.prefs$1(this);
+if((this._current===0)){this.renderSnipes$2(p,Scanner.player$1(p));
+}else if((this._current===1)){this.renderBattles$1(p);
+}else if((this._current===2)){this.renderLeague$1(p);
+}else if((this._current===3)){this.renderGear$1(p);
+this.renderFloors$1(p);
+this.renderDeal$1(p);
+this.renderMissed$1(p);
+this.renderCases$1(p);
+this.renderCrafting$1(p);
+}
+else if((this._current===4)){this.renderGrowth$1(p);
+this.renderLog$1(p);
+}
+else if((this._current===5)){this.renderFactories$1(p);
+this.renderTrainer$1(p);
+this.renderPriceAlerts$1(p);
+this.renderGoods$1(p);
+}
+else {this.renderSettings$1(p);
+}}
+render$0(){this._drawn=$L.System.currentTimeMillis$0();
+let p=Scanner.prefs$1(this);
+let pm=this.getSystemService$1("power");
+this._battery.setVisibility$1(((pm.isIgnoringBatteryOptimizations$1(this.getPackageName$0())||p.getBoolean$2("batteryHidden",false))?8:0));
+for(let r of this._choices){r.run$0();
+}let me=Scanner.player$1(p);
+let now=$L.System.currentTimeMillis$0();
+if((p.getString$2("userId",null)===null)){this._strip.setText$1("Who are you in the game?");
+}else if((me===null)){this._strip.setText$1(p.getString$2("name",""));
+}else {let n=me.hitsAt$1(now);
+let s=new $L.SpannableStringBuilder().$c();
+MainActivity.part$3(s,((($L.Math.round$1(me.healthAt$1(now))+"/")+$L.Math.round$1(me._maxHealth))+" HP"),(-12723049));
+MainActivity.part$3(s,(n+(((n===1)?" HIT":" HITS"))),(-1001909));
+MainActivity.part$3(s,(Core.brief$1($L.Math.round$1(me.damageAt$1(now)))+" DMG"),(-887189));
+this._maxNote.setText$1(((("For you about "+Core.need$1($L.Math.round$1((p.getInt$2("hits",5)*me.perHit$0()))))+" damage. ")+me.spread$0()));
+if((me._bars[1]!==null)){MainActivity.part$3(s,($L.Math.round$1(me.barAt$2(1,now))+" EN"),(-10836491));
+}this._strip.setText$1(s);
+}
+this.said$0();
+this.page$0();
+}
+said$0(){let p=Scanner.prefs$1(this);
+let doing=Worker._doing;
+let last=p.getLong$2("last",0);
+let next=p.getLong$2("next",0);
+this._status.setText$1((!$S.isEmpty$0(doing)?doing:((last===0)?p.getString$2("status",""):(("Battles read at "+Scanner.time$1(last))+((!Scanner.any$1(this)?". Alerts are off":((next>$L.System.currentTimeMillis$0())?(". Next alert check at "+Scanner.time$1(next)):"")))))));
+}
+static part$3(s,text,color){if((s.length$0()>0)){s.append$1("   ");
+}let from=s.length$0();
+s.append$1(text);
+s.setSpan$4(new $L.ForegroundColorSpan().$c(color),from,s.length$0(),0);
+}
+static left$1(ms){let m=$J.div(ms,60000);
+return ((m<1)?"NOW":((m>=60)?(((($J.div(m,60))+"h ")+((m%60)))+"m"):(m+"m")));
+}
+static cap$1(s){return ($S.toUpperCase$0($S.substring$2(s,0,1))+$S.substring$1(s,1));
+}
+renderSnipes$2(p,me){const self$1=this;if((this._current!==0)){return;
+}this._snipes.removeAllViews$0();
+this._planBox.removeAllViews$0();
+this._holding.removeAllViews$0();
+if((me!==null)){this.renderHolds$2(p,me);
+}let problem=p.getString$2("badSnipes","");
+if(!$S.isEmpty$0(problem)){this.note$3(this._snipes,problem,(-887189));
+}if(((me===null)||!p.contains$1("snipes"))){if($S.isEmpty$0(problem)){this.note$3(this._snipes,"Prizes appear here as they load.",(-1643534));
+}return;
+}
+let now=$L.System.currentTimeMillis$0();
+let rarity=p.getInt$2("filterRarity",2);
+let within=p.getInt$2("filterCloses",60);
+let most=p.getInt$2("filterDamage",0);
+let sort=p.getInt$2("filterSort",0);
+let reach=new $L.ArrayList().$c();
+let far=new $L.ArrayList().$c();
+let held=new $L.ArrayList().$c();
+let reads;
+let unread=0;
+try{reads=new $L.JSONObject().$c(p.getString$2("reads","{}"));
+let pools=new $L.JSONArray().$c(p.getString$2("pools","[]"));
+for(let i=0;(i<pools.length$0());i++){let o=pools.getJSONObject$1(i);
+let r=reads.optJSONObject$1(o.getString$1("k"));
+let left=(o.getLong$1("c")-now);
+if((((left>0)&&(((within===0)||(left<=(within*60000)))))&&(((r===null)||(r.optInt$2("depth",9)>rarity))))){unread++;
+}}
+let a=new $L.JSONArray().$c(p.getString$2("snipes","[]"));
+for(let i=0;(i<a.length$0());i++){let o=a.getJSONObject$1(i);
+let left=(o.getLong$1("c")-now);
+if((((left<((-2)*60000))||(Core.rarity$1(o.getString$1("i"))<rarity))||(((within>0)&&(left>(within*60000)))))){continue;
+}if((o.getLong$1("d")===0)){held.add$1(o);
+}else if(((most>0)&&(o.getLong$1("d")>most))){continue;
+}else if((me.hitsFor$1(o.getLong$1("d"))<=me.hitsAt$1(o.getLong$1("c")))){reach.add$1(o);
+}else {far.add$1(o);
+}}
+}
+catch($e57){$e57=$J.ex($e57);if($e57 instanceof $L.JSONException){let e=$e57;{return;
+}
+}else throw $e57;}
+let order=new (class extends $L.Object {
+compare$2(x,y){if((sort===2)){return $L.Long.compare$2(x.optLong$1("c"),y.optLong$1("c"));
+}if((sort===0)){let k=$L.Double.compare$2((Scanner.worth$2(p,y.optString$1("i"))/me.hitsFor$1(y.optLong$1("d"))),(Scanner.worth$2(p,x.optString$1("i"))/me.hitsFor$1(x.optLong$1("d"))));
+if((k!==0)){return k;
+}}
+return $L.Long.compare$2(x.optLong$1("d"),y.optLong$1("d"));
+}
+})().$c();
+$L.Collections.sort$2(reach,order);
+$L.Collections.sort$2(far,order);
+let open$=new $L.ArrayList().$c(reach);
+open$.addAll$1(far);
+this.renderPlan$4(p,me,open$,held);
+if((unread>0)){this.note$3(this._snipes,((unread+(((unread===1)?" prize list is":" prize lists are")))+" not read yet."),(-1001909));
+}this.section$8(p,"Within your health",(-12723049),"Your health covers no prize that fits these filters right now.",reach,me,now,reads);
+this.section$8(p,"Needs more health or food",(-1001909),null,far,me,now,reads);
+this.note$3(this._snipes,"Prices with ~ come from Settings. The others are recent sales in the game.",(-7102284));
+}
+renderHolds$2(p,me){const self$1=this;let now=$L.System.currentTimeMillis$0();
+let holds=Scanner.json$2(p,"holds");
+let pools=Scanner.list$2(p,"pools");
+let all=new $L.ArrayList().$c();
+for(let i=0;(i<pools.length$0());i++){let h=holds.optJSONObject$1(pools.optJSONObject$1(i).optString$1("k"));
+if(((h===null)||!h.has$1("t"))){continue;
+}try{h.put$2("c",pools.optJSONObject$1(i).optLong$1("c"));
+}
+catch($e58){$e58=$J.ex($e58);if($e58 instanceof $L.JSONException){let e=$e58;{continue;
+}
+}else throw $e58;}
+if((h.optLong$1("c")>(now-(10*60000)))){all.add$1(h);
+}}
+if(all.isEmpty$0()){return;
+}$L.Collections.sort$2(all,new (class extends $L.Object {
+compare$2(x,y){let k=(y.optInt$1("risk")-x.optInt$1("risk"));
+return ((k!==0)?k:$L.Long.compare$2(x.optLong$1("c"),y.optLong$1("c")));
+}
+})().$c());
+let box=this.panel$3(this._holding,(("Prizes you hold ("+all.size$0())+")"),((all.get$1(0).optInt$1("risk")===3)?(-887189):(-10836491)));
+let n=0;
+for(let h of all){if((++n>20)){this.note$3(box,(("And "+((all.size$0()-20)))+" more."),(-7102284));
+break;
+}
+let k=Core.rarity$1(h.optString$1("i"));
+let risk=h.optInt$1("risk");
+let cushion=h.optInt$1("cush");
+let closes=h.optLong$1("c");
+let lost=h.optLong$1("lost");
+let old=$J.div(((now-h.optLong$1("at"))),60000);
+if((n>1)){this.line$3(box,6,4);
+}let r=this.across$0();
+let name$=this.column$0();
+name$.addView$1(this.label$3(((MainActivity._SHORT[k]+" ")+Core.itemName$1(h.optString$1("i"))),14,MainActivity._RARITY_COLOR[k]));
+name$.addView$1(this.text$3((h.optString$1("t")+((h.optBoolean$1("w")?", whole battle":", this round"))),12,(-7102284)));
+r.addView$2(name$,MainActivity.share$1(1));
+let state=this.column$0();
+let a=this.label$3(MainActivity._RISK[risk],14,MainActivity._RISK_COLOR[risk]);
+let b=this.text$3((((closes<=now)?"closing now":("closes in "+MainActivity.left$1((closes-now))))),12,(-7102284));
+a.setGravity$1(5);
+b.setGravity$1(5);
+b.setSingleLine$0();
+state.addView$1(a);
+state.addView$1(b);
+r.addView$2(state,new $L.LinearLayout$LayoutParams().$c(this.dp$1(110),(-2)));
+let one=this.column$0();
+one.setMinimumHeight$1(this.dp$1(48));
+one.addView$1(r);
+let s=new $L.StringBuilder().$c();
+if(!h.has$1("cush")){s.append$1("Not read closely yet.");
+}else {s.append$1(((cushion===1)?"Lost if 1 player passes you.":(("Lost if "+cushion)+" players pass you.")));
+if((h.optLong$1("gap")>0)){s.append$1(" The next needs ").append$1(Core.need$1(h.optLong$1("gap"))).append$1(" damage.");
+}if((h.optInt$1("near")>0)){s.append$1(" ").append$1(h.optInt$1("near")).append$1(((h.optInt$1("near")===1)?" is":" are")).append$1(" within ").append$1(Core.need$1($L.Math.round$1((3*me.perHit$0())))).append$1(" damage of you, about 3 hits.");
+}if((risk===0)){s.append$1(" Their pace shows after the next reading.");
+}else if((risk===3)){s.append$1(" At this pace, lost at about ").append$1(Scanner.time$1(lost)).append$1(".");
+}else {s.append$1(((h.optInt$1("gain")===0)?" Nobody is on pace to pass you before it closes.":(((" "+h.optInt$1("gain"))+(((h.optInt$1("gain")===1)?" is":" are")))+" on pace to pass you before it closes.")));
+}s.append$1(" ").append$1(Scanner.safer$2(h,me));
+}
+if((old>=3)){s.append$1(" Read ").append$1(old).append$1("m ago.");
+}one.addView$1(this.text$3(s.toString$0(),13,((risk===3)?(-1643534):(-7102284))));
+one.setOnClickListener$1(this.opens$1(h.optString$1("l")));
+box.addView$1(one);
+}
+this.note$3(box,"Based on how fast players behind you gained in the last minutes. Someone new can still hit hard at the end, so SAFE is not a promise. Rounds can also run past the time shown.",(-7102284));
+}
+renderPlan$4(p,me,open$,held){let each=Scanner.hitCost$2(p,me);
+let aims=Scanner.aims$3(p,open$,held);
+let health=p.getInt$2("planHealth",0);
+let plan=Core.plan$4(aims,me,health,each);
+let cost=((((("Each hit costs about "+$L.String.format$2("%.2f",[each]))+" coins in ammo and gear wear, or ")+$L.String.format$2("%.2f",[((each/$L.Math.max$2(1,me.perHit$0()))*1000)]))+" for each 1,000 damage. ")+me.spread$0());
+if(plan._steps.isEmpty$0()){this.note$3(this._planBox,(aims.isEmpty$0()?"No prizes fit your filters yet.":((health>0)?"No prize is worth it for that much health.":"No prize pays with the health you will have in time. Type a higher number in Health to spend to plan with food.")),(-1643534));
+this.note$3(this._planBox,cost,(-7102284));
+return;
+}
+let sum=this.across$0();
+this.fact$4(sum,"Profit",("+"+$L.String.format$2("%.1f",[plan._net])),(-12723049));
+let damage=0;
+for(let s of plan._steps){damage=(damage+s._damage);
+}this.fact$4(sum,"Damage",Core.brief$1(damage),(-1643534));
+this.fact$4(sum,"Hits",$L.String.valueOf$1(plan._hits),(-1001909));
+this.fact$4(sum,"Health",$L.String.valueOf$1($L.Math.round$1((plan._hits*me.healthPerHit$0()))),(-887189));
+this._planBox.addView$2(sum,this.below$1(8));
+let n=0;
+for(let s of plan._steps){if((++n>12)){this.note$3(this._planBox,(("And "+((plan._steps.size$0()-12)))+" more."),(-7102284));
+break;
+}
+this.line$3(this._planBox,4,0);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(52));
+r.addView$2(this.number$3($L.String.valueOf$1(n),14,(-7102284)),new $L.LinearLayout$LayoutParams().$c(this.dp$1(26),(-2)));
+let what=this.column$0();
+for(let a of s._aims){let k=Core.rarity$1(a._row.optString$1("i"));
+what.addView$1(this.label$3((((Core._RARITY[k]+" ")+Core.itemName$1(a._row.optString$1("i")))+((a._whole?" (battle)":" (round)"))),14,MainActivity._RARITY_COLOR[k]));
+}
+let where=this.text$3(s._aims.get$1(0)._row.optString$1("t"),12,(-7102284));
+where.setSingleLine$0();
+where.setEllipsize$1($L.TextUtils$TruncateAt.END);
+what.addView$1(where);
+r.addView$2(what,MainActivity.share$1(1));
+let by=this.column$0();
+by.setGravity$1(5);
+let hits=this.number$3((s._hits+(((s._hits===1)?" hit":" hits"))),14,(-1643534));
+hits.setGravity$1(5);
+by.addView$1(hits);
+let need=this.text$3((Core.need$1(s._damage)+" dmg"),13,(-1001909));
+let when=this.text$3(("by "+Scanner.time$1(s._closes)),12,(-7102284));
+need.setGravity$1(5);
+when.setGravity$1(5);
+by.addView$1(need);
+by.addView$1(when);
+r.addView$2(by,new $L.LinearLayout$LayoutParams().$c((-2),(-2)));
+r.setOnClickListener$1(this.opens$1(s._aims.get$1(0)._battle));
+this._planBox.addView$1(r);
+}
+this.note$3(this._planBox,(cost+" So watch the damage rather than the hits: stop once you have done it. Other players can still pass you, so hit late and check the battle first."),(-7102284));
+}
+fact$4(parent$,name$,value,color){let l=this.column$0();
+l.addView$1(this.label$3(name$,12,(-7102284)));
+l.addView$1(this.number$3(value,18,color));
+parent$.addView$2(l,MainActivity.share$1(1));
+}
+cell$3(t,r,width){t.setGravity$1(5);
+r.addView$2(t,new $L.LinearLayout$LayoutParams().$c(this.dp$1(width),(-2)));
+return t;
+}
+section$8(p,title,color,empty,rows,me,now,reads){if((rows.isEmpty$0()&&(empty===null))){return;
+}let box=this.panel$3(this._snipes,(title+((rows.isEmpty$0()?"":((" ("+rows.size$0())+")")))),color);
+if(rows.isEmpty$0()){this.note$3(box,empty,(-1643534));
+return;
+}
+let h=this.across$0();
+h.addView$2(this.label$3("Prize",12,(-7102284)),MainActivity.share$1(1));
+this.cell$3(this.label$3("Hits",12,(-7102284)),h,74);
+this.cell$3(this.label$3("Closes",12,(-7102284)),h,62);
+this.cell$3(this.label$3("Coins",12,(-7102284)),h,48);
+box.addView$1(h);
+for(let i=0;(i<$L.Math.min$2(30,rows.size$0()));i++){let o=rows.get$1(i);
+let read=reads.optJSONObject$1(o.optString$1("k"));
+let code=o.optString$1("i");
+let k=Core.rarity$1(code);
+let d=o.optLong$1("d");
+let left=(o.optLong$1("c")-now);
+let old=((read===null)?0:$J.div(((now-read.optLong$2("at",now))),60000));
+this.line$3(box,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(48));
+let mark=new $L.View().$c(this);
+mark.setBackgroundColor$1(MainActivity._RARITY_COLOR[k]);
+let mp=new $L.LinearLayout$LayoutParams().$c(this.dp$1(3),this.dp$1(36));
+mp.rightMargin=this.dp$1(8);
+r.addView$2(mark,mp);
+let name$=this.column$0();
+name$.addView$1(this.label$3(((MainActivity._SHORT[k]+" ")+Core.itemName$1(code)),14,MainActivity._RARITY_COLOR[k]));
+let where=this.text$3(((o.optString$1("t")+((o.optBoolean$1("w")?", whole battle":", this round")))+(((old>=5)?((", read "+old)+"m ago"):""))),12,(-7102284));
+where.setMaxLines$1(3);
+where.setEllipsize$1($L.TextUtils$TruncateAt.END);
+name$.addView$1(where);
+r.addView$2(name$,MainActivity.share$1(1));
+let hits=this.column$0();
+let a=this.number$3(((d===0)?"held":$L.String.valueOf$1(((d<=(me._attack*0.5))?1:me.hitsFor$1(d)))),15,(-1643534));
+let b=this.text$3(((d===0)?"":(Core.need$1(d)+" dmg")),12,(-7102284));
+a.setGravity$1(5);
+b.setGravity$1(5);
+b.setSingleLine$0();
+hits.addView$1(a);
+hits.addView$1(b);
+r.addView$2(hits,new $L.LinearLayout$LayoutParams().$c(this.dp$1(74),(-2)));
+let time=this.column$0();
+let in$=this.number$3(MainActivity.left$1(left),13,((left<=(15*60000))?(-887189):((left<=(30*60000))?(-1001909):(-1643534))));
+let at=this.text$3(Scanner.time$1(o.optLong$1("c")),12,(-7102284));
+in$.setGravity$1(5);
+at.setGravity$1(5);
+at.setSingleLine$0();
+time.addView$1(in$);
+time.addView$1(at);
+r.addView$2(time,new $L.LinearLayout$LayoutParams().$c(this.dp$1(62),(-2)));
+let sold=Scanner.salePrice$2(p,code);
+let price=Scanner.gearPrice$2(p,k);
+this.cell$3(this.number$3(((sold>0)?$L.String.format$2(((sold<100)?"%.1f":"%.0f"),[sold]):((price>0)?("~"+price):"?")),13,(-1001909)),r,48);
+r.setOnClickListener$1(this.opens$1(o.optString$1("l")));
+box.addView$1(r);
+}
+if((rows.size$0()>30)){this.note$3(box,(("And "+((rows.size$0()-30)))+" more. Use the filters to narrow the list."),(-7102284));
+}}
+renderBattles$1(p){const self$1=this;this._list.removeAllViews$0();
+let me=Scanner.player$1(p);
+let box=this.panel$3(this._list,"Open battles, closing first",(-887189));
+try{let a=new $L.JSONArray().$c(p.getString$2("list","[]"));
+let rows=new $L.JSONArray().$c(p.getString$2("snipes","[]"));
+let prizes=new $L.HashMap().$c();
+for(let i=0;(i<rows.length$0());i++){let o=rows.getJSONObject$1(i);
+if((o.optLong$1("d")===0)){continue;
+}if(!prizes.containsKey$1(o.optString$1("l"))){prizes.put$2(o.optString$1("l"),new $L.ArrayList().$c());
+}prizes.get$1(o.optString$1("l")).add$1(o);
+}
+let now=$L.System.currentTimeMillis$0();
+let first=true;
+for(let i=0;(i<a.length$0());i++){let o=a.getJSONObject$1(i);
+let left=(o.getLong$1("c")-now);
+if((left<((-10)*60000))){continue;
+}if(!first){this.line$3(box,3,3);
+}first=false;
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(52));
+let name$=this.column$0();
+let t=this.label$3(o.getString$1("t"),14,(-1643534));
+name$.addView$1(t);
+let got=prizes.get$1(o.getString$1("l"));
+if(((got!==null)&&(me!==null))){$L.Collections.sort$2(got,new (class extends $L.Object {
+compare$2(x,y){return $L.Long.compare$2(x.optLong$1("d"),y.optLong$1("d"));
+}
+})().$c());
+let s=new $L.SpannableStringBuilder().$c();
+let done=new $L.HashSet().$c();
+for(let z of got){let k=Core.rarity$1(z.optString$1("i"));
+let n=me.hitsFor$1(z.optLong$1("d"));
+if(done.add$1(k)){MainActivity.part$3(s,(((((MainActivity._SHORT[k]+" ")+n)+" (")+Core.brief$1(z.optLong$1("d")))+")"),MainActivity._RARITY_COLOR[k]);
+}}
+let v=this.text$3("",12,(-7102284));
+v.setText$1(s);
+name$.addView$1(v);
+}
+r.addView$2(name$,MainActivity.share$1(1));
+let side=this.column$0();
+let in$=this.number$3(MainActivity.left$1(left),14,((left<=(15*60000))?(-887189):((left<=(30*60000))?(-1001909):(-1643534))));
+let score=this.text$3(o.getString$1("s"),12,(-7102284));
+in$.setGravity$1(5);
+score.setGravity$1(5);
+side.addView$1(in$);
+side.addView$1(score);
+r.addView$2(side,new $L.LinearLayout$LayoutParams().$c(this.dp$1(84),(-2)));
+r.setOnClickListener$1(this.opens$1(o.optString$1("l")));
+box.addView$1(r);
+}
+if(first){this.note$3(box,"Battles appear here once they are loaded.",(-7102284));
+}}
+catch($e59){$e59=$J.ex($e59);if($e59 instanceof $L.JSONException){let ignored=$e59;{}
+}else throw $e59;}
+this.note$3(this._list,"The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.",(-7102284));
+}
+buildLeague$1(p){const self$1=this;this._leagueBox=this.column$0();
+this._pages[2].addView$1(this._leagueBox);
+let box=this.panel$3(this._pages[2],"Your group this week",(-10836491));
+this._leagueNote=this.column$0();
+box.addView$1(this._leagueNote);
+this._rivals=new $L.EditText().$c(this);
+this._rivals.setInputType$1(((1|131072)|524288));
+this.style$3(this._rivals,"Names, separated by commas","Names of the other players in your league group");
+this._rivals.setSingleLine$1(false);
+this._rivals.setMinLines$1(3);
+this._rivals.setGravity$1(48);
+this._rivals.setPadding$4(this.dp$1(10),this.dp$1(8),this.dp$1(10),this.dp$1(8));
+let known=Scanner.league$1(this).optJSONArray$1("rivals");
+let s=new $L.StringBuilder().$c();
+for(let i=0;((known!==null)&&(i<known.length$0()));i++){s.append$1(((i===0)?"":", ")).append$1(known.optJSONObject$1(i).optString$1("name"));
+}this._rivals.setText$1(s.toString$0());
+box.addView$2(this._rivals,this.below$1(8));
+box.addView$2(this.button$2("Paste league",new (class extends $L.Object {
+onClick$1(v){self$1.pasteLeague$0();
+}
+})().$c()),this.below$1(8));
+box.addView$2(this.button$2("Save names",new (class extends $L.Object {
+onClick$1(v){self$1._pastedNote="";
+Scanner.leagueNames$2(self$1,Core.names$1(self$1._rivals.getText$0().toString$0()));
+if(Scanner.any$1(self$1)){Scanner.start$1(self$1);
+}self$1.render$0();
+self$1.reread$1(false);
+}
+})().$c()),this.below$1(8));
+let pay=this.panel$3(this._pages[2],"Group rewards",(-1001909));
+this.note$3(pay,"The whole group shares one multiplier, set by the group's level. Type the level the game shows beside the countdown. Fill in the coins only if they differ from the app's.",(-7102284));
+let r=new $L.LinearLayout().$c(this);
+this._leagueLevel=this.field$5(MainActivity.groupLevel$2(p,"leagueLevel"),"Automatic","Level of your league group",3,new (class extends $L.Object {
+changed$1(v){self$1.groupLevel$3(p,"leagueLevel",v);
+}
+})().$c());
+r.addView$2(this.named$2("Group level",this._leagueLevel),MainActivity.share$1(1));
+let lp=MainActivity.share$1(1);
+lp.leftMargin=this.dp$1(8);
+r.addView$2(this.named$2("1st place coins",this.field$5(MainActivity.groupLevel$2(p,"leagueFirst"),"Automatic","Coins the game shows for first place",5,new (class extends $L.Object {
+changed$1(v){self$1.groupLevel$3(p,"leagueFirst",v);
+}
+})().$c())),lp);
+pay.addView$2(r,this.below$1(8));
+}
+pasteLeague$0(){let board=this.getSystemService$1("clipboard");
+let clip=((board===null)?null:board.getPrimaryClip$0());
+let text=(((clip===null)||(clip.getItemCount$0()===0))?null:clip.getItemAt$1(0).coerceToText$1(this));
+this.fillLeague$1(((text===null)?"":$S.toString$0(text)));
+}
+fillLeague$1(text){let p=Scanner.prefs$1(this);
+let names=Core.pasted$2(text,p.getString$2("name",""));
+let level=Core.pastedLevel$1(text);
+if(names.isEmpty$0()){this._pastedNote="No names found in what you copied. Copy the names, or the text of the League page, first.";
+}else {let s=new $L.StringBuilder().$c();
+for(let n of names){s.append$1(((s.length$0()===0)?"":", ")).append$1(n);
+}this._rivals.setText$1(s.toString$0());
+if((level>0)){this._leagueLevel.setText$1($L.String.valueOf$1(level));
+}this._pastedNote=((((("Found "+names.size$0())+(((names.size$0()===1)?" name":" names")))+(((level>0)?(" and level "+level):"")))+". Check them, then tap Save names.")+(((names.size$0()<9)?" A full group has 9 rivals. Names made only of digits may be missing.":((names.size$0()>9)?" A group has 9 rivals at most, so remove what is not a name.":""))));
+}
+this.renderLeague$1(p);
+}
+static groupLevel$2(p,key){return ((p.getLong$2((key+"At"),0)===Core.weekStart$1($L.System.currentTimeMillis$0()))?p.getInt$2(key,0):0);
+}
+groupLevel$3(p,key,v){p.edit$0().putInt$2(key,v).putLong$2((key+"At"),Core.weekStart$1($L.System.currentTimeMillis$0())).apply$0();
+if((this._current===2)){this.renderLeague$1(p);
+}}
+static nth$1(n){return (n+(((n===1)?"st":((n===2)?"nd":((n===3)?"rd":"th")))));
+}
+renderLeague$1(p){this._leagueBox.removeAllViews$0();
+this._leagueNote.removeAllViews$0();
+let now=$L.System.currentTimeMillis$0();
+let end=(Core.weekStart$1(now)+(7*86400000));
+let me=Scanner.player$1(p);
+let o=Scanner.league$1(this);
+let lost=o.optJSONArray$1("lost");
+let ask=o.optJSONArray$1("ask");
+let all=((me===null)?new $L.ArrayList().$c():Scanner.group$3(this,me,now));
+this.note$3(this._leagueNote,"War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game. Groups change every Monday at 00:00 UTC, and the list then starts empty.",(-7102284));
+this.note$3(this._leagueNote,"Quicker: copy the names, or the text of that page, and tap Paste league.",(-7102284));
+if(!$S.isEmpty$0(this._pastedNote)){this.note$3(this._leagueNote,this._pastedNote,(-1001909));
+}if(((ask!==null)&&(ask.length$0()>0))){this.note$3(this._leagueNote,(("Looking up "+ask.length$0())+(((ask.length$0()===1)?" name\u2026":" names\u2026"))),(-1001909));
+}for(let i=0;((lost!==null)&&(i<lost.length$0()));i++){this.note$3(this._leagueNote,(("No player is called \""+lost.optString$1(i))+"\". Check the spelling: 0 and O, or I and l, are easy to mix up."),(-887189));
+}if((all.size$0()<2)){let box=this.panel$3(this._leagueBox,"Weekly league",(-10836491));
+this.note$3(box,((me===null)?"Your league appears here once your stats are loaded.":"Add the players in your group below. The app then follows their damage, build and gear, and works out what each place takes."),(-1643534));
+return;
+}
+let mine=null;
+for(let r of all){if(r._me){mine=r;
+}}let place=Core.place$1(all);
+let each=Scanner.hitCost$2(p,me);
+let myHits=Core.hitsUntil$3(me,now,end);
+let myMost=(myHits*me.perHit$0());
+let box=this.panel$3(this._leagueBox,"Weekly league",(-10836491));
+let sum=this.across$0();
+this.fact$4(sum,"Your place",((MainActivity.nth$1(place)+" of ")+all.size$0()),((place<=3)?(-1001909):(-1643534)));
+this.fact$4(sum,"Damage",Core.brief$1($L.Math.round$1(mine._week)),(-1643534));
+this.fact$4(sum,"Ends in",((((end-now)>=86400000)?((($J.div(((end-now)),86400000)+"d ")+$J.div((((end-now))%86400000),3600000))+"h"):MainActivity.left$1((end-now)))),(-1643534));
+box.addView$2(sum,this.below$1(8));
+if((all.size$0()<10)){this.note$3(box,(("You entered "+((all.size$0()-1)))+" of 9 rivals. Places can be wrong until all are in."),(-1001909));
+}let keep=Core.forPlace$5(all,place,1,now,end);
+let sure=Core.forPlace$5(all,place,2,now,end);
+this.note$3(box,((("To still be "+MainActivity.nth$1(place))+" at the end: ")+(((keep===0)?"nothing more, if everyone keeps their pace.":(me.needText$1(keep)+" more, if everyone keeps their pace.")))),((keep===0)?(-12723049):(-1643534)));
+this.note$3(box,((sure===0)?"Nobody behind you can catch up any more, even with all their health and food.":((("To be out of everyone's reach: "+me.needText$1(sure))+" more.")+(((sure>myMost)?" That is more than your health and food allow.":"")))),((sure===0)?(-12723049):(-1643534)));
+for(let k=(place-1);(k>=1);k=((k>1)?1:0)){let d=Core.forPlace$5(all,k,0,now,end);
+let by=Core.enoughAt$4(me,d,now,end);
+this.note$3(box,((((("To pass "+MainActivity.nth$1(k))+" now: ")+me.needText$1(d))+". ")+(((by===0)?"Your health and food do not allow that before the end.":((by===now)?"You have the health and food for it now.":(("Your health and food allow that from "+Scanner.day$1(by))+"."))))),(-1643534));
+}
+this.note$3(box,(((((("Until the end you can do about "+Core.need$1($L.Math.round$1(myMost)))+" more damage (")+myHits)+" hits) with all your health and food. Your pace is ")+Core.brief$1($L.Math.round$1((mine._pace*86400000))))+" a day."),(-7102284));
+let t=this.panel$3(this._leagueBox,"What each place takes",(-1001909));
+let typed=MainActivity.groupLevel$2(p,"leagueLevel");
+let level=((typed>0)?typed:Core.groupLevel$1(all));
+let times=Core.times$2(level,MainActivity.groupLevel$2(p,"leagueFirst"));
+this.note$3(t,((((("Level "+level)+" group: rewards x")+$L.String.format$3($L.Locale.ENGLISH,"%.2f",[times]))+".")+(((typed>0)?"":" The level is a guess from the players' average. Type the real one below."))),((typed>0)?(-1643534):(-1001909)));
+let h=this.across$0();
+h.addView$2(this.label$3("Place",12,(-7102284)),MainActivity.share$1(1));
+this.cell$3(this.label$3("Pays",12,(-7102284)),h,62);
+this.cell$3(this.label$3("Take now",12,(-7102284)),h,82);
+this.cell$3(this.label$3("Hold to end",12,(-7102284)),h,88);
+t.addView$1(h);
+let c1=Scanner.price$2(p,"case1");
+let c2=Scanner.price$2(p,"case2");
+let best=0;
+let bestPlace=0;
+for(let k=8;(k>=1);k--){let pays=MainActivity.pays$4(times,k,c1,c2);
+let hold=Core.forPlace$5(all,k,1,now,end);
+let net=(pays-((me.hitsFor$1(hold)*each)*(((hold===0)?0:1))));
+if(((hold<=myMost)&&(net>best))){best=net;
+bestPlace=k;
+}
+}
+for(let k=1;(k<=8);k++){let take=Core.forPlace$5(all,k,0,now,end);
+let hold=Core.forPlace$5(all,k,1,now,end);
+let far=(hold>myMost);
+this.line$3(t,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(48));
+let name$=this.column$0();
+name$.addView$1(this.label$3(MainActivity.nth$1(k),14,((k===place)?(-12723049):((k<=3)?(-1001909):(-1643534)))));
+if((k===place)){name$.addView$1(this.text$3("you",12,(-12723049)));
+}else if(far){name$.addView$1(this.text$3("too far",12,(-887189)));
+}else if((k===bestPlace)){name$.addView$1(this.text$3("best value",12,(-1001909)));
+}r.addView$2(name$,MainActivity.share$1(1));
+let cases=Core.prize$3((16*times),Core._LEAGUE_CASES,k);
+let elite=Core.prize$3((2*times),Core._LEAGUE_ELITE,k);
+this.two$5(r,MainActivity.amount$1(MainActivity.pays$4(times,k,c1,c2)),(((cases+elite)===0)?"":((cases+(((elite>0)?("+"+elite):"")))+" cases")),62,(-1643534));
+this.two$5(r,((take===0)?"0":Core.need$1(take)),((take===0)?"":(Core.need$1(me.hitsFor$1(take))+(((me.hitsFor$1(take)===1)?" hit":" hits")))),82,((take===0)?(-12723049):(-1643534)));
+this.two$5(r,((hold===0)?"0":Core.need$1(hold)),((hold===0)?"":(Core.need$1(me.hitsFor$1(hold))+(((me.hitsFor$1(hold)===1)?" hit":" hits")))),88,((hold===0)?(-12723049):(far?(-887189):(-1643534))));
+t.addView$1(r);
+}
+if((bestPlace>0)){this.note$3(t,(((("Best value: "+MainActivity.nth$1(bestPlace))+", worth about ")+MainActivity.amount$1(best))+" coins after ammo and gear wear."),(-1001909));
+}this.note$3(t,"Pays is in coins, with cases at today's price. Take now is the damage to be there this moment. Hold to end also covers what the others will add at their pace. Hits are averages, so watch the damage.",(-7102284));
+let g=this.panel$3(this._leagueBox,"Your rivals",(-887189));
+let n=0;
+for(let r of all){n++;
+if((n>1)){this.line$3(g,5,4);
+}this.rival$7(g,r,mine,n,me,now,end);
+}
+this.note$3(g,"Tap a player for their build and gear. DANGER: passes you before the end at both paces. WATCH: could, by spending all health and food. SAFE: cannot. The most a player can do assumes cooked fish, their gear now and no battle bonus, so it is an estimate.",(-7102284));
+}
+static pays$4(times,k,case1,case2){return ((Core.prize$3((150*times),Core._LEAGUE_COINS,k)+(Core.prize$3((16*times),Core._LEAGUE_CASES,k)*case1))+(Core.prize$3((2*times),Core._LEAGUE_ELITE,k)*case2));
+}
+two$5(r,top$,under,width,color){let l=this.column$0();
+let a=this.number$3(top$,13,color);
+a.setGravity$1(5);
+l.addView$1(a);
+if(!$S.isEmpty$0(under)){let b=this.text$3(under,12,(-7102284));
+b.setGravity$1(5);
+l.addView$1(b);
+}
+r.addView$2(l,new $L.LinearLayout$LayoutParams().$c(this.dp$1(width),(-2)));
+}
+rival$7(g,r,mine,n,me,now,end){const self$1=this;let key=("league "+r._id);
+let top$=this.across$0();
+top$.setMinimumHeight$1(this.dp$1(48));
+let name$=this.column$0();
+name$.addView$1(this.text$3(((n+". ")+r._name),14,(r._me?(-12723049):(-1643534))));
+let gap=$L.Math.round$1((r._week-mine._week));
+let lv=(((r._p===null)||(r._p._level===0))?"":(("Level "+r._p._level)+", "));
+name$.addView$1(this.text$3((r._me?(lv+"you"):(lv+(((gap>=0)?(Core.need$1(gap)+" ahead"):(Core.need$1((-gap))+" behind"))))),12,(-7102284)));
+top$.addView$2(name$,MainActivity.share$1(1));
+let risk=(r._me?0:Core.threat$4(mine,r,now,end));
+this.two$5(top$,Core.brief$1($L.Math.round$1(r._week)),(Core.brief$1($L.Math.round$1((r._pace*86400000)))+"/day"),74,(-1643534));
+this.cell$3(this.label$3((r._me?"":((r._week>mine._week)?"AHEAD":MainActivity._RISK[risk])),13,((r._week>mine._week)?(-10836491):MainActivity._RISK_COLOR[risk])),top$,66);
+g.addView$1(top$);
+if(r._me){return;
+}let meets=((r._week>mine._week)?Core.meet$4(r,mine,now,end):Core.meet$4(mine,r,now,end));
+if((meets>0)){this.note$3(g,(((((r._week>mine._week)?"At both paces you pass them ":"At both paces they pass you "))+Scanner.day$1(meets))+"."),((r._week>mine._week)?(-12723049):(-887189)));
+}let more=this.column$0();
+if((r._p===null)){this.note$3(more,"Not read yet.",(-7102284));
+}else {let hits=Core.hitsUntil$3(r._p,now,end);
+this.note$3(more,((((((((((((((("Level "+r._p._level)+(((r._p._level>50)?((((" ("+((r._p._level-50)))+" mastery points, league rating ")+Core.rating$1(r._p._level))+")"):"")))+". ")+$L.Math.round$1(r._p._attack))+" attack, ")+$L.Math.round$1((100*r._p._precision)))+"% precision, ")+$L.Math.round$1((100*r._p._crit)))+"% crit, ")+$L.Math.round$1((100*r._p._critDamage)))+"% crit damage, ")+$L.Math.round$1((100*r._p._armor)))+"% armor, ")+$L.Math.round$1((100*r._p._dodge)))+"% dodge."),(-1643534));
+this.note$3(more,(((((((((("About "+Core.need$1($L.Math.round$1(r._p.perHit$0())))+" a hit, against your ")+Core.need$1($L.Math.round$1(me.perHit$0())))+". Health now: ")+$L.Math.round$1(r._p.healthAt$1(now)))+" of ")+$L.Math.round$1(r._p._maxHealth))+", ")+r._p.hitsAt$1(now))+(((r._p.hitsAt$1(now)===1)?" hit.":" hits."))),(-1643534));
+let most=(hits*r._p.perHit$0());
+this.note$3(more,((((("The most they can add until the end: about "+Core.need$1($L.Math.round$1(most)))+" damage (")+hits)+" hits).")+(((r._week>mine._week)?"":(((r._week+most)>mine._week)?((" Enough to pass you, unless you add "+me.needText$1(($L.Math.round$1(((r._week+most)-mine._week))+1)))+"."):" Not enough to pass you.")))),(-1643534));
+let s=new $L.StringBuilder().$c();
+for(let slot of ["weapon","helmet","chest","gloves","pants","boots"]){let i=((r._gear===null)?null:r._gear.optJSONObject$1(slot));
+if(((i===null)||!Core.isGear$1(i.optString$1("code")))){continue;
+}let c=i.optString$1("code");
+let st=Core.statsText$2(c,Core.stats$1(i));
+s.append$1(((s.length$0()===0)?"":"\n")).append$1(Core._RARITY[Core.rarity$1(c)]).append$1(" ").append$1(Core.itemName$1(c)).append$1(($S.isEmpty$0(st)?"":(": "+st))).append$1(", ").append$1(Core.condition$1(i)).append$1("% left");
+}
+let ammo=((r._gear===null)?"":r._gear.optString$2("ammo",""));
+this.note$3(more,((s.length$0()===0)?"No gear worn.":($J.str(s)+((($S.isEmpty$0(ammo)||$S.equals$1(ammo,"null"))?"\nNo ammo":("\n"+Core.goodName$1(ammo)))))),(-7102284));
+this.note$3(more,(("Read at "+Scanner.time$1(r._at))+"."),(-7102284));
+}
+more.setVisibility$1((this._opened.contains$1(key)?0:8));
+g.addView$1(more);
+top$.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(x){let show=self$1._opened.add$1(key);
+if(!show){self$1._opened.remove$1(key);
+}more.setVisibility$1((show?0:8));
+}
+})().$c());
+}
+buildGear$1(p){const self$1=this;let mine=this.panel$3(this._pages[3],"Scrap or sell",(-4160260));
+this.choose$8(mine,null,["All","Com","Unc","Rare","Epic","Leg+"],[0,1,2,3,4,5],"gearRarity",0,[(-1643534),(-1643534),MainActivity._RARITY_COLOR[2],(-10836491),(-4160260),(-1001909)],null);
+this.choose$8(mine,null,["All","Sell","Scrap"],[0,1,2],"gearDo",0,[(-1643534),(-12723049),(-1001909)],null);
+this._gearList=this.column$0();
+mine.addView$1(this._gearList);
+let add=this.panel$3(this._pages[3],"Add a spare piece",(-10836491));
+this.choose$8(add,null,["Com","Unc","Rare","Epic","Leg","Myth"],[1,2,3,4,5,6],"addRarity",3,[(-1643534),MainActivity._RARITY_COLOR[2],(-10836491),(-4160260),(-1001909),(-887189)],null);
+this.choose$8(add,null,["Weapon","Helmet","Chest"],[0,1,2],"addPiece",0,[(-1643534)],null);
+this.choose$8(add,null,["Gloves","Pants","Boots"],[3,4,5],"addPiece",0,[(-1643534)],null);
+let st=this.across$0();
+this._addStat=new $L.EditText().$c(this);
+this._addCrit=new $L.EditText().$c(this);
+for(let e of [this._addStat,this._addCrit]){e.setInputType$1(2);
+}this.style$3(this._addStat,"Armor","Main stat of the piece");
+this.style$3(this._addCrit,"Crit %","Critical chance of the weapon");
+st.addView$2(this._addStat,MainActivity.share$1(1));
+let gap=MainActivity.share$1(1);
+gap.leftMargin=this.dp$1(8);
+st.addView$2(this._addCrit,gap);
+gap=MainActivity.share$1(1);
+gap.leftMargin=this.dp$1(8);
+st.addView$2(this.button$2("Add",new (class extends $L.Object {
+onClick$1(v){let slot=p.getInt$2("addPiece",0);
+let stats=new $L.JSONArray().$c();
+try{stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addStat.getText$0().toString$0())));
+if((slot===0)){stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addCrit.getText$0().toString$0())));
+}}
+catch($e60){$e60=$J.ex($e60);if($e60 instanceof $L.NumberFormatException){let e=$e60;{$L.Toast.makeText$3(self$1,((slot===0)?"Type its attack and crit first":"Type its stat first"),1).show$0();
+return;
+}
+}else throw $e60;}
+Scanner.addGear$4(self$1,Core.pieces$1(p.getInt$2("addRarity",3))[slot],100,stats);
+self$1._addStat.setText$1("");
+self$1._addCrit.setText$1("");
+self$1.render$0();
+}
+})().$c()),gap);
+add.addView$2(st,this.below$1(8));
+this.buildFlips$1(p);
+this._cases=this.column$0();
+this._crafting=this.column$0();
+this._pages[3].addView$1(this._cases);
+this._pages[3].addView$1(this._crafting);
+}
+static amount$1(v){return $L.String.format$2(((v<100)?"%.1f":"%.0f"),[v]);
+}
+static close$1(v){return $L.String.format$2("%.3f",[v]);
+}
+sorter$3(p,name$,by){const self$1=this;let now=p.getInt$2("gearSort",0);
+let t=this.label$3((name$+(((now===by)?" \u25bc":((now===(-by))?" \u25b2":"")))),12,(($L.Math.abs$1(now)===by)?(-4160260):(-7102284)));
+t.setMinHeight$1(this.dp$1(48));
+t.setGravity$1(16);
+t.setContentDescription$1(("Sort by "+name$));
+t.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){p.edit$0().putInt$2("gearSort",((now===by)?(-by):((now===(-by))?0:by))).apply$0();
+self$1.render$0();
+}
+})().$c());
+return t;
+}
+sortCell$3(t,r,width){t.setGravity$1((5|16));
+r.addView$2(t,new $L.LinearLayout$LayoutParams().$c(this.dp$1(width),(-2)));
+}
+renderGear$1(p){const self$1=this;this._gearList.removeAllViews$0();
+this._addStat.setHint$1(MainActivity._STAT_NAME[p.getInt$2("addPiece",0)]);
+this._addCrit.setVisibility$1(((p.getInt$2("addPiece",0)===0)?0:8));
+let box=this._gearList;
+let scrap=Scanner.scrapNow$1(p);
+let all=new $L.ArrayList().$c();
+let skipped=0;
+for(let o of Scanner.gear$1(this)){if(!Core.comparable$1(o)){skipped++;
+continue;
+}
+let q=new Core$Piece().$c$0();
+q._item=o;
+q._rarity=Core.rarity$1(o.optString$1("i"));
+q._scraps=Core.scrapsAt$2(q._rarity,o.optInt$1("s"));
+q._scrapped=(q._scraps*scrap);
+q._market=Scanner.market$2(p,o);
+if((q._market!==null)){q._sold=q._market._price;
+q._real=q._market._exact;
+}
+else {q._sold=Scanner.usedPrice$4(p,o.optString$1("i"),o.optInt$1("s"),scrap)[0];
+}q._does=Core.sellOrScrap$2(q._scrapped,q._sold);
+all.add$1(q);
+}
+if((!((scrap>0))||all.isEmpty$0())){this.note$3(box,(((scrap>0)&&(skipped>0))?"No spare pieces at full durability.":"Your spare gear appears here once it is loaded."),(-7102284));
+}else {let rows=Core.sift$4(all,p.getInt$2("gearRarity",0),p.getInt$2("gearDo",0),p.getInt$2("gearSort",0));
+let h=this.across$0();
+h.addView$2(this.sorter$3(p,"Piece",1),MainActivity.share$1(1));
+this.sortCell$3(this.sorter$3(p,"Scraps",2),h,60);
+this.sortCell$3(this.sorter$3(p,"Market",3),h,66);
+this.sortCell$3(this.sorter$3(p,"Do",4),h,54);
+box.addView$1(h);
+if(rows.isEmpty$0()){this.note$3(box,((("None of your "+all.size$0())+(((all.size$0()===1)?" piece fits":" pieces fit")))+" these filters."),(-1643534));
+}let guessed=false;
+let shown=0;
+for(let q of rows){if((++shown>60)){this.note$3(box,(("And "+((rows.size$0()-60)))+" more. Use the filters to narrow the list."),(-7102284));
+break;
+}
+let o=q._item;
+let code=o.optString$1("i");
+let from=o.optString$1("from");
+let key=o.optString$1("k");
+let k=q._rarity;
+let v=q._does;
+let n=q._scraps;
+let scrapped=q._scrapped;
+let sold=[q._sold,(q._real?1:0)];
+guessed=!!(guessed|(!q._real&&(q._sold>0)));
+this.line$3(box,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(48));
+let name$=this.column$0();
+name$.addView$1(this.label$3(((MainActivity._SHORT[k]+" ")+Core.itemName$1(code)),14,MainActivity._RARITY_COLOR[k]));
+let st=Core.statsText$2(code,o.optJSONArray$1("st"));
+name$.addView$1(this.text$3(($S.isEmpty$0(st)?"stats unknown":st),12,(-1643534)));
+name$.addView$1(this.text$3(($S.equals$1(from,"loot")?"won":($S.equals$1(from,"past")?"in your bag":"added")),12,(-7102284)));
+r.addView$2(name$,MainActivity.share$1(1));
+this.cell$3(this.number$3(MainActivity.close$1(scrapped),12,(-1643534)),r,60);
+this.cell$3(this.number$3(((sold[0]<=0)?"?":((((sold[1]===0)?"~":""))+MainActivity.close$1(sold[0]))),12,(-1643534)),r,66);
+this.cell$3(this.label$3(MainActivity._VERDICT[v],14,MainActivity._VERDICT_COLOR[v]),r,54);
+box.addView$1(r);
+let more=this.column$0();
+more.addView$1(this.text$3(((((((("Scraps now: "+$L.Math.round$1(n))+", worth ")+MainActivity.close$1(scrapped))+" coins. Sell it only above ")+MainActivity.close$1(scrapped))+".")+(((q._market!==null)?MainActivity.sales$2(code,q._market):((sold[0]>0)?((" Too few recent sales have "+(($S.isEmpty$0(st)?"known stats to compare":"stats like these")))+", so the market price is an average or the one set in Settings. Check it in the game first."):" No price is known for this piece.")))),12,(-7102284)));
+more.addView$2(this.button$2("Take off the list",new (class extends $L.Object {
+onClick$1(x){Scanner.dropGear$2(self$1,o);
+self$1.render$0();
+}
+})().$c()),this.below$1(6));
+more.setVisibility$1((this._opened.contains$1(key)?0:8));
+box.addView$1(more);
+r.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(x){let show=self$1._opened.add$1(key);
+if(!show){self$1._opened.remove$1(key);
+}more.setVisibility$1((show?0:8));
+}
+})().$c());
+}
+this.note$3(box,(("In coins. Market is what new pieces with the same stats last sold for. Tap a piece to see those sales, or to take it off the list. Tap a column to sort by it."+((guessed?" Prices with ~ are estimates, so check those in the game when the two numbers are close.":"")))+" Market tax is not counted."),(-7102284));
+}
+let past=Scanner.json$2(Scanner.log$1(this),("past:"+p.getString$2("userId","")));
+this.note$3(box,("Only spare pieces at 100% durability."+(((skipped===0)?"":(((" "+skipped)+(((skipped===1)?" worn or equipped piece is":" worn or equipped pieces are")))+" left out.")))),(-7102284));
+if(!p.contains$1("apiKey")){this.note$3(box,"Without an API key the app only sees the prizes you win from now on. Take off what you sell, scrap or use, and add the rest below.",(-7102284));
+}else {if(past.has$1("bad")){this.note$3(box,past.optString$1("bad"),(-887189));
+}if(past.has$1("items")){this.note$3(box,((((((("From "+past.optInt$1("n"))+" of your records, read at ")+Scanner.time$1(past.optLong$1("at")))+".")+((past.optBoolean$1("cut")?" There are more records than the app reads, so old pieces may be missing.":"")))+(((past.optInt$1("bare")>0)?((" "+past.optInt$1("bare"))+" did not say which piece they were about."):"")))+" Check the list against your bag: the records do not show if you have used a spare piece since, so take those off."),(-7102284));
+}box.addView$2(this.button$2("Read my records again",new (class extends $L.Object {
+onClick$1(v){p.edit$0().putBoolean$2("pastWanted",true).apply$0();
+self$1.reread$1(false);
+}
+})().$c()),this.below$1(8));
+}
+}
+static sales$2(code,m){let s=new $L.StringBuilder().$c((m._exact?" Last sales with the same stats: ":((m._sales.size$0()===1)?" Only one recent sale has the same stats: ":" No recent sale has exactly these stats. The closest: ")));
+for(let i=0;(i<m._sales.size$0());i++){let d=m._sales.get$1(i);
+s.append$1(((i===0)?"":(m._exact?", ":"; "))).append$1(MainActivity.close$1(d[0]));
+if((!m._exact&&(m._sales.size$0()>1))){s.append$1(" (").append$1(Core.statsText$2(code,new $L.JSONArray().$c().put$1($J.toInt(d[1])).put$1($J.toInt(d[2])))).append$1(")");
+}}
+return s.append$1(((m._sales.size$0()===1)?".":". Market is the middle one.")).toString$0();
+}
+buildFlips$1(p){const self$1=this;let box=this.panel$3(this._pages[3],"Flip: deal checker",(-12723049));
+this.note$3(box,"War Era's public data does not list gear that is for sale. Find a piece in the game's market, then check its price here.",(-7102284));
+let chosen=new (class extends $L.Object {
+run$0(){p.edit$0().putString$2("dealCode",MainActivity.dealCode$1(p)).putLong$2("dealAt",$L.System.currentTimeMillis$0()).apply$0();
+Worker.wake$1(false);
+}
+})().$c();
+this.choose$8(box,null,["Com","Unc","Rare","Epic","Leg","Myth"],[1,2,3,4,5,6],"dealRarity",3,[(-1643534),MainActivity._RARITY_COLOR[2],(-10836491),(-4160260),(-1001909),(-887189)],chosen);
+this.choose$8(box,null,["Weapon","Helmet","Chest"],[0,1,2],"dealPiece",4,[(-1643534)],chosen);
+this.choose$8(box,null,["Gloves","Pants","Boots"],[3,4,5],"dealPiece",4,[(-1643534)],chosen);
+let st=this.across$0();
+this._dealStat=new $L.EditText().$c(this);
+this._dealCrit=new $L.EditText().$c(this);
+this._dealAsk=new $L.EditText().$c(this);
+this.style$3(this._dealStat,"Armor","Main stat of the piece for sale");
+this.style$3(this._dealCrit,"Crit %","Critical chance of the weapon for sale");
+this.style$3(this._dealAsk,"Price","Asking price");
+this._dealStat.setInputType$1(2);
+this._dealCrit.setInputType$1(2);
+this._dealAsk.setInputType$1((2|8192));
+let typed=new (class extends $L.Object {
+beforeTextChanged$4(s,a,b,c){}
+onTextChanged$4(s,a,b,c){}
+afterTextChanged$1(s){if((self$1._current===3)){self$1.renderDeal$1(p);
+}}
+})().$c();
+for(let e of [this._dealStat,this._dealCrit,this._dealAsk]){let lp=MainActivity.share$1(1);
+if((e!==this._dealStat)){lp.leftMargin=this.dp$1(8);
+}st.addView$2(e,lp);
+e.addTextChangedListener$1(typed);
+}
+box.addView$2(st,this.below$1(8));
+this._dealBox=this.column$0();
+box.addView$1(this._dealBox);
+box.addView$2(this.button$2("Open this piece in the market",new (class extends $L.Object {
+onClick$1(v){chosen.run$0();
+try{self$1.startActivity$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(("https://app.warera.io/market/equipments?item="+MainActivity.dealCode$1(p)))));
+}
+catch($e61){$e61=$J.ex($e61);if($e61 instanceof $L.ActivityNotFoundException){let e=$e61;{$L.Toast.makeText$3(self$1,"No app can open the game's site",1).show$0();
+}
+}else throw $e61;}
+}
+})().$c()),this.below$1(8));
+this._floorBox=this.column$0();
+this._missedBox=this.column$0();
+this.panel$3(this._pages[3],"Flip: buy below",(-1001909)).addView$1(this._floorBox);
+this.panel$3(this._pages[3],"Flip: missed bargains",(-887189)).addView$1(this._missedBox);
+}
+static dealCode$1(p){return Core.pieces$1(p.getInt$2("dealRarity",3))[p.getInt$2("dealPiece",4)];
+}
+static typed$1(e){try{return $L.Double.parseDouble$1($S.replace$2($S.trim$0(e.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
+}
+catch($e62){$e62=$J.ex($e62);if($e62 instanceof $L.NumberFormatException){let x=$e62;{return 0;
+}
+}else throw $e62;}
+}
+renderDeal$1(p){this._dealBox.removeAllViews$0();
+let slot=p.getInt$2("dealPiece",4);
+let rarity=p.getInt$2("dealRarity",3);
+this._dealStat.setHint$1(MainActivity._STAT_NAME[slot]);
+this._dealCrit.setVisibility$1(((slot===0)?0:8));
+let scrap=Scanner.scrapNow$1(p);
+let ask=MainActivity.typed$1(this._dealAsk);
+if((scrap<=0)){this.note$3(this._dealBox,"Prices are still loading.",(-7102284));
+return;
+}
+let code=MainActivity.dealCode$1(p);
+let sold=Scanner.sale$2(p,code);
+let stats=new $L.JSONArray().$c().put$1($J.toInt(MainActivity.typed$1(this._dealStat)));
+if((slot===0)){stats.put$1($J.toInt(MainActivity.typed$1(this._dealCrit)));
+}let full=((MainActivity.typed$1(this._dealStat)>0)&&(((slot!==0)||(MainActivity.typed$1(this._dealCrit)>0))));
+let m=(((sold===null)||!full)?null:Core.market$2(sold.optJSONArray$1("p"),stats));
+let d=Core.deal$4(rarity,scrap,m,ask);
+let name$=((Core._RARITY[rarity]+" ")+Core.itemName$1(code));
+if((ask>0)){let sure=((d._does===1)&&(ask<d._scrapped));
+let r=this.across$0();
+r.addView$2(this.label$3(((d._does===1)?"BUY":((d._does===2)?"MAYBE":"SKIP")),22,((d._does===1)?(-12723049):((d._does===2)?(-1001909):(-887189)))),MainActivity.share$1(1));
+r.addView$1(this.number$3(((((d.profit$1(ask)>0)?"+":""))+MainActivity.close$1(d.profit$1(ask))),18,((d.profit$1(ask)>0)?(-12723049):(-887189))));
+this._dealBox.addView$2(r,this.below$1(8));
+this.note$3(this._dealBox,((d._does===0)?"It costs as much as it is worth, or more.":(sure?((((("Even as scraps it brings "+MainActivity.close$1(d._scrapped))+", so ")+MainActivity.close$1((d._scrapped-ask)))+" more than you pay.")+((d.asScraps$0()?"":((" Selling it on may bring "+MainActivity.close$1(d._sold))+".")))):((d._does===1)?(("You earn this only by selling it on. As scraps it brings "+MainActivity.close$1(d._scrapped))+"."):(("The market price is an estimate, so look at the sales below first. As scraps it brings "+MainActivity.close$1(d._scrapped))+".")))),(-1643534));
+}
+this.note$3(this._dealBox,((((((((name$+((full?(", "+Core.statsText$2(code,stats)):"")))+": buy below ")+MainActivity.close$1(d._value))+" (")+((d.asScraps$0()?"its scraps":"what it sells for")))+"). Scraps: ")+MainActivity.close$1(d._scrapped))+"."),((ask>0)?(-7102284):(-1643534)));
+if((m!==null)){this.note$3(this._dealBox,$S.trim$0(MainActivity.sales$2(code,m)),(-7102284));
+}else if(!p.contains$1("apiKey")){this.note$3(this._dealBox,"Without an API key only the scrap value is known. Add one in Settings to compare with sales.",(-1001909));
+}else if(((sold===null)||(sold.optInt$1("ver")<3))){this.note$3(this._dealBox,"Reading its sales\u2026",(-1001909));
+}else if(!full){this.note$3(this._dealBox,"Type its stats to compare with sales.",(-7102284));
+}else {this.note$3(this._dealBox,"Too few recent sales are close to these stats, so only the scraps count.",(-7102284));
+}if(((sold!==null)&&(sold.optDouble$1("d")>0))){this.note$3(this._dealBox,(("About "+$L.Math.round$1(sold.optDouble$1("d")))+" are sold a day, with any stats."),(-7102284));
+}}
+renderFloors$1(p){this._floorBox.removeAllViews$0();
+let scrap=Scanner.scrapNow$1(p);
+if((scrap<=0)){this.note$3(this._floorBox,"Prices are still loading.",(-7102284));
+return;
+}
+let h=this.across$0();
+h.addView$2(this.label$3("Any piece",12,(-7102284)),MainActivity.share$1(1));
+this.cell$3(this.label$3("Scraps",12,(-7102284)),h,70);
+this.cell$3(this.label$3("Buy below",12,(-7102284)),h,96);
+this._floorBox.addView$1(h);
+for(let k=1;(k<=6);k++){this.line$3(this._floorBox,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(36));
+r.addView$2(this.label$3(Core._RARITY[k],14,MainActivity._RARITY_COLOR[k]),MainActivity.share$1(1));
+this.cell$3(this.number$3($L.String.valueOf$1(Core._SCRAPS[k]),14,(-7102284)),r,70);
+this.cell$3(this.number$3(MainActivity.close$1((Core._SCRAPS[k]*scrap)),14,(-12723049)),r,96);
+this._floorBox.addView$1(r);
+}
+this.note$3(this._floorBox,(("At 100% durability, any piece cheaper than this earns by scrapping it. Scraps at "+MainActivity.close$1(scrap))+", the best offer from buyers. The game shows prices with your country's market tax in them, so compare with the price you see."),(-7102284));
+}
+renderMissed$1(p){const self$1=this;this._missedBox.removeAllViews$0();
+if(!p.contains$1("apiKey")){this.note$3(this._missedBox,"This needs an API key, which you can add in Settings.",(-7102284));
+return;
+}
+let all=Scanner.sales$1(p);
+let rows=new $L.ArrayList().$c();
+let read=0;
+let it=all.keys$0();
+while(it.hasNext$0()){let code=it.next$0();
+let one=Scanner.sale$2(p,code);
+let b=((one===null)?null:one.optJSONObject$1("b"));
+if(((b===null)||!Core.isGear$1(code))){continue;
+}read++;
+if((b.optInt$1("n")>0)){rows.add$1([code,b,((b.optDouble$1("sum")/$L.Math.max$2(1,b.optDouble$1("hours")))*24)]);
+}}
+$L.Collections.sort$2(rows,new (class extends $L.Object {
+compare$2(a,b){return $L.Double.compare$2(b[2],a[2]);
+}
+})().$c());
+if((read<36)){this.note$3(this._missedBox,(("Sales read for "+read)+" of 36 pieces so far."),(-1001909));
+}if(rows.isEmpty$0()){if((read>0)){this.note$3(this._missedBox,"No recent sale was below what the piece was worth.",(-1643534));
+}return;
+}
+this.note$3(this._missedBox,"Pieces that sold for less than they were worth. Watch the top ones in the market.",(-7102284));
+for(let i=0;(i<$L.Math.min$2((this._opened.contains$1("all missed")?36:8),rows.size$0()));i++){let code=rows.get$1(i)[0];
+let key=("missed "+code);
+let b=rows.get$1(i)[1];
+this.line$3(this._missedBox,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(48));
+let l=this.column$0();
+l.addView$1(this.label$3(((Core._RARITY[Core.rarity$1(code)]+" ")+Core.itemName$1(code)),14,MainActivity._RARITY_COLOR[Core.rarity$1(code)]));
+let hours=b.optDouble$1("hours");
+l.addView$1(this.text$3(((((b.optInt$1("n")+" of ")+b.optInt$1("of"))+" sales in ")+(((hours<48)?(MainActivity.amount$1(hours)+" h"):($L.Math.round$1((hours/24))+" days")))),12,(-7102284)));
+r.addView$2(l,MainActivity.share$1(1));
+this.two$5(r,("+"+MainActivity.close$1((b.optDouble$1("sum")/b.optInt$1("n")))),"each, average",104,(-12723049));
+this._missedBox.addView$1(r);
+let more=this.column$0();
+let best=b.optJSONArray$1("best");
+for(let j=0;((best!==null)&&(j<best.length$0()));j++){let q=best.optJSONArray$1(j);
+let st=new $L.JSONArray().$c();
+for(let k=4;(k<q.length$0());k++){st.put$1(q.opt$1(k));
+}let stats=Core.statsText$2(code,st);
+this.note$3(more,((((((((($S.isEmpty$0(stats)?"":(stats+": ")))+"sold for ")+MainActivity.close$1(q.optDouble$1(0)))+", worth ")+MainActivity.close$1(q.optDouble$1(1)))+(((q.optInt$1(2)===1)?" as scraps":" on the market")))+(((q.optLong$1(3)>0)?(", "+Scanner.day$1(q.optLong$1(3))):"")))+"."),(-7102284));
+}
+more.setVisibility$1((this._opened.contains$1(key)?0:8));
+this._missedBox.addView$1(more);
+r.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(x){let show=self$1._opened.add$1(key);
+if(!show){self$1._opened.remove$1(key);
+}more.setVisibility$1((show?0:8));
+}
+})().$c());
+}
+if((rows.size$0()>8)){this._missedBox.addView$2(this.button$2((this._opened.contains$1("all missed")?"Show fewer":("Show all "+rows.size$0())),new (class extends $L.Object {
+onClick$1(v){if(!self$1._opened.remove$1("all missed")){self$1._opened.add$1("all missed");
+}self$1.renderMissed$1(Scanner.prefs$1(self$1));
+}
+})().$c()),this.below$1(8));
+}this.note$3(this._missedBox,"Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats. Tap a piece for its best ones. These are already sold, and other players look for them too.",(-7102284));
+}
+renderCases$1(p){this._cases.removeAllViews$0();
+let box=this.panel$3(this._cases,"Open or sell cases",(-1001909));
+let me=Scanner.player$1(p);
+let scrap=Scanner.price$2(p,"scraps");
+let everyone=Scanner.json$2(p,"caseOdds");
+let any=false;
+for(let i=1;(i<=2);i++){let price=Scanner.price$2(p,("case"+i));
+let mine=((me===null)?null:me._cases.optJSONObject$1(("case"+i)));
+let odds=everyone.optJSONObject$1(("case"+i));
+if((!((price>0))||!((scrap>0)))){continue;
+}any=true;
+let others=((Core.opened$1(odds)>=100)||(Core.opened$1(odds)>Core.opened$1(mine)));
+if(!others){odds=mine;
+}let n=Core.opened$1(odds);
+if((i>1)){this.line$3(box,6,4);
+}box.addView$2(this.label$3(("Case "+i),14,(-1643534)),this.below$1(2));
+if((n<20)){this.note$3(box,(((("Sells for "+MainActivity.amount$1(price))+". ")+(((n===0)?"No openings are known yet":((("Only "+n)+(((n===1)?" opening is":" openings are")))+" known"))))+", too few to say what one gives."),(-7102284));
+continue;
+}
+let gives=Core.caseWorth$3(odds,Scanner.worths$1(p),scrap);
+let v=Core.verdict$3(gives,price,others);
+let sum=this.across$0();
+this.fact$4(sum,"Sells for",MainActivity.amount$1(price),(-1643534));
+this.fact$4(sum,"Gives about",MainActivity.amount$1(gives),(-1643534));
+this.fact$4(sum,"Do",((v===1)?"SELL":((v===2)?"OPEN":"EITHER")),((v===1)?(-12723049):((v===2)?(-1001909):(-10836491))));
+box.addView$2(sum,this.below$1(4));
+let s=new $L.StringBuilder().$c();
+for(let k=1;(k<=6);k++){let c=odds.optInt$1($S.toLowerCase$0(Core._RARITY[k]));
+if((c>0)){s.append$1(((s.length$0()===0)?"":", ")).append$1($S.toLowerCase$0(Core._RARITY[k])).append$1(" ").append$1($L.String.format$2("%.0f%%",[((100*c)/n)]));
+}}
+this.note$3(box,(((("From "+((others?(n+" recent openings by all players"):(("your own "+n)+" openings"))))+": ")+$J.str(s))+"."),(-7102284));
+}
+if(!any){this.note$3(box,"Case prices appear here once they are loaded.",(-7102284));
+}else {this.note$3(box,"Each piece counts for its sale price or its scraps, whichever is more. Rare drops make up much of the value, so a few openings can be far from the average.",(-7102284));
+}}
+static since$1(days){if((days===0)){return 0;
+}if((days>0)){return ($L.System.currentTimeMillis$0()-(days*86400000));
+}let c=$L.Calendar.getInstance$0();
+c.set$2(11,0);
+c.set$2(12,0);
+c.set$2(13,0);
+c.set$2(14,0);
+return c.getTimeInMillis$0();
+}
+renderLog$1(p){const self$1=this;this._logBox.removeAllViews$0();
+let days=p.getInt$2("logDays",7);
+let fights=Scanner.json$2(Scanner.log$1(this),("fights:"+p.getString$2("userId","")));
+let l=Core.log$5$JSONObject$long$Priced$double$double(fights,MainActivity.since$1(days),Scanner.priced$1(p),Scanner.price$2(p,"case1"),Scanner.price$2(p,"case2"));
+if((((l._battles===0)&&(days===(-1)))&&(fights.length$0()>0))){this.note$3(this._logBox,"No battles yet today.",(-1643534));
+return;
+}
+if((l._battles===0)){this.note$3(this._logBox,"Battles you fight in are logged here from now on. Prizes are added when a round or battle ends.",(-1643534));
+return;
+}
+let sum=this.across$0();
+this.fact$4(sum,"Profit",$L.String.format$2("%+.1f",[l.net$0()]),((l.net$0()>=0)?(-12723049):(-887189)));
+this.fact$4(sum,"Won",MainActivity.amount$1(l.earned$0()),(-1643534));
+this.fact$4(sum,"Spent",MainActivity.amount$1(l._spent),(-1643534));
+this._logBox.addView$2(sum,this.below$1(8));
+this.note$3(this._logBox,((((((((l._battles+(((l._battles===1)?" battle, ":" battles, ")))+l._hits)+(((l._hits===1)?" hit, ":" hits, ")))+Core.need$1($L.Math.round$1(l._damage)))+" damage, ")+$L.Math.round$1(l._health))+" health. ")+(((l._hits===0)?"":(($L.String.format$2("%+.2f",[(l.net$0()/l._hits)])+" coins a hit")+(((l._damage<1)?".":($L.String.format$2(", %+.2f",[((l.net$0()/l._damage)*1000)])+" for each 1,000 damage."))))))),(-1643534));
+for(let k=6;(k>=1);k--){if((l._won[k]>0)){this.fromTo$3(((l._won[k]+" ")+$S.toLowerCase$0(Core._RARITY[k])),l._coins[k],MainActivity._RARITY_COLOR[k]);
+}}if((l._caseCount>0)){this.fromTo$3((l._caseCount+(((l._caseCount===1)?" case":" cases"))),l._cases,(-1643534));
+}if((l._money>0.005)){this.fromTo$3("Bounty and contract money",l._money,(-1643534));
+}if((l._empty>0)){this.fromTo$3(((l._empty+(((l._empty===1)?" battle":" battles")))+" with nothing won"),(-l._emptySpent),(-887189));
+}let last=new $L.ArrayList().$c();
+let it=fights.keys$0();
+while(it.hasNext$0()){let id=it.next$0();
+let o=fights.optJSONObject$1(id);
+if((o!==null)){last.add$1(o);
+}}
+$L.Collections.sort$2(last,new (class extends $L.Object {
+compare$2(x,y){return $L.Long.compare$2(y.optLong$1("at"),x.optLong$1("at"));
+}
+})().$c());
+for(let i=0;(i<$L.Math.min$2(8,last.size$0()));i++){let o=last.get$1(i);
+let one=new $L.JSONObject().$c();
+try{one.put$2("x",o);
+}
+catch($e63){$e63=$J.ex($e63);if($e63 instanceof $L.JSONException){let e=$e63;{continue;
+}
+}else throw $e63;}
+let b=Core.log$5$JSONObject$long$Priced$double$double(one,0,Scanner.priced$1(p),Scanner.price$2(p,"case1"),Scanner.price$2(p,"case2"));
+this.line$3(this._logBox,3,3);
+let r=this.across$0();
+let name$=this.column$0();
+name$.addView$1(this.label$3(($S.isEmpty$0(o.optString$1("t"))?"Battle":o.optString$1("t")),13,(-1643534)));
+let got=new $L.StringBuilder().$c((((o.optInt$1("hits")+(((o.optInt$1("hits")===1)?" hit, ":" hits, ")))+Core.need$1($L.Math.round$1(o.optDouble$2("dmg",0))))+" damage"));
+let loot=o.optJSONArray$1("loot");
+for(let j=0;((loot!==null)&&(j<loot.length$0()));j++){let code=loot.optJSONObject$1(j).optString$1("i");
+got.append$1(", ").append$1($S.toLowerCase$0(Core._RARITY[Core.rarity$1(code)])).append$1(" ").append$1(Core.itemName$1(code));
+}
+if((b._caseCount>0)){got.append$1(", ").append$1(b._caseCount).append$1(((b._caseCount===1)?" case":" cases"));
+}if(!o.has$1("ended")){got.append$1(", still open");
+}name$.addView$1(this.text$3(got.toString$0(),12,(-7102284)));
+r.addView$2(name$,MainActivity.share$1(1));
+this.cell$3(this.number$3($L.String.format$2("%+.1f",[b.net$0()]),13,((b.net$0()>=0)?(-12723049):(-887189))),r,70);
+this._logBox.addView$1(r);
+}
+this.note$3(this._logBox,"Spent is ammo and gear wear when you hit. Won is at today's prices. Health is not priced, because it refills.",(-7102284));
+}
+fromTo$3(name$,coins,color){let r=this.across$0();
+r.addView$2(this.label$3(name$,13,color),MainActivity.share$1(1));
+this.cell$3(this.number$3($L.String.format$2("%+.1f",[coins]),13,(-1643534)),r,80);
+this._logBox.addView$2(r,this.below$1(4));
+}
+buildPriceAlerts$1(p){const self$1=this;let box=this.panel$3(this._pages[5],"Price alerts",(-887189));
+this._priceList=this.column$0();
+box.addView$1(this._priceList);
+let codes=new $L.ArrayList().$c();
+let it=Scanner.json$2(p,"goods").keys$0();
+while(it.hasNext$0()){codes.add$1(it.next$0());
+}if(codes.isEmpty$0()){codes.addAll$1($L.Arrays.asList$1(["iron","steel","limestone","concrete","lead","lightAmmo","scraps","case1","case2"]));
+}$L.Collections.sort$2(codes,new (class extends $L.Object {
+compare$2(x,y){return $S.compareTo$1(Core.goodName$1(x),Core.goodName$1(y));
+}
+})().$c());
+let names=$J.arr([codes.size$0()],null);
+let at=0;
+for(let i=0;(i<names.length);i++){names[i]=Core.goodName$1(codes.get$1(i));
+if($S.equals$1(codes.get$1(i),"steel")){at=i;
+}}
+let good=new $L.Spinner().$c(this);
+let a=new $L.ArrayAdapter().$c(this,17367048,names);
+a.setDropDownViewResource$1(17367049);
+good.setAdapter$1(a);
+good.setSelection$1(at);
+good.setMinimumHeight$1(this.dp$1(48));
+good.setContentDescription$1("Good to watch");
+box.addView$2(good,this.below$1(8));
+this.choose$8(box,null,["Goes above","Goes below"],[1,0],"alertUp",1,[(-12723049),(-887189)],null);
+let r=this.across$0();
+this._alertPrice=new $L.EditText().$c(this);
+this._alertPrice.setInputType$1((2|8192));
+this.style$3(this._alertPrice,"Price","Price to be told at");
+r.addView$2(this._alertPrice,MainActivity.share$1(1));
+let right=MainActivity.share$1(1);
+right.leftMargin=this.dp$1(8);
+r.addView$2(this.button$2("Add alert",new (class extends $L.Object {
+onClick$1(v){let d;
+try{d=$L.Double.parseDouble$1($S.replace$2($S.trim$0(self$1._alertPrice.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
+}
+catch($e64){$e64=$J.ex($e64);if($e64 instanceof $L.NumberFormatException){let e=$e64;{d=0;
+}
+}else throw $e64;}
+if(!((d>0))){$L.Toast.makeText$3(self$1,"Type a price first",1).show$0();
+return;
+}
+{try{p.edit$0().putString$2("priceAlerts",Scanner.list$2(p,"priceAlerts").put$1(new $L.JSONObject().$c().put$2("i",codes.get$1(good.getSelectedItemPosition$0())).put$2("up",(p.getInt$2("alertUp",1)===1)).put$2("v",d)).toString$0()).apply$0();
+}
+catch($e65){$e65=$J.ex($e65);if($e65 instanceof $L.JSONException){let ignored=$e65;{}
+}else throw $e65;}
+}
+self$1._alertPrice.setText$1("");
+Scanner.start$1(self$1);
+self$1.render$0();
+}
+})().$c()),right);
+box.addView$2(r,this.below$1(8));
+}
+renderPriceAlerts$1(p){const self$1=this;this._priceList.removeAllViews$0();
+let a=Scanner.list$2(p,"priceAlerts");
+if((a.length$0()===0)){this.note$3(this._priceList,"Pick a good and a price, and the app tells you when the market gets there.",(-7102284));
+}for(let i=0;(i<a.length$0());i++){let it=a.optJSONObject$1(i).optString$1("i");
+let v=a.optJSONObject$1(i).optDouble$1("v");
+let up=a.optJSONObject$1(i).optBoolean$1("up");
+let r=this.across$0();
+let name$=this.column$0();
+name$.addView$1(this.label$3(((Core.goodName$1(it)+((up?" above ":" below ")))+Scanner.number$1(v)),14,(up?(-12723049):(-887189))));
+name$.addView$1(this.text$3((("Now "+MainActivity.coins$1(Scanner.price$2(p,it)))+((a.optJSONObject$1(i).optBoolean$2("armed",true)?"":". Told you, waiting for it to move back"))),12,(-7102284)));
+r.addView$2(name$,MainActivity.share$1(1));
+r.addView$2(this.button$2("Remove",new (class extends $L.Object {
+onClick$1(x){{let now=Scanner.list$2(p,"priceAlerts");
+let left=new $L.JSONArray().$c();
+let gone=false;
+for(let j=0;(j<now.length$0());j++){let o=now.optJSONObject$1(j);
+if((((!gone&&$S.equals$1(o.optString$1("i"),it))&&(o.optDouble$1("v")===v))&&(o.optBoolean$1("up")===up))){gone=true;
+}else {left.put$1(o);
+}}
+p.edit$0().putString$2("priceAlerts",left.toString$0()).apply$0();
+}
+self$1.render$0();
+}
+})().$c()),new $L.LinearLayout$LayoutParams().$c((-2),(-2)));
+this._priceList.addView$2(r,this.below$1(6));
+}
+}
+renderGrowth$1(p){this._tiles.removeAllViews$0();
+let me=Scanner.player$1(p);
+let h=Scanner.history$1(this);
+let now=$L.System.currentTimeMillis$0();
+let box=this.panel$3(this._tiles,((me===null)?"Player":((me._name+", level ")+me._level)),(-12723049));
+if(((me===null)||(me._grown[0]<=0))){this.note$3(box,"Your figures appear here once they are loaded.",(-7102284));
+}
+else {let g=me._grown;
+let cells=[["Net worth",$L.String.format$2("%,.0f",[g[0]]),MainActivity.delta$3(h,0,now)],["Money",$L.String.format$2("%,.0f",[g[1]]),MainActivity.delta$3(h,1,now)],["Damage",Chart.number$1(g[5]),MainActivity.delta$3(h,5,now)],["XP",$L.String.format$2("%,.0f",[g[6]]),MainActivity.delta$3(h,6,now)],["Factories",$L.String.format$2("%,.0f",[g[2]]),MainActivity.delta$3(h,2,now)],["Goods and gear",$L.String.format$2("%,.0f",[(g[3]+g[4])]),null],["Works",$L.String.format$2("%,.0f",[g[7]]),MainActivity.delta$3(h,7,now)],["Cases opened",$L.String.format$2("%,.0f",[g[8]]),MainActivity.delta$3(h,8,now)]];
+for(let i=0;(i<cells.length);i=(i+2)){let r=new $L.LinearLayout().$c(this);
+for(let j=i;(j<(i+2));j++){let t=this.column$0();
+t.setBackground$1(this.box$3((-15591132),(-14800842),0));
+t.setPadding$4(this.dp$1(10),this.dp$1(6),this.dp$1(10),this.dp$1(6));
+t.addView$1(this.label$3(cells[j][0],12,(-7102284)));
+t.addView$1(this.number$3(cells[j][1],18,(-1643534)));
+let s=((cells[j][2]===null)?"":cells[j][2]);
+t.addView$1(this.text$3(s,12,($S.startsWith$1(s,"+")?(-12723049):($S.startsWith$1(s,"-")?(-887189):(-7102284)))));
+let lp=new $L.LinearLayout$LayoutParams().$c(0,(-1),1);
+if((j>i)){lp.leftMargin=this.dp$1(6);
+}r.addView$2(t,lp);
+}
+box.addView$2(r,this.below$1(6));
+}
+let ranks="";
+for(let k of [9,10,11]){if((g[k]>0)){ranks+=((((($S.isEmpty$0(ranks)?"":"   "))+Core._GROWN[k])+" ")+$L.String.format$2("%,.0f",[g[k]]));
+}}if(!$S.isEmpty$0(ranks)){this.note$3(box,ranks,(-1643534));
+}let days=((me._created>0)?(((now-me._created))/86400000):0);
+if((days>=1)){this.note$3(box,((((((((("Since you joined "+$J.toInt(days))+(((days<2)?" day":" days")))+" ago, on average ")+Chart.number$1((g[0]/days)))+" coins of worth, ")+Chart.number$1((g[5]/days)))+" damage and ")+Chart.number$1((g[6]/days)))+" XP a day."),(-7102284));
+}let bars=this.panel$3(this._tiles,"Bars",(-10836491));
+let colors=[(-12723049),(-10836491),(-1001909)];
+for(let i=0;(i<Core._BARS.length);i++){if((me._bars[i]===null)){continue;
+}let v=me.barAt$2(i,now);
+let most=me._bars[i][1];
+let full=(v>=(most-1.0E-6));
+let r=this.across$0();
+r.addView$2(this.label$3(Core._BARS[i][1],13,(-1643534)),new $L.LinearLayout$LayoutParams().$c(this.dp$1(64),(-2)));
+for(let c=0;(c<10);c++){let seg=new $L.View().$c(this);
+seg.setBackgroundColor$1(((((v/most)*10)>=(c+0.5))?colors[i]:(-14800842)));
+let lp=new $L.LinearLayout$LayoutParams().$c(0,this.dp$1(10),1);
+lp.rightMargin=this.dp$1(2);
+r.addView$2(seg,lp);
+}
+this.cell$3(this.number$3((($L.String.format$2(((most<20)?"%.1f":"%.0f"),[v])+"/")+$L.Math.round$1(most)),13,(-1643534)),r,76);
+bars.addView$2(r,this.below$1(8));
+bars.addView$1(this.text$3((full?(("Full, losing "+$L.String.format$2(((me._bars[i][2]<2)?"%.1f":"%.0f"),[me._bars[i][2]]))+" an hour"):("Full "+MainActivity.when$2(me.fullAt$1(i),now))),12,(full?(-887189):(-7102284))));
+}
+}
+this.renderGraph$3(p,h,now);
+}
+static delta$3(h,figure,now){let v=Core.change$4(h,figure,(now-86400000),now);
+if($L.Double.isNaN$1(v)){return "";
+}let from=$L.Math.max$2((now-86400000),h.optJSONArray$1(0).optLong$1(0));
+let to=h.optJSONArray$1((h.length$0()-1)).optLong$1(0);
+let min=$L.Math.max$2(1,$J.div(((to-from)),60000));
+let over=((min<60)?(min+" min"):($L.Math.round$1((min/60))+" h"));
+return ((((((v>0.04)?"+":""))+((($L.Math.abs$1(v)<0.05)?"No change":Chart.number$1(v))))+" in ")+over);
+}
+renderGraph$3(p,h,now){let which=p.getInt$2("graph",0);
+let days=p.getInt$2("graphDays",7);
+let figure=MainActivity._GRAPH_OF[which];
+let first=((h.length$0()===0)?now:h.optJSONArray$1(0).optLong$1(0));
+let line=(which===1);
+if((h.length$0()<2)){this._chart.setVisibility$1(8);
+this._graphNote.setText$1("The graph starts with your first reading today and fills in from here, because the game does not give past figures. It needs a second reading to draw anything.");
+return;
+}
+this._chart.setVisibility$1(0);
+let edges;
+let format;
+if(line){let from=((days===0)?first:$L.Math.max$2(first,(now-(days*86400000))));
+edges=$J.arr([61],0);
+for(let i=0;(i<=60);i++){edges[i]=(from+$J.div((((now-from))*i),60));
+}format=(((now-from)<(2*86400000))?"EEE HH:mm":"d MMM");
+}
+else if((days===1)){edges=$J.arr([13],0);
+for(let i=0;(i<=12);i++){edges[i]=(now-(Math.imul(((12-i)),2)*3600000));
+}format="HH:mm";
+}
+else {let c=$L.Calendar.getInstance$0();
+c.setTimeInMillis$1(now);
+c.set$2(11,0);
+c.set$2(12,0);
+c.set$2(13,0);
+c.set$2(14,0);
+let step=1;
+let n=days;
+if((days===0)){n=(($L.Math.max$2(7,($J.div(((now-first)),86400000)+2)))|0);
+if((n>60)){step=7;
+n=$L.Math.min$2(104,($J.div(n,7)+1));
+}
+}
+edges=$J.arr([(n+1)],0);
+edges[n]=now;
+for(let i=(n-1);(i>=0);i--){edges[i]=c.getTimeInMillis$0();
+c.add$2(5,(-step));
+}
+format="d MMM";
+}
+let f=new $L.SimpleDateFormat().$c(format,$L.Locale.ENGLISH);
+let n=(line?edges.length:(edges.length-1));
+let v=$J.arr([n],0);
+let l=$J.arr([n],null);
+for(let i=0;(i<n);i++){v[i]=(line?Core.figureAt$3(h,figure,edges[i]):Core.change$4(h,figure,edges[i],edges[(i+1)]));
+l[i]=f.format$1(new $L.Date().$c(edges[i]));
+}
+this._chart.show$4(v,l,!line,MainActivity._GRAPH_COLOR[which]);
+let from=$L.Math.max$2(first,edges[0]);
+let to=$L.Math.min$2(now,h.optJSONArray$1((h.length$0()-1)).optLong$1(0));
+let all=Core.change$4(h,figure,from,to);
+let span=(((to-from))/86400000);
+let unit=[" coins"," coins"," damage"," XP"," works"][which];
+let s=($L.Double.isNaN$1(all)?"No readings in this range yet.":((((((((all>0)?"+":""))+Chart.number$1(all))+unit)+" in this range")+(((span>=1)?((", about "+Chart.number$1((all/span)))+" a day"):"")))+"."));
+if((which<=1)){s+=" Net worth counts money, factories, goods and gear, so spending on food or ammo and price changes move it too.";
+}this._graphNote.setText$1((s+" Tap the graph to read a value."));
+this._chart.setContentDescription$1(((["Income","Net worth","Damage","XP","Works"][which]+" graph. ")+s));
+}
+static coins$1(v){return $L.String.format$2(((v<1)?"%.4f":((v<10)?"%.3f":"%.2f")),[v]);
+}
+static allGoods$1(p){try{return Core.goods$2(new $L.JSONObject().$c(p.getString$2("recipes","{}")),new $L.JSONObject().$c(p.getString$2("goods","{}")));
+}
+catch($e66){$e66=$J.ex($e66);if($e66 instanceof $L.JSONException){let e=$e66;{return new $L.ArrayList().$c();
+}
+}else throw $e66;}
+}
+decimal$4(p,key,start,about){const self$1=this;let e=this.field$5(0,"0",about,6,null);
+e.setInputType$1((2|8192));
+let v=p.getFloat$2(key,start);
+e.setText$1(((v===$L.Math.round$1(v))?$L.String.valueOf$1($L.Math.round$1(v)):$L.String.valueOf$1($J.d(v))));
+e.addTextChangedListener$1(new (class extends $L.Object {
+beforeTextChanged$4(s,a,b,c){}
+onTextChanged$4(s,a,b,c){}
+afterTextChanged$1(s){let v=0;
+try{v=$L.Float.parseFloat$1($S.replace$2($S.trim$0(s.toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
+}
+catch($e67){$e67=$J.ex($e67);if($e67 instanceof $L.NumberFormatException){let ignored=$e67;{}
+}else throw $e67;}
+p.edit$0().putFloat$2(key,v).apply$0();
+if((self$1._current===5)){self$1.renderTrainer$1(p);
+}}
+})().$c());
+return e;
+}
+four$5(box,p,names,keys,start){let r=new $L.LinearLayout().$c(this);
+for(let i=0;(i<names.length);i++){let lp=MainActivity.share$1(1);
+if((i>0)){lp.leftMargin=this.dp$1(6);
+}r.addView$2(this.named$2(names[i],this.decimal$4(p,keys[i],start[i],names[i])),lp);
+}
+box.addView$2(r,this.below$1(8));
+}
+buildTrainer$1(p){let box=this.panel$3(this._pages[5],"Trainer",(-4160260));
+this.note$3(box,"Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.",(-7102284));
+this.four$5(box,p,["Production","Bonus %","Pay x","Happy"],["trProd","trBonus","trPay","trHappy"],[4,0,1,50]);
+this.four$5(box,p,["Luck","Age","Coworkers","Sessions"],["trLuck","trAge","trWith","trLeft"],[1,30,0,4]);
+this.choose$8(box,null,["Com","Unc","Rare","Epic","Leg"],[0,1,2,3,4],"trTier",0,[(-7102284),(-12723049),(-10836491),(-4160260),(-1001909)],null);
+this._trainBox=this.column$0();
+box.addView$1(this._trainBox);
+}
+renderTrainer$1(p){const self$1=this;this._trainBox.removeAllViews$0();
+let mine=Scanner.list$2(p,"factories");
+let by=new $L.HashMap().$c();
+for(let g of MainActivity.allGoods$1(p)){by.put$2(g._code,g);
+}if(((mine.length$0()===0)||by.isEmpty$0())){this.note$3(this._trainBox,"This needs your factories and prices, which are still loading.",(-7102284));
+return;
+}
+let at=$L.Math.min$2(p.getInt$2("trFactory",0),(mine.length$0()-1));
+let f=Core$Factory.parse$2(mine.optJSONObject$1(at),0);
+let g=by.get$1(f._item);
+let names=$J.arr([mine.length$0()],null);
+for(let i=0;(i<names.length);i++){let o=Core$Factory.parse$2(mine.optJSONObject$1(i),0);
+names[i]=(((((o._name+" (")+Core.goodName$1(o._item))+", engine ")+o._engine)+")");
+}
+this._trainBox.addView$2(this.button$2(f._name,new (class extends $L.Object {
+onClick$1(v){const self$2=this;new $L.AlertDialog$Builder().$c(self$1).setTitle$1("Where they will work").setItems$2(names,new (class extends $L.Object {
+onClick$2(d,i){p.edit$0().putInt$2("trFactory",i).apply$0();
+self$1.renderTrainer$1(p);
+}
+})().$c()).show$0();
+}
+})().$c()),this.below$1(8));
+this.note$3(this._trainBox,(((((Core.goodName$1(f._item)+", engine ")+f._engine)+", storage ")+f._storage)+". Tap to change the factory."),(-7102284));
+if((g===null)){this.note$3(this._trainBox,"There is no price for this good yet.",(-887189));
+return;
+}
+let m=new Trainer$Man().$c$0();
+m._production=p.getFloat$2("trProd",4);
+m._bonus=(1+(p.getFloat$2("trBonus",0)/100));
+m._pay=p.getFloat$2("trPay",1);
+m._happy=p.getFloat$2("trHappy",50);
+m._luck=$J.toInt(p.getFloat$2("trLuck",1));
+m._age=$J.toInt(p.getFloat$2("trAge",30));
+m._coworkers=$J.toInt(p.getFloat$2("trWith",0));
+m._left=$J.toInt(p.getFloat$2("trLeft",4));
+m._price=g.perWork$0();
+m._raw=g._raw;
+m._engine=f._engine;
+m._storage=f._storage;
+this.note$3(this._trainBox,(((((("Earns "+MainActivity.two$1(m.earns$0()))+" and costs ")+MainActivity.two$1(m.wage$0()))+", so ")+MainActivity.two$1(m.profit$0()))+" a day for you."),((m.profit$0()<0)?(-887189):(-1643534)));
+let traits=Trainer.traits$1(m);
+let good=0;
+let bad=0;
+let goods=0;
+let bads=0;
+for(let t of traits){if(this._picked.contains$1(t._name)){if((t._kind===4)){bad=(bad+t._worth);
+bads++;
+}
+else {good=(good+t._worth);
+goods++;
+}
+}
+}let tier=p.getInt$2("trTier",0);
+this._trainBox.addView$2(this.label$3((Trainer._TIERS[tier]+" cards, best first"),14,(-1001909)),this.below$1(10));
+for(let c of Trainer.cards$6(m,tier,good,goods,bad,bads)){this.line$3(this._trainBox,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(44));
+let l=this.column$0();
+l.addView$1(this.label$3(c._name,14,(-1643534)));
+l.addView$1(this.text$3((c._note+"."),12,(-7102284)));
+r.addView$2(l,MainActivity.share$1(1));
+this.cell$3(this.number$3((c._needs?"?":MainActivity.plus$1(c._worth)),14,(c._needs?(-7102284):((c._worth>0.005)?(-12723049):((c._worth<(-0.005))?(-887189):(-7102284))))),r,72);
+this._trainBox.addView$1(r);
+}
+this.note$3(this._trainBox,"Coins a day, compared with no card. Pick the highest one in your hand.",(-7102284));
+this._trainBox.addView$2(this.label$3("Traits, best first",14,(-1001909)),this.below$1(12));
+this.note$3(this._trainBox,"Tap the traits named on your cards.",(-7102284));
+let all=this._opened.contains$1("all traits");
+let n=0;
+for(let t of traits){let on=this._picked.contains$1(t._name);
+if(((!all&&!on)&&(n>=8))){continue;
+}n++;
+this.line$3(this._trainBox,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(48));
+let l=this.column$0();
+l.addView$1(this.label$3((t._name+((on?" (chosen)":""))),14,(on?(-1001909):((t._kind===1)?(-12723049):((t._kind===4)?(-887189):((t._kind===3)?(-10836491):(-1643534)))))));
+l.addView$1(this.text$3((t._note+"."),12,(-7102284)));
+r.addView$2(l,MainActivity.share$1(1));
+this.cell$3(this.number$3(MainActivity.plus$1(t._worth),14,((t._worth>0.005)?(-12723049):((t._worth<(-0.005))?(-887189):(-7102284)))),r,72);
+r.setContentDescription$1(((((t._name+", ")+MainActivity.plus$1(t._worth))+" coins a day")+((on?", chosen":""))));
+r.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){if(!self$1._picked.remove$1(t._name)){self$1._picked.add$1(t._name);
+}self$1.renderTrainer$1(p);
+}
+})().$c());
+this._trainBox.addView$1(r);
+}
+this._trainBox.addView$2(this.button$2((all?"Show fewer":(("Show all "+traits.size$0())+" traits")),new (class extends $L.Object {
+onClick$1(v){if(!self$1._opened.remove$1("all traits")){self$1._opened.add$1("all traits");
+}self$1.renderTrainer$1(p);
+}
+})().$c()),this.below$1(8));
+this.note$3(this._trainBox,"Estimates, averaged until they turn 65, a day being a year. Traits with a condition count as if it holds. Luck, toolboxes and recruits have no price here.",(-7102284));
+}
+static two$1(v){return $L.String.format$3($L.Locale.ENGLISH,"%.2f",[v]);
+}
+static plus$1(v){return (($L.Math.abs$1(v)<0.005)?"0":((((v>0)?"+":""))+MainActivity.two$1(v)));
+}
+renderFactories$1(p){this._factories.removeAllViews$0();
+let box=this.panel$3(this._factories,"My factories",(-1001909));
+if(!$S.isEmpty$0(p.getString$2("badFactories",""))){this.note$3(box,p.getString$2("badFactories",""),(-887189));
+}let all=MainActivity.allGoods$1(p);
+let by=new $L.HashMap().$c();
+for(let g of all){by.put$2(g._code,g);
+}let total=0;
+try{let concrete=new $L.JSONObject().$c(p.getString$2("goods","{}")).optDouble$2("concrete",0);
+let a=new $L.JSONArray().$c(p.getString$2("factories","[]"));
+if(((a.length$0()===0)||all.isEmpty$0())){this.note$3(box,"Your factories appear here once they are loaded.",(-7102284));
+return;
+}
+let now=$L.System.currentTimeMillis$0();
+let best=all.get$1(0);
+for(let i=0;(i<a.length$0());i++){let f=Core$Factory.parse$2(a.getJSONObject$1(i),now);
+let g=by.get$1(f._item);
+let day=f.perDay$1(g);
+let gain=(f.perDay$1(best)-day);
+total=(total+day);
+if((i>0)){this.line$3(box,6,6);
+}let r=this.across$0();
+r.addView$2(this.label$3(f._name,14,(-1643534)),MainActivity.share$1(1));
+r.addView$1(this.number$3(((g===null)?"?":($L.String.format$2("%.1f",[day])+" a day")),14,(-12723049)));
+box.addView$1(r);
+let full=f.fullAt$0();
+let store=this.across$0();
+let part=(f.storedAt$1(now)/f.most$0());
+let used=new $L.View().$c(this);
+let free=new $L.View().$c(this);
+used.setBackgroundColor$1(((part>=0.9)?(-887189):(-1001909)));
+free.setBackgroundColor$1((-14800842));
+store.addView$2(used,new $L.LinearLayout$LayoutParams().$c(0,this.dp$1(5),$L.Math.max$2(0.01,part)));
+store.addView$2(free,new $L.LinearLayout$LayoutParams().$c(0,this.dp$1(5),$L.Math.max$2(0.01,(1-part))));
+box.addView$2(store,this.below$1(6));
+box.addView$2(this.text$3((((((((Core.goodName$1(f._item)+", engine ")+f._engine)+". Storage ")+$L.Math.round$1(f.storedAt$1(now)))+" of ")+$L.Math.round$1(f.most$0()))+(((full<=now)?", full: the engine has stopped":((", full "+MainActivity.when$2(full,now))+" or sooner")))),12,((full<=now)?(-887189):(-7102284))),this.below$1(4));
+let cost=(5*concrete);
+let days=((gain>0)?(cost/gain):1.7976931348623157E308);
+if(((g!==null)&&(g!==best))){box.addView$1(this.text$3(((days<=14)?(((((((Core.goodName$1(best._code)+" earns ")+$L.String.format$2("%.1f",[gain]))+" more a day. Changing costs about ")+$L.String.format$2("%.0f",[cost]))+" coins and pays back in ")+$J.toInt($L.Math.ceil$1(days)))+(((days<=1)?" day":" days"))):(((("Keep it. "+Core.goodName$1(best._code))+" earns only ")+$L.String.format$2("%.2f",[gain]))+" more a day")),12,((days<=14)?(-1001909):(-7102284))));
+}}
+}
+catch($e68){$e68=$J.ex($e68);if($e68 instanceof $L.JSONException){let e=$e68;{return;
+}
+}else throw $e68;}
+this.line$3(box,6,4);
+this.note$3(box,(("All engines: about "+$L.String.format$2("%.1f",[total]))+" coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses."),(-7102284));
+}
+renderCrafting$1(p){this._crafting.removeAllViews$0();
+let box=this.panel$3(this._crafting,"Crafting",(-4160260));
+let scrap;
+let steel;
+try{let g=new $L.JSONObject().$c(p.getString$2("goods","{}"));
+scrap=g.optDouble$2("scraps",0);
+steel=g.optDouble$2("steel",0);
+}
+catch($e69){$e69=$J.ex($e69);if($e69 instanceof $L.JSONException){let e=$e69;{return;
+}
+}else throw $e69;}
+if((!((scrap>0))||!((steel>0)))){this.note$3(box,"Crafting costs appear here once they are loaded.",(-7102284));
+return;
+}
+let key=(p.contains$1("apiKey")&&!Core._keyRefused);
+let h=this.across$0();
+h.addView$2(this.label$3("Random craft",12,(-7102284)),MainActivity.share$1(1));
+this.cell$3(this.label$3("Cost",12,(-7102284)),h,64);
+this.cell$3(this.label$3("Sells",12,(-7102284)),h,64);
+this.cell$3(this.label$3("Gain",12,(-7102284)),h,68);
+box.addView$1(h);
+for(let r=6;(r>=2);r--){let codes=Core.pieces$1(r);
+let worth=$J.arr([6],0);
+let real=0;
+for(let i=0;(i<6);i++){worth[i]=Scanner.worth$2(p,codes[i]);
+if((Scanner.salePrice$2(p,codes[i])>0)){real++;
+}}
+let cost=Core.craftCost$4(r,scrap,steel,false);
+let value=Core.craftWorth$1(worth);
+let gain=(value-cost);
+this.line$3(box,3,3);
+let row=this.across$0();
+row.setMinimumHeight$1(this.dp$1(36));
+row.addView$2(this.label$3(Core._RARITY[r],14,MainActivity._RARITY_COLOR[r]),MainActivity.share$1(1));
+this.cell$3(this.number$3($L.String.format$2("%.1f",[cost]),13,(-1643534)),row,64);
+this.cell$3(this.number$3(((((real===6)?"":"~"))+$L.String.format$2("%.1f",[value])),13,(-1643534)),row,64);
+this.cell$3(this.number$3($L.String.format$2("%+.1f",[gain]),13,(($L.Math.abs$1(gain)<(0.02*cost))?(-1001909):((gain>0)?(-12723049):(-887189)))),row,68);
+box.addView$1(row);
+if((real===6)){let top$=0;
+let s=new $L.StringBuilder().$c();
+for(let i=0;(i<6);i++){if((worth[i]>worth[top$])){top$=i;
+}let d=Scanner.salesPerDay$2(p,codes[i]);
+s.append$1(String.fromCharCode(10)).append$1(MainActivity.cap$1(Core.itemName$1(codes[i]))).append$1(": ").append$1($L.String.format$2(((worth[i]<100)?"%.1f":"%.0f"),[worth[i]])).append$1(" coins").append$1(((d<0)?"":((", "+(((d>=10)?($L.Math.round$1(d)+""):$L.String.format$2("%.1f",[d]))))+" sold a day")));
+}
+let chosen=(worth[top$]-Core.craftCost$4(r,scrap,steel,true));
+box.addView$1(this.text$3(((((("Choosing the "+Core.itemName$1(codes[top$]))+": ")+(((chosen>=0)?"gains ":"loses ")))+$L.String.format$2("%.1f",[$L.Math.abs$1(chosen)]))+$J.str(s)),12,(-7102284)));
+}
+}
+this.note$3(box,(("A random craft gives the weapon 30% of the time and each other piece 14%. "+((key?"":"Add an API key in Settings to see real prices and sales a day. ")))+"Prices with ~ come from Settings. Market tax is not counted."),(-7102284));
+}
+static when$2(t,now){if((t===9223372036854775807)){return "never";
+}return (((((t-now)<(20*3600000))?"at ":(new $L.SimpleDateFormat().$c("EEEE",$L.Locale.ENGLISH).format$1(new $L.Date().$c(t))+" at ")))+Scanner.time$1(t));
+}
+renderGoods$1(p){const self$1=this;this._goods.removeAllViews$0();
+let box=this.panel$3(this._goods,"What to make",(-12723049));
+let all=MainActivity.allGoods$1(p);
+let goodsProblem=p.getString$2("badGoods","");
+if(!$S.isEmpty$0(goodsProblem)){this.note$3(box,goodsProblem,(-887189));
+}if(all.isEmpty$0()){if($S.isEmpty$0(goodsProblem)){this.note$3(box,"Prices appear here once they are loaded.",(-7102284));
+}return;
+}
+let best=all.get$1(0).perWork$0();
+let h=this.across$0();
+h.addView$2(this.label$3("Good",12,(-7102284)),MainActivity.share$1(1));
+this.cell$3(this.label$3("Per work",12,(-7102284)),h,70);
+this.cell$3(this.label$3("Price",12,(-7102284)),h,66);
+this.cell$3(this.label$3("Vs raw",12,(-7102284)),h,58);
+box.addView$1(h);
+for(let g of all){this.line$3(box,2,2);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(44));
+r.addView$2(this.label$3(Core.goodName$1(g._code),14,(-1643534)),MainActivity.share$1(1));
+let k=(g.perWork$0()/best);
+let color=((k>=0.95)?(-12723049):((k>=0.75)?(-13654668):(-1001909)));
+let e=this.cell$3(this.number$3($L.String.format$2("%.4f",[g.perWork$0()]),13,color),r,70);
+e.setBackgroundColor$1((((color&16777215))|(((k>=0.95)?855638016:335544320))));
+e.setPadding$4(0,this.dp$1(3),this.dp$1(4),this.dp$1(3));
+this.cell$3(this.number$3(MainActivity.coins$1(g._price),13,(-1643534)),r,66);
+let q=(g._raw?1:g.ratio$0());
+this.cell$3(this.number$3((g._raw?"raw":$L.String.format$2("%.3f",[q])),13,(g._raw?(-7102284):(($L.Math.abs$1((q-1))<0.01)?(-1001909):((q>1)?(-12723049):(-887189))))),r,58);
+box.addView$1(r);
+if(g._raw){continue;
+}let raw=$S.substring$1(g._recipe,($S.indexOf$1(g._recipe,String.fromCharCode(32))+1));
+let more=this.text$3((((((((((((g._recipe+" + ")+$J.toLong(g._work))+" work. Sells for ")+MainActivity.coins$1(g._price))+", costs ")+MainActivity.coins$1(g.breakEven$0()))+". ")+MainActivity.cap$1(raw))+" earns ")+MainActivity.coins$1(g._rawRate))+" per work."),12,(-7102284));
+more.setVisibility$1((this._opened.contains$1(g._code)?0:8));
+box.addView$1(more);
+r.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(v){let show=self$1._opened.add$1(g._code);
+if(!show){self$1._opened.remove$1(g._code);
+}more.setVisibility$1((show?0:8));
+}
+})().$c());
+}
+this.note$3(box,(("Per work is what one point of work earns after buying ingredients. Vs raw divides the price by the full cost: above 1.000, the finished good beats making its raw material. Tap a finished good for its recipe. Wages, tax and employee bonuses are not counted. Read at "+Scanner.time$1(p.getLong$2("goodsAt",0)))+"."),(-7102284));
+}
+renderSettings$1(p){this._playerName.setText$1(p.getString$2("name","Not chosen yet"));
+this._keyState.setText$1((!p.contains$1("apiKey")?"No key saved. The app works without one.":(Core._keyRefused?"The game refused your saved key. The app is working without it. Paste a new one or remove it.":"Key saved.")));
+let today=new $L.SimpleDateFormat().$c("yyyy-MM-dd",$L.Locale.ENGLISH).format$1(new $L.Date().$c());
+let used=($S.equals$1(today,p.getString$2("usedDay",""))?p.getLong$2("used",0):0);
+this._loadState.setText$1(((Scanner.loading$1(p)===0)?"Off. Prizes and figures are read only while the app is open.":(((p.getString$2("loadSaid","Not loaded yet")+". Data used in the background today: ")+$L.String.format$2("%.1f",[(used/1048576)]))+" MB.")));
+}
+}
+R$color._icon_bg=0;
+R$color._window_bg=0;
+R$drawable._ic_fg=0;
+R$drawable._ic_stat=0;
+R$drawable._widget_back=0;
+R$id._health=0;
+R$id._prize=0;
+R$id._snipe=0;
+R$id._time=0;
+R$id._where=0;
+R$id._widget=0;
+R$layout._widget=0;
+R$mipmap._ic_launcher=0;
+R$style._App=0;
+R$xml._widget=0;
+Core$Deal._SKIP=0;
+Core$Deal._BUY=0;
+Core$Deal._MAYBE=0;
+Trainer$Man._POINTS=0;
+Core._API=null;
+Core._LINK=null;
+Core._TICK_MS=0;
+Core._GOAL=0;
+Core._RARITY=null;
+Core._WORTH=0;
+Core._MONEY=0;
+Core._COMPANIES=0;
+Core._ITEMS=0;
+Core._GEAR=0;
+Core._DAMAGE=0;
+Core._XP=0;
+Core._WORKS=0;
+Core._CASES=0;
+Core._RANK_WORTH=0;
+Core._RANK_DAMAGE=0;
+Core._RANK_LEVEL=0;
+Core._GROWN=null;
+Core._DAY=0;
+Core._BARS=null;
+Core._HOUR=0;
+Core._GEAR_PRICE=null;
+Core._SCRAPS=null;
+Core._STEEL=null;
+Core._WEAPONS=null;
+Core._STORAGE_PER_LEVEL=0;
+Core._CHANGE_CONCRETE=0;
+Core._SALES_READ=0;
+Core._STATS=null;
+Core._UNKNOWN=0;
+Core._SELL=0;
+Core._SCRAP=0;
+Core._EITHER=0;
+Core._BY_RARITY=0;
+Core._BY_SCRAPS=0;
+Core._BY_MARKET=0;
+Core._BY_DO=0;
+Core._GEAR_RECORDS=null;
+Core._LEAGUE_COINS=null;
+Core._LEAGUE_CASES=null;
+Core._LEAGUE_ELITE=null;
+Core._COINS1=0;
+Core._CASES1=0;
+Core._ELITE1=0;
+Core._FOOD=0;
+Core._NOW=0;
+Core._AT_PACE=0;
+Core._AT_MOST=0;
+Core._PAGE=null;
+Core._AMOUNT=null;
+Core._DATE=null;
+Core._CHECKING=0;
+Core._SAFE=0;
+Core._WATCH=0;
+Core._DANGER=0;
+Core._PACE=0;
+Core._apiKey=null;
+Core._keyRefused=false;
+Core._keyGoesTo=null;
+Core._RESERVE=0;
+Core._received=null;
+Core._NET=null;
+Scanner._CHANNEL=null;
+Scanner._OTHER=null;
+Scanner._MIN=0;
+Scanner._MAX_GAP=0;
+Scanner._LOCK=null;
+Scanner._salesRead=null;
+Scanner._LOAD_OFF=0;
+Scanner._LOAD_WIFI=0;
+Scanner._LOAD_ANY=0;
+Scanner._LOAD_JOB=0;
+Scanner._FINISH_JOB=0;
+Scanner._OWN=null;
+Scanner._LOG=null;
+Scanner._HOLDS=null;
+Scanner._ALERTS=null;
+Trainer._GOOD=0;
+Trainer._SOMETIMES=0;
+Trainer._MIXED=0;
+Trainer._BAD=0;
+Trainer._TIERS=null;
+Trainer._ODDS=null;
+Worker._ROUND=null;
+Worker._BELL=null;
+Worker._EVERY=0;
+Worker._LONGEST=0;
+Worker._screen=null;
+Worker._again=false;
+Worker._strict=false;
+Worker._stop=false;
+Worker._front=null;
+Worker._doing=null;
+Worker._leagueFirst=false;
+MainActivity._BACK=0;
+MainActivity._PANEL=0;
+MainActivity._RAISED=0;
+MainActivity._LINE=0;
+MainActivity._TEXT=0;
+MainActivity._DIM=0;
+MainActivity._GOLD=0;
+MainActivity._GREEN=0;
+MainActivity._RED=0;
+MainActivity._BLUE=0;
+MainActivity._PURPLE=0;
+MainActivity._LEADS=null;
+MainActivity._RARITY_COLOR=null;
+MainActivity._SHORT=null;
+MainActivity._CLOSES=null;
+MainActivity._TABS=null;
+MainActivity._TAB_COLOR=null;
+MainActivity._SNIPES=0;
+MainActivity._BATTLES=0;
+MainActivity._LEAGUE=0;
+MainActivity._GEAR=0;
+MainActivity._GROWTH=0;
+MainActivity._ECONOMY=0;
+MainActivity._SETTINGS=0;
+MainActivity._TAB_WIDTH=null;
+MainActivity._RISK=null;
+MainActivity._RISK_COLOR=null;
+MainActivity._HITS_W=0;
+MainActivity._CLOSES_W=0;
+MainActivity._COINS_W=0;
+MainActivity._STAT_NAME=null;
+MainActivity._VERDICT=null;
+MainActivity._VERDICT_COLOR=null;
+MainActivity._GRAPH_COLOR=null;
+MainActivity._GRAPH_OF=null;
+R$color._icon_bg=2131099648;
+R$color._window_bg=2131099649;
+R$drawable._ic_fg=2130837504;
+R$drawable._ic_stat=2130837505;
+R$drawable._widget_back=2130837506;
+R$id._health=2131230725;
+R$id._prize=2131230722;
+R$id._snipe=2131230721;
+R$id._time=2131230724;
+R$id._where=2131230723;
+R$id._widget=2131230720;
+R$layout._widget=2130968576;
+R$mipmap._ic_launcher=2130903040;
+R$style._App=2131165184;
+R$xml._widget=2131034112;
+Core$Deal._SKIP=0;
+Core$Deal._BUY=1;
+Core$Deal._MAYBE=2;
+Trainer$Man._POINTS=(24/4);
+Core._API="https://api2.warera.io/trpc/";
+Core._LINK="https://app.warera.io/battle/";
+Core._TICK_MS=120000;
+Core._GOAL=300;
+Core._RARITY=["Any","Common","Uncommon","Rare","Epic","Legendary","Mythic"];
+Core._WORTH=0;
+Core._MONEY=1;
+Core._COMPANIES=2;
+Core._ITEMS=3;
+Core._GEAR=4;
+Core._DAMAGE=5;
+Core._XP=6;
+Core._WORKS=7;
+Core._CASES=8;
+Core._RANK_WORTH=9;
+Core._RANK_DAMAGE=10;
+Core._RANK_LEVEL=11;
+Core._GROWN=["Net worth","Money","Factories","Goods","Gear","Damage","XP","Works","Cases opened","Wealth rank","Damage rank","Level rank"];
+Core._DAY=86400000;
+Core._BARS=[["health","Health"],["energy","Energy"],["hunger","Hunger"]];
+Core._HOUR=3600000;
+Core._GEAR_PRICE=[0,0,4,14,55,135,490];
+Core._SCRAPS=[0,6,18,54,162,486,1458];
+Core._STEEL=[0,1,2,4,8,16,32];
+Core._WEAPONS=[null,"knife","gun","rifle","sniper","tank","jet"];
+Core._STORAGE_PER_LEVEL=200;
+Core._CHANGE_CONCRETE=5;
+Core._SALES_READ=100;
+Core._STATS=[["attack","criticalChance"],["criticalDamages"],["armor"],["precision"],["armor"],["dodge"]];
+Core._UNKNOWN=0;
+Core._SELL=1;
+Core._SCRAP=2;
+Core._EITHER=3;
+Core._BY_RARITY=1;
+Core._BY_SCRAPS=2;
+Core._BY_MARKET=3;
+Core._BY_DO=4;
+Core._GEAR_RECORDS=["battleLoot","openCase","craftItem","itemMarket","dismantleItem"];
+Core._LEAGUE_COINS=[1,0.7,0.5,0.36,0.28,0.2,0.14,0.1];
+Core._LEAGUE_CASES=[1,0.75,0.5];
+Core._LEAGUE_ELITE=[1,0.5];
+Core._COINS1=150;
+Core._CASES1=16;
+Core._ELITE1=2;
+Core._FOOD=0.2;
+Core._NOW=0;
+Core._AT_PACE=1;
+Core._AT_MOST=2;
+Core._PAGE=new $L.HashSet().$c($L.Arrays.asList$1($S.split$1(("weekly league|league|leagues|level|account|home|skills|missions|milestones|transac|transac.|transactions|companies|articles|referrals|logs|inventory|mu|battles|market|citizen since|last connection|now|summary|copy|copy text|select all|search|share|translate|listen|rewards of this group, raised by its level and|mastery|mastery."),"\\|")));
+Core._AMOUNT="[x\u00d7]?[0-9][0-9.,]*[kKmM]?|(?:[0-9]+[dhms])+";
+Core._DATE="(?i)(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* [0-9]{1,2}(?:, ?[0-9]{4})?|[0-9]{1,2}:[0-9]{2}.*";
+Core._CHECKING=0;
+Core._SAFE=1;
+Core._WATCH=2;
+Core._DANGER=3;
+Core._PACE=90000;
+Core._keyGoesTo="https://api2.warera.io/trpc/";
+Core._RESERVE=20;
+Core._received=new $L.AtomicLong().$c();
+Core._NET=new Core$Net().$c$0();
+Scanner._CHANNEL="closing";
+Scanner._OTHER="other";
+Scanner._MIN=60000;
+Scanner._MAX_GAP=(30*60000);
+Scanner._LOCK=new $L.Object().$c();
+Scanner._LOAD_OFF=0;
+Scanner._LOAD_WIFI=1;
+Scanner._LOAD_ANY=2;
+Scanner._LOAD_JOB=2;
+Scanner._FINISH_JOB=3;
+Scanner._OWN=new $L.Object().$c();
+Scanner._LOG=new $L.Object().$c();
+Scanner._HOLDS=new $L.Object().$c();
+Scanner._ALERTS=new $L.Object().$c();
+Trainer._GOOD=1;
+Trainer._SOMETIMES=2;
+Trainer._MIXED=3;
+Trainer._BAD=4;
+Trainer._TIERS=["Common","Uncommon","Rare","Epic","Legendary"];
+Trainer._ODDS=[0.55,0.25,0.13,0.05,0.02];
+Worker._ROUND=new $L.Object().$c();
+Worker._BELL=new $L.Object().$c();
+Worker._EVERY=90000;
+Worker._LONGEST=(8*60000);
+Worker._doing="";
+MainActivity._BACK=(-16381940);
+MainActivity._PANEL=(-16052458);
+MainActivity._RAISED=(-15591132);
+MainActivity._LINE=(-14800842);
+MainActivity._TEXT=(-1643534);
+MainActivity._DIM=(-7102284);
+MainActivity._GOLD=(-1001909);
+MainActivity._GREEN=(-12723049);
+MainActivity._RED=(-887189);
+MainActivity._BLUE=(-10836491);
+MainActivity._PURPLE=(-4160260);
+MainActivity._LEADS=[10,15,20,30,45,60];
+MainActivity._RARITY_COLOR=[0,(-7102284),(-11746422),(-10836491),(-4160260),(-1001909),(-887189)];
+MainActivity._SHORT=["","Com","Unc","Rare","Epic","Leg","Mythic"];
+MainActivity._CLOSES=[0,5,15,30,60];
+MainActivity._TABS=["Snipes","Battles","League","Gear","Growth","Eco","Set"];
+MainActivity._TAB_COLOR=[(-1001909),(-887189),(-10836491),(-4160260),(-12723049),(-1001909),(-10836491)];
+MainActivity._SNIPES=0;
+MainActivity._BATTLES=1;
+MainActivity._LEAGUE=2;
+MainActivity._GEAR=3;
+MainActivity._GROWTH=4;
+MainActivity._ECONOMY=5;
+MainActivity._SETTINGS=6;
+MainActivity._TAB_WIDTH=[49,55,51,42,55,40,40];
+MainActivity._RISK=["CHECKING","SAFE","WATCH","DANGER"];
+MainActivity._RISK_COLOR=[(-7102284),(-12723049),(-1001909),(-887189)];
+MainActivity._HITS_W=74;
+MainActivity._CLOSES_W=62;
+MainActivity._COINS_W=48;
+MainActivity._STAT_NAME=["Attack","Crit dmg %","Armor","Precision %","Armor","Dodge %"];
+MainActivity._VERDICT=["?","SELL","SCRAP","EITHER"];
+MainActivity._VERDICT_COLOR=[(-7102284),(-12723049),(-1001909),(-10836491)];
+MainActivity._GRAPH_COLOR=[(-12723049),(-1001909),(-887189),(-4160260),(-10836491)];
+MainActivity._GRAPH_OF=[0,0,5,6,7];
+// What the browser version does in its own way: requests, alerts, timing and starting up.
+'use strict';
+
+// ---- requests ----
+// A web page cannot read how much of the game's allowance is left, and an open game tab uses the same one.
+// So this counts for itself, across reloads: at most 60 requests in any 60 seconds of the roughly 100 allowed.
+const $sent = {
+  MOST: 60, SPAN: 60000, at: null,
+  now() { const t = Date.now(); if (!this.at) try { this.at = JSON.parse($J.store.get('loot-alerts-sent')) || []; } catch (e) { this.at = []; } return this.at = this.at.filter(x => x > t - this.SPAN && x <= t); },
+  add() { this.now().push(Date.now()); $J.store.set('loot-alerts-sent', JSON.stringify(this.at)); },
+};
+class LimitCounter {
+  constructor() { this.line = Promise.resolve(); this.last = 0; this.blockedUntil = 0; }
+  /** One request at a time, in order. */
+  ask(url, slow) { const turn = this.line.then(() => this.withKey(url, slow)); this.line = turn.catch(() => { }); return turn; }
+  async withKey(url, slow) {
+    const key = Core._keyRefused || !url.startsWith(Core._keyGoesTo) ? null : Core._apiKey;
+    try { return await this.once(url, key, slow); }
+    catch (e) { if (!(e instanceof Core$KeyNeeded) || key == null) throw e; Core._keyRefused = true; return this.once(url, null, slow); }
+  }
+  async once(url, key, slow) {
+    const now = Date.now(), sent = $sent.now(), left = $sent.MOST - sent.length, reset = sent.length ? sent[0] + $sent.SPAN - now : 0;
+    if (now < this.blockedUntil) throw new Core$LimitReached().$c$1(this.blockedUntil - now);
+    if (left <= 0 || slow && left < $sent.MOST / 2) throw new Core$LimitReached().$c$1(Math.max(1000, reset));
+    let gap = left > $sent.MOST * 0.4 ? 250 : Math.max(250, Math.min(3000, reset / left));
+    if (slow) gap = Math.max(gap, 2000);
+    await $J.pause(Math.max(0, Math.min(gap, this.last + gap - now)));
+    this.last = Date.now(); $sent.add();
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 15000);
+    try {
+      let r;
+      try { r = await fetch(url, { headers: key == null ? {} : { 'X-API-Key': key }, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop.signal }); }
+      catch (e) { $J.fail('IOException', navigator.onLine === false ? 'no connection' : 'The game server did not answer'); }
+      if (r.status === 401 || r.status === 403) throw new Core$KeyNeeded().$c$0();
+      if (r.status === 429) { this.blockedUntil = Date.now() + 60000; throw new Core$LimitReached().$c$1(60000); }
+      if (r.status === 404) throw new Core$NotFound().$c$0();
+      if (r.status !== 200) $J.fail('IOException', 'The game server answered ' + r.status);
+      let s; try { s = await r.text(); } catch (e) { $J.fail('IOException', 'The answer was cut off'); }
+      Core._received.addAndGet$1(s.length);
+      return s;
+    } finally { clearTimeout(t); }
+  }
+}
+const $line = new LimitCounter();
+Core$Net.prototype.get$1 = function (url) { return $line.ask(url, false); };
+Core$Net.prototype.get$2 = function (url, slow) { return $line.ask(url, slow); };
+
+// ---- alerts ----
+const $can = () => typeof Notification === 'undefined' ? 'denied' : Notification.permission;
+Scanner.channel$1 = () => { };
+Scanner.show$8 = (c, channel, id, title, text, more, link, ttl) => {
+  if ($can() !== 'granted') return;
+  let n; try { n = new Notification(title, { body: $J.words(text + (more ? '\n' + more : '')), tag: 'loot' + id, icon: 'icon.png' }); } catch (e) { return; }
+  n.onclick = () => { n.close(); if (link && /^https:\/\/app\.warera\.io(\/|$)/.test(link)) window.open(link, '_blank', 'noopener'); else window.focus(); };
+  setTimeout(() => n.close(), Math.min(ttl, 2147483647));
+};
+const $ask = async () => { const r = typeof Notification === 'undefined' ? 'denied' : await Notification.requestPermission(); if (r !== 'granted') $L.Toast.makeText$3(null, 'Your browser blocks alerts from this page. Allow notifications for it in the browser settings.').show$0(); $app.render$0(); return r === 'granted'; };
+
+// ---- timing: while this tab is open, shown or hidden ----
+let $next = 0;
+Scanner.schedule$2 = (c, at) => { Scanner.prefs$1(c).edit$0().putLong$2('next', at).apply$0(); clearTimeout($next); $next = setTimeout(() => Scanner.run$1(c).catch(e => console.error(e)), Math.max(1000, at - Date.now())); };
+Scanner.backup$1 = Scanner.planLoads$1 = () => { };
+Scanner.stop$1 = () => clearTimeout($next);
+const $load = c => { if (document.hidden) Worker.background$1(c).catch(e => console.error(e)); };
+Scanner.finishLater$1 = c => { setTimeout($load, 5000, c); };
+
+// ---- wording and the few parts that need a browser's own way ----
+const $said = [
+  ['Battery saving is on', 'Alerts are off'], ['BATTERY SAVING IS ON', 'ALERTS ARE OFF'], ["Your phone may hold back background loading and alerts. Set this app's battery use to Unrestricted.", 'Your browser can warn you when a prize is in reach, while this tab stays open.'],
+  ['OPEN SETTINGS', 'TURN ON'], ['BATTERY AND APP SETTINGS', 'ALLOW ALERTS'],
+  ['Your growth history is kept only on this phone, and removing the app deletes it.', "Your settings and growth history are kept only in this browser, and clearing the browser's data deletes them."],
+  ['It stays on this phone and is sent only to War Era.', 'It stays in this browser and is sent only to War Era.'], [' because the phone stopped it', ' because the browser stopped it'],
+  ['Tap to open', 'Click to open'], ['Tap ', 'Click '], [' tap ', ' click '],
+];
+$J.words = s => { for (const [a, b] of $said) if (s.includes(a)) s = s.split(a).join(b); return s; };
+class WebApp extends MainActivity {
+  getSystemService$1(name) { return name === 'power' ? new Proxy({}, { get: (t, k) => k === 'isIgnoringBatteryOptimizations$1' ? () => $can() === 'granted' : $nothing[k] }) : $nothing; }
+  appSettings$0() { $ask(); }
+  isFinishing$0() { return false; }
+  async pasteLeague$0() { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { $L.Toast.makeText$3(null, 'The browser did not allow reading what you copied. Paste it into the names box instead.').show$0(); return; } this.fillLeague$1(s); }
+}
+let $app;
+const $start = () => {
+  $app = new WebApp().$c$0();
+  $app.onCreate$1(null);
+  $app._pages.forEach(p => p.el.classList.add('page'));
+  $app._pages[1].el.classList.add('rows');
+  if (innerWidth >= 860) { $app._tabs[5].setText$1('ECONOMY'); $app._tabs[6].setText$1('SETTINGS'); }
+  document.querySelector('#app > .lin').classList.add('root');
+  // Loading follows the tab here, so the phone's Wi-Fi choice has no use.
+  for (const p of $app._pages[6].el.children) { const t = p.querySelector('.text'); if (t && /^LOAD DATA WHILE/i.test(t.textContent)) p.classList.add('gone'); }
+  const show = () => document.hidden ? $app.onPause$0() : $app.onResume$0();
+  document.addEventListener('visibilitychange', show);
+  addEventListener('pagehide', () => $app.save$0());
+  if (!document.hidden) $app.onResume$0();
+  if (Scanner.any$1($app)) Scanner.schedule$2($app, Date.now() + 5 * 60000);
+  setInterval($load, 15 * 60000, $app);
+};
+// Two open copies would spend the request limit twice and overwrite each other's records.
+if ($web) {
+  if (navigator.locks) navigator.locks.request('loot-alerts', { ifAvailable: true }, l => {
+    if (!l) { document.getElementById('app').textContent = 'Loot Alerts is already open in another tab. Close that one, then reload this page.'; return; }
+    $start(); return new Promise(() => { });
+  }); else $start();
+}

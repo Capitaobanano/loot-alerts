@@ -1,0 +1,33 @@
+:root{color-scheme:dark}*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#06080c;color:#e8ecf2;font-family:Roboto,"Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+#app{height:100dvh}
+.lin{display:flex;flex-direction:row;min-width:0}.col{flex-direction:column}.root{height:100%}
+.scroll{overflow-y:auto;min-height:0;display:block;scrollbar-color:#33425a transparent}
+.text{display:flex;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.3;min-width:0}.text>span{min-width:0;flex:0 1 auto}
+.text.one{white-space:pre}.text.one>span{overflow:hidden;text-overflow:ellipsis}
+.narrow{font-family:"Roboto Condensed",Bahnschrift,"Arial Narrow",Roboto,sans-serif;font-stretch:condensed}.mono{font-family:"Roboto Mono",Consolas,Menlo,monospace}
+.gone{display:none!important}.off{opacity:.45}
+.cut{--c:6px;clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c));
+ background:linear-gradient(135deg,var(--line) 5.2px,transparent 5.3px),linear-gradient(315deg,var(--line) 5.2px,transparent 5.3px),linear-gradient(var(--fill),var(--fill)) 1px 1px/calc(100% - 2px) calc(100% - 2px) no-repeat,var(--line)}
+.cut.edge{background:linear-gradient(var(--edge),var(--edge)) 0 100%/calc(100% - var(--c)) 2px no-repeat,linear-gradient(135deg,var(--line) 5.2px,transparent 5.3px),linear-gradient(315deg,var(--line) 5.2px,transparent 5.3px),linear-gradient(var(--fill),var(--fill)) 1px 1px/calc(100% - 2px) calc(100% - 2px) no-repeat,var(--line)}
+button{border:0;font:inherit;color:inherit;background:none;cursor:pointer}button:disabled{cursor:default}
+.tap{cursor:pointer}button.cut:hover:not(:disabled),.tap:hover{filter:brightness(1.25)}
+:focus-visible{outline:2px solid #f0b64b;outline-offset:-2px}
+.edit{border:0;color:#e8ecf2;font:inherit;min-width:0;width:100%}.edit::placeholder{color:#8a97ab;opacity:1}textarea.edit{padding-top:10px!important;padding-bottom:10px!important;resize:vertical}
+select.edit{height:44px;padding:0 6px;font-size:15px;background:#121924;border:1px solid #1e2836}select option{background:#121924}
+.switch{display:flex;justify-content:flex-end;cursor:pointer;padding:8px 0}.switch input{position:absolute;opacity:0;width:44px;height:24px;cursor:pointer}.switch i{width:44px;height:24px;background:#1e2836;border-radius:12px;position:relative}.switch i::after{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;border-radius:9px;background:#8a97ab;transition:left .12s}.switch input:checked+i{background:#2c5a41}.switch input:checked+i::after{left:23px;background:#58d68d}.switch input:focus-visible+i{outline:2px solid #f0b64b}
+.draw{min-width:0}.draw canvas{width:100%;height:100%;display:block}
+.toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#1e2836;padding:12px 18px;max-width:min(520px,90vw);z-index:9;font-size:14px}
+dialog{margin:auto;width:min(460px,92vw);max-height:86vh;overflow:auto;background:#0b0f16;color:#e8ecf2;border:1px solid #33425a;padding:20px}dialog::backdrop{background:#000a}dialog h2{font-size:18px;margin-bottom:12px}dialog p{white-space:pre-wrap;line-height:1.45;font-size:15px;margin-bottom:12px}
+.item{display:block;width:100%;text-align:left;padding:13px 6px;border-bottom:1px solid #1e2836}.item:hover{background:#121924}.answers{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}.answers button{padding:11px 16px;color:#f0b64b;font-weight:700}.answers button:hover{background:#121924}
+/* On a computer: the panels of a tab fill the width in columns. */
+@media(min-width:860px){
+ .page{display:block;width:100%;columns:400px;column-gap:14px;max-width:1720px;margin:0 auto;padding-top:12px}
+ .page>.lin.col:not(.cut){display:block;margin-top:0!important}
+ .page>.cut,.page>.lin.col:not(.cut)>.cut{break-inside:avoid;margin:0 0 12px!important}
+ .page>.lin.col:not(.cut)>.text{margin:0 0 12px!important}
+ .page.rows{columns:auto}.page.rows>.lin>.cut{display:block;columns:400px;column-gap:28px;column-rule:1px solid #1e2836}
+ .page.rows>.lin>.cut>*{break-inside:avoid}
+ .root>.lin:first-child{max-width:900px}
+}
+dialog .edit:not(.cut){background:#06080c;border:1px solid #33425a;padding:12px 10px;font-size:15px}

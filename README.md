@@ -17,6 +17,15 @@ An unofficial Android app for players of War Era. It reads the game's public API
 
 It is not made or endorsed by War Era.
 
+## In a browser
+
+The same app also runs on a computer: **https://capitaobanano.github.io/loot-alerts/**
+
+- Alerts come only while that tab is open. There is no widget.
+- Your settings, history and optional API key stay in that browser, separate from the phone app. The key is sent only to the game's API, and the page is not allowed to connect anywhere else.
+- A web page cannot see how much of the game's request limit is left, so it sends at most 60 requests a minute and loads more slowly than the phone app.
+- `docs/app.js` is made from the phone app's own code: `web/ToJs.java` translates it, `web/runtime.js` stands in for Android, and `web/page.js` holds the browser's own parts. `web/build.sh` builds it and `web/test.sh` runs the app's checks on it.
+
 ## What it does not do
 
 - It never asks for a password or login. An API key is optional: it stays in the app's private storage, is sent only to the game's API and is never needed.
