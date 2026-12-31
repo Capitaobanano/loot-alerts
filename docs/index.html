@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loot Alerts</title>
+<style>body{background:#07090d;color:#e8ecf2;font:16px/1.5 system-ui;margin:40px auto;max-width:640px;padding:0 16px}li{margin:6px 0}</style></head><body>
+<h1>Loot Alerts for PC</h1><p>The web version is being built. This page only checks that the game's public data can be read from here.</p><ul id="r"></ul>
+<script>
+async function t(name, url, h){const li=document.createElement('li');r.append(li);li.textContent=name+': …';
+ try{const a=await fetch(url,{headers:h||{}});const x=[...a.headers].map(e=>e.join('=')).join('; ');li.textContent=name+': answer '+a.status+', '+(await a.text()).length+' characters. Headers: '+x;}catch(e){li.textContent=name+': blocked ('+e.message+')';}}
+const A='https://api2.warera.io/trpc/';
+(async()=>{await t('Prices',A+'itemTrading.getPrices');await t('Player',A+'user.getUserLite?input='+encodeURIComponent('{"userId":"6b2da80eb8ca7d81c26d4cde"}'));await t('With a key',A+'itemTrading.getPrices',{'X-API-Key':'connection-test'});})();
+</script></body></html>
