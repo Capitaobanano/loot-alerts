@@ -2979,7 +2979,7 @@ more=Lang.tr$1(more);
 Scanner.channel$1(c);
 let open$=(((link===null)?new $L.Intent().$c(c,MainActivity):new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(link)))).addFlags$1(268435456);
 let pi=$L.PendingIntent.getActivity$4(c,id,open$,(134217728|67108864));
-let n=Scanner.builder$2(c,channel).setSmallIcon$1(2130837505).setColor$1((-1001909)).setContentTitle$1(title).setContentText$1(text).setStyle$1(new $L.Notification$BigTextStyle().$c().bigText$1(((text+"\n")+more))).setContentIntent$1(pi).setAutoCancel$1(true).setCategory$1("reminder");
+let n=Scanner.builder$2(c,channel).setSmallIcon$1(2130837506).setColor$1((-1001909)).setContentTitle$1(title).setContentText$1(text).setStyle$1(new $L.Notification$BigTextStyle().$c().bigText$1(((text+"\n")+more))).setContentIntent$1(pi).setAutoCancel$1(true).setCategory$1("reminder");
 try{$L.Notification$Builder.getMethod$2("setTimeoutAfter",[$L.long]).invoke$2(n,[ttl]);
 }
 catch($e31){$e31=$J.ex($e31);if($e31 instanceof $L.Exception){let ignored=$e31;{}
@@ -6398,8 +6398,8 @@ let used=($S.equals$1(today,p.getString$2("usedDay",""))?p.getLong$2("used",0):0
 this._loadState.setText$1(((Scanner.loading$1(p)===0)?"Off. Prizes and figures are read only while the app is open.":(((p.getString$2("loadSaid","Not loaded yet")+". Data used in the background today: ")+$L.String.format$3($L.Locale.ENGLISH,"%.1f",[(used/1048576)]))+" MB.")));
 }
 }
-R$color._icon_bg=0;
 R$color._window_bg=0;
+R$drawable._ic_bg=0;
 R$drawable._ic_fg=0;
 R$drawable._ic_stat=0;
 R$drawable._widget_back=0;
@@ -6587,11 +6587,11 @@ MainActivity._VERDICT=null;
 MainActivity._VERDICT_COLOR=null;
 MainActivity._GRAPH_COLOR=null;
 MainActivity._GRAPH_OF=null;
-R$color._icon_bg=2131099648;
-R$color._window_bg=2131099649;
-R$drawable._ic_fg=2130837504;
-R$drawable._ic_stat=2130837505;
-R$drawable._widget_back=2130837506;
+R$color._window_bg=2131165184;
+R$drawable._ic_bg=2130837504;
+R$drawable._ic_fg=2130837505;
+R$drawable._ic_stat=2130837506;
+R$drawable._widget_back=2130837507;
 R$id._health=2131230725;
 R$id._prize=2131230722;
 R$id._snipe=2131230721;
@@ -6600,7 +6600,7 @@ R$id._where=2131230723;
 R$id._widget=2131230720;
 R$layout._widget=2130968576;
 R$mipmap._ic_launcher=2130903040;
-R$style._App=2131165184;
+R$style._App=2131099648;
 R$xml._widget=2131034112;
 Core$Deal._SKIP=0;
 Core$Deal._BUY=1;

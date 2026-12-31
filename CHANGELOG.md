@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.1 (31 December 2026)
+
+- New Christmas icon, on the phone and in the browser version: a scope on a present.
+
 ## 5.6 (31 December 2026)
 
 - Fixed: the flip tracker kept only the latest 600 flips, so players who flip a lot saw too low a total. It now keeps 4,000, and says so if there are more.
