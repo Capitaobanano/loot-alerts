@@ -20,6 +20,26 @@ static void copies()throws Exception{long N=1000000L*3600000,H=3600000;JSONArray
   JSONArray it=Core.mergeItems(new JSONArray("[{\"k\":\"m1/0\",\"i\":\"knife\"}]"),new JSONArray("[{\"k\":\"m1/0\",\"i\":\"knife\"},{\"k\":\"m2/1\",\"i\":\"pants4\",\"s\":500},{\"k\":\"<b>\",\"i\":\"pants4\"}]"));eq(it.length()+" "+it.getJSONObject(1).getInt("s"),"2 100","added gear is joined once");
   eq(Core.goodPrices(new JSONArray("[{\"i\":\"steel\",\"up\":true,\"v\":2.1},{\"i\":\"st eel\",\"v\":2},{\"i\":\"iron\",\"v\":-1},4]")).length(),1,"price alerts are checked");
   JSONObject lg=new JSONObject("{\"week\":7,\"rivals\":[{\"name\":\"1994\"},{\"name\":\"Al\"}],\"ask\":[\"Bo\",\"Al\"]}");eq(Core.rivalNames(lg,7)+" "+Core.rivalNames(lg,8)+" "+Core.rivalNames(null,8),"[1994, Al, Bo] [] []","league names only for the same week");}
+static JSONObject land(String id,String group,String... wars)throws Exception{JSONObject o=new JSONObject().put("_id",id).put("name","N"+id).put("warsWith",new JSONArray(Arrays.asList(wars)));return group==null?o:o.put("allianceId",group);}
+static String who(String id,String country)throws Exception{Core.Player q=new Core.Player();q.id=id;q.name="b";q.country=country;q=Core.Player.load(q.save().toString());return q.welcome()+" "+q.refused();}
+static void enemies()throws Exception{String P=Core.PORTUGAL,CD="6873d0ea1758b40e712b5f28",BR="6813b6d546e731854c7ac82f";
+ eq(who("a",P)+" "+who("a","w1"),"false false false false","nobody is judged before the enemies are known");
+ JSONArray l=new JSONArray();l.put(land(P,"ours","w1","w2","w3","w4","w5").put("allies",new JSONArray().put("ally")).put("defensivePacts",new JSONArray().put("pact")));
+ l.put(land("w1","rival",P));l.put(land("w2","rival",P));l.put(land("w3","rival",P));l.put(land("w4",null,P));l.put(land("w5","wide",P));l.put(land("w6","wide",P));
+ l.put(land("r1","rival"));l.put(land("ally","rival"));l.put(land("pact","rival"));l.put(land(CD,"ours"));l.put(land(BR,"rival"));l.put(land("n1","wide"));l.put(land("n2",null));l.put(land("friend","ours"));
+ List<String> got=new ArrayList<>();JSONArray f=Core.foes(l);for(int i=0;i<f.length();i++)got.add(f.getString(i));Collections.sort(got);
+ eq(got.toString(),"[r1, w1, w2, w3, w4, w5, w6]","at war or in the rival alliance, but not allies, pacts, friends or an alliance with only two at war");
+ boolean bad=false;try{Core.foes(new JSONArray().put(land("w1","rival",P)));}catch(java.io.IOException e){bad=true;}eq(bad,true,"a list without Portugal is not believed");
+ l.getJSONObject(0).getJSONArray("warsWith").put(BR);l.getJSONObject(11).put("warsWith",new JSONArray().put(P));f=Core.foes(l);boolean br=false;for(int i=0;i<f.length();i++)br|=f.getString(i).equals(BR);eq(br,true,"a friend at war with Portugal is an enemy");
+ final List<String> asked=new ArrayList<>();Core k=new Core(new Core.Http(){public String get(String u){try{JSONObject q=new JSONObject(java.net.URLDecoder.decode(u.substring(u.indexOf("input=")+6),"UTF-8"));
+  if(u.contains("getBattles"))return "{\"result\":{\"data\":{\"items\":[{\"_id\":\"b1\",\"attacker\":{\"country\":\""+Core.PORTUGAL+"\"},\"defender\":{\"country\":\"w1\"}},{\"_id\":\"b2\",\"attacker\":{\"country\":\"w2\"},\"defender\":{\"country\":\""+Core.PORTUGAL+"\"}},{\"_id\":\"b3\",\"attacker\":{\"country\":\"friend\"},\"defender\":{\"country\":\""+Core.PORTUGAL+"\"}}]}}}";
+  asked.add(q.getString("battleId")+" "+q.getString("side")+" "+q.getInt("limit"));return "{\"result\":{\"data\":{\"items\":["+item(1,9,"merc"+q.getString("battleId"),null)+","+item(2,8,"pt",null)+"]}}}";}catch(Exception e){throw new RuntimeException(e);}}});
+ Set<String> e=new HashSet<>(got);JSONObject h=k.hitters(e,new JSONObject());eq(asked.toString(),"[b1 defender 20, b2 attacker 20]","only the enemy's side, and not practice with a friend");
+ eq(h.getJSONArray("b1").getString(0)+" "+h.length(),"mercb1 2","hardest hitters");asked.clear();k.hitters(e,h);eq(asked.size(),0,"a battle is read once");
+ Core.enemies=e;Core.hitters=new HashSet<>(Arrays.asList("mercb1","pt"));
+ eq(who("a",P)+", "+who("a",CD)+", "+who("a",BR)+", "+who("a","n1")+", "+who("a","n2"),"true false, true false, true false, true false, true false","welcome");
+ eq(who("a","w4")+", "+who("a","r1")+", "+who("mercb1","n2")+", "+who("pt",P)+", "+who("mercb1",""),"false true, false true, false true, true false, false false","enemies and mercenaries are shut out, players of Portugal never");
+ eq(Core.home(Arrays.asList(new String[]{"a","A","w1"},new String[]{"b","B","n1"},new String[]{"mercb1","C","n1"},new String[]{"d","D",""})).size(),2,"similar names leave enemies out");}
 public static void main(String[] x)throws Exception{
  // one-sided rounds, where only the leader has scored
  int[][] s={{0,368},{93,182},{272,20},{186,82},{134,134},{60,248}};
@@ -39,7 +59,7 @@ public static void main(String[] x)throws Exception{
    List<String> it=new ArrayList<>();for(int r=start;r<start+100&&r<=total;r++)it.add(item(r,(total-r)*10+82,r==310?"ME":"u"+r,r<=5?"boots4":r<=150?"rifle":r<=300?"gloves2":null));
    String next="";if(start+100<=total){given.add("srv"+(start+100));next=",\"nextCursor\":\"srv"+(start+100)+"\"";}
    return "{\"result\":{\"data\":{\"items\":["+String.join(",",it)+"],\"itemCount\":"+total+next+"}}}";}catch(Exception e){throw new RuntimeException(e);}}});
- List<Core.Battle> bs=c.battles(c.countries(),Core.parseTime("2026-12-27T23:59:55"));
+ List<Core.Battle> bs=c.battles(Core.names(c.lands()),Core.parseTime("2026-12-27T23:59:55"));
  Core.Battle b=bs.get(0);eq(b.attacker+" "+b.defender,"Aland Dland","names");eq(b.battleMayEnd,false,"may end");
  eq((b.closesAt-Core.parseTime("2026-12-28T00:01:00"))/120000+1,(long)Core.ticksLeft(47,2),"close");
  final Core.Own own=new Core.Own(){public double damage(String id)throws java.io.IOException,JSONException{return CC[0].battleDamage(id,"ME");}};CC[0]=c;
@@ -205,7 +225,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("Weekly league #1 x\n#3 1994 4.99k 75\n1994\n165\n#4 user_38JCEJ","me").toString(),"[1994, user_38JCEJ]","a name of digits counts beside its place");
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
- {String[][] who={{"6813b6d446e731854c7ac7aa","true false"},{"6873d0ea1758b40e712b5f28","true false"},{"6813b6d546e731854c7ac82f","true false"},{"6873d0ea1758b40e712b5f4c","false true"},{"","false false"}};for(String[] w:who){Core.Player q=new Core.Player();q.id="a";q.name="b";q.country=w[0];q=Core.Player.load(q.save().toString());eq(q.welcome()+" "+q.refused(),w[1],"country check, also after saving: "+w[0]);}}
+ enemies();
  eq(Core.exact(16.800000000000104)+" "+Core.exact(29.999)+" "+Core.exact(1.399999999999999)+" "+Core.exact(30)+" "+Core.exact(30.25)+" "+Core.exact(16.799999999999997)+" "+Core.most(130)+" "+Core.most(5.5),"16.8 29.99 1.4 30.0 30.25 16.8 130 5.5","bars keep their decimals and are never rounded up");
  copies();tongue();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");

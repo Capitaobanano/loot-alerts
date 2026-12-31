@@ -398,6 +398,61 @@ return ($S.endsWith$1(s,"0")?$S.substring$2(s,0,($S.length$0(s)-1)):s);
 }
 static most$1(v){return (($L.Math.abs$1((v-$L.Math.rint$1(v)))<0.005)?$L.String.valueOf$1($L.Math.round$1(v)):Core.exact$1(v));
 }
+static foe$2(id,country){let bad=Core._enemies;
+return ((((bad!==null)&&!$S.isEmpty$0(country))&&!$S.equals$1(country,"6813b6d446e731854c7ac7aa"))&&((bad.contains$1(country)||Core._hitters.contains$1(id))));
+}
+static foes$1(lands){let home=null;
+for(let i=0;(i<lands.length$0());i++){if($S.equals$1("6813b6d446e731854c7ac7aa",lands.optJSONObject$1(i).optString$1("_id"))){home=lands.optJSONObject$1(i);
+}}if(((home===null)||(home.optJSONArray$1("warsWith")===null))){throw new $L.IOException().$c("The list of countries is not complete");
+}let war=Core.ids$2(home,"warsWith");
+let safe=Core.ids$2(home,"allies");
+let out=new $L.HashSet().$c();
+safe.addAll$1(Core.ids$2(home,"defensivePacts"));
+safe.addAll$1(Core._FRIENDS);
+safe.add$1("6813b6d446e731854c7ac7aa");
+let ours=home.optString$1("allianceId");
+let count=new $L.HashMap().$c();
+for(let i=0;(i<lands.length$0());i++){let c=lands.optJSONObject$1(i);
+let id=c.optString$1("_id");
+let group=c.optString$1("allianceId");
+if(($S.equals$1(id,"6813b6d446e731854c7ac7aa")||(!war.contains$1(id)&&!Core.ids$2(c,"warsWith").contains$1("6813b6d446e731854c7ac7aa")))){continue;
+}out.add$1(id);
+if(!$S.isEmpty$0(group)){count.put$2(group,(count.containsKey$1(group)?(count.get$1(group)+1):1));
+}}
+for(let i=0;(i<lands.length$0());i++){let c=lands.optJSONObject$1(i);
+let id=c.optString$1("_id");
+let group=c.optString$1("allianceId");
+if(((((!$S.isEmpty$0(group)&&!$S.equals$1(group,ours))&&count.containsKey$1(group))&&(count.get$1(group)>=3))&&!safe.contains$1(id))){out.add$1(id);
+}}
+let list=new $L.JSONArray().$c();
+for(let id of out){list.put$1(id);
+}return list;
+}
+static ids$2(c,key){let out=new $L.HashSet().$c();
+let a=c.optJSONArray$1(key);
+for(let i=0;((a!==null)&&(i<a.length$0()));i++){out.add$1(a.optString$1(i));
+}return out;
+}
+async hitters$2(bad,known){let out=new $L.JSONObject().$c();
+let items=((await this.call$2("battle.getBattles",new $L.JSONObject().$c().put$2("isActive",false).put$2("countryId","6813b6d446e731854c7ac7aa").put$2("limit",10)))).getJSONArray$1("items");
+for(let i=0;(i<items.length$0());i++){let b=items.getJSONObject$1(i);
+let id=b.getString$1("_id");
+let by=b.getJSONObject$1("attacker").optString$1("country");
+let at=b.getJSONObject$1("defender").optString$1("country");
+let ours=$S.equals$1(by,"6813b6d446e731854c7ac7aa");
+if(((!ours&&!$S.equals$1(at,"6813b6d446e731854c7ac7aa"))||!bad.contains$1((ours?at:by)))){continue;
+}if(known.has$1(id)){out.put$2(id,known.getJSONArray$1(id));
+continue;
+}
+let in$=new $L.JSONObject().$c().put$2("battleId",id).put$2("side",(ours?"defender":"attacker")).put$2("type","user").put$2("dataType","damage").put$2("limit",20);
+let top$=new $L.ArrayList().$c();
+Core.addEntries$2((await this.call$2("battleRanking.getRanking",in$)),top$);
+let who=new $L.JSONArray().$c();
+for(let e of top$){if(!$S.isEmpty$0(e._user)){who.put$1(e._user);
+}}out.put$2(id,who);
+}
+return out;
+}
 static addReading$3(history$,at,figures){let now=new $L.JSONArray().$c().put$1(at);
 for(let v of figures){now.put$1(($L.Math.round$1((v*100))/100));
 }let all=new $L.JSONArray().$c();
@@ -539,19 +594,23 @@ let ok=res.optJSONObject$1("result");
 if((ok===null)){throw new $L.IOException().$c(("The game refused "+proc));
 }return ok.get$1("data");
 }
-async countries$0(){let data=(await this.call$2("country.getAllCountries",new $L.JSONObject().$c()));
-let m=new $L.HashMap().$c();
+async lands$0(){let data=(await this.call$2("country.getAllCountries",new $L.JSONObject().$c()));
+let out=new $L.JSONArray().$c();
 if((data instanceof $L.JSONArray)){let a=data;
-for(let i=0;(i<a.length$0());i++){Core.addCountry$2(m,a.optJSONObject$1(i));
+for(let i=0;(i<a.length$0());i++){Core.addCountry$2(out,a.optJSONObject$1(i));
 }}
 else if((data instanceof $L.JSONObject)){let o=data;
 let it=o.keys$0();
-while(it.hasNext$0()){Core.addCountry$2(m,o.optJSONObject$1(it.next$0()));
+while(it.hasNext$0()){Core.addCountry$2(out,o.optJSONObject$1(it.next$0()));
 }}
-return m;
+return out;
 }
-static addCountry$2(m,c){if(((c!==null)&&!$S.isEmpty$0(c.optString$1("_id")))){m.put$2(c.optString$1("_id"),c.optString$2("name","Unknown"));
+static addCountry$2(out,c){if(((c!==null)&&!$S.isEmpty$0(c.optString$1("_id")))){out.put$1(c);
 }}
+static names$1$JSONArray(lands){let m=new $L.HashMap().$c();
+for(let i=0;(i<lands.length$0());i++){m.put$2(lands.optJSONObject$1(i).optString$1("_id"),lands.optJSONObject$1(i).optString$2("name","Unknown"));
+}return m;
+}
 async battles$2(countries,now){let all=new $L.JSONArray().$c();
 let cur=null;
 for(let page=0;(page<6);page++){let in$=new $L.JSONObject().$c().put$2("isActive",true).put$2("limit",50);
@@ -1266,7 +1325,7 @@ return out;
 static pastedLevel$1(text){let m=$L.Pattern.compile$1("(?i)\\blevel\\s*([0-9]{1,3})\\b").matcher$1(text);
 return (m.find$0()?$L.Integer.parseInt$1(m.group$1(1)):0);
 }
-static names$1(text){let out=new $L.ArrayList().$c();
+static names$1$String(text){let out=new $L.ArrayList().$c();
 for(let s of $S.split$1(text,"[,;\\n\\t]+")){s=$S.replaceFirst$2($S.trim$0(s),"^#\\d+\\s+","");
 if(((!$S.isEmpty$0(s)&&!out.contains$1(s))&&(out.size$0()<15))){out.add$1(s);
 }}
@@ -1347,7 +1406,7 @@ if((out.isEmpty$0()&&($S.length$0(typed)>5))){out=(await this.search$2($S.substr
 }return out;
 }
 static home$1(players){let out=new $L.ArrayList().$c();
-for(let p of players){if(($S.isEmpty$0(p[2])||Core._HOME.contains$1(p[2]))){out.add$1(p);
+for(let p of players){if(!Core.foe$2(p[0],p[2])){out.add$1(p);
 }}return out;
 }
 async search$2(text,exact){let out=new $L.ArrayList().$c();
@@ -1449,7 +1508,7 @@ let ask=league.optJSONArray$1("ask");
 for(let i=0;((known!==null)&&(i<known.length$0()));i++){if((known.optJSONObject$1(i)!==null)){out.add$1(known.optJSONObject$1(i).optString$1("name"));
 }}for(let i=0;((ask!==null)&&(i<ask.length$0()));i++){out.add$1(ask.optString$1(i));
 }let good=new $L.ArrayList().$c();
-for(let n of out){for(let s of Core.names$1(n)){if(((($S.length$0(s)<=60)&&!good.contains$1(s))&&(good.size$0()<15))){good.add$1(s);
+for(let n of out){for(let s of Core.names$1$String(n)){if(((($S.length$0(s)<=60)&&!good.contains$1(s))&&(good.size$0()<15))){good.add$1(s);
 }}}return good;
 }
 static validKey$1(k){return ((k!==null)&&$S.matches$1(k,"[\\x21-\\x7e]{8,400}"));
@@ -1494,9 +1553,9 @@ class Core$Player extends $L.Object {
 constructor(){super();this._id=null;this._name=null;this._country="";this._level=0;this._attack=0;this._precision=0;this._crit=0;this._critDamage=0;this._armor=0;this._dodge=0;this._health=0;this._maxHealth=0;this._regen=0;this._fought=0;this._bars=$J.arr([Core._BARS.length],null);this._grown=$J.arr([Core._GROWN.length],0);this._cases=new $L.JSONObject().$c();this._week=0;this._created=0;this._at=0;}
 $c$0(){super.$c();
 return this;}
-welcome$0(){return Core._HOME.contains$1(this._country);
+welcome$0(){return (((Core._enemies!==null)&&!$S.isEmpty$0(this._country))&&!Core.foe$2(this._id,this._country));
 }
-refused$0(){return (!$S.isEmpty$0(this._country)&&!this.welcome$0());
+refused$0(){return Core.foe$2(this._id,this._country);
 }
 static parse$2(u,now){let s=u.getJSONObject$1("skills");
 let p=new Core$Player().$c$0();
@@ -2103,23 +2162,57 @@ catch($e14){$e14=$J.ex($e14);if($e14 instanceof $L.JSONException){let ignored=$e
 }
 static language$1(p){Lang._pt=(p.getInt$2("language",($S.equals$1("pt",$L.Locale.getDefault$0().getLanguage$0())?1:0))===1);
 }
+static foes$1(p){let a=p.getString$2("foes","");
+let b=p.getString$2("hitters","");
+if((!$S.isEmpty$0(a)&&!$S.equals$1(a,Scanner._landsRead))){let out=new $L.HashSet().$c();
+let list=Scanner.list$2(p,"foes");
+for(let i=0;(i<list.length$0());i++){out.add$1(list.optString$1(i));
+}Core._enemies=out;
+Scanner._landsRead=a;
+}
+if(!$S.equals$1(b,Scanner._hittersRead)){let out=new $L.HashSet().$c();
+let all=Scanner.json$2(p,"hitters");
+let it=all.keys$0();
+while(it.hasNext$0()){let one=all.optJSONArray$1(it.next$0());
+for(let i=0;((one!==null)&&(i<one.length$0()));i++){out.add$1(one.optString$1(i));
+}}
+Core._hitters=out;
+Scanner._hittersRead=b;
+}
+}
+static async readFoes$4(p,core,now,always){if(((always||!p.contains$1("foes"))||((now-p.getLong$2("foesAt",0))>43200000))){try{let lands=(await core.lands$0());
+let bad=Core.foes$1(lands);
+p.edit$0().putString$2("foes",bad.toString$0()).putLong$2("foesAt",now).putString$2("countries",new $L.JSONObject().$c(Core.names$1$JSONArray(lands)).toString$0()).putLong$2("countriesAt",now).apply$0();
+}
+catch($e15){$e15=$J.ex($e15);if($e15 instanceof $L.Exception){let e=$e15;{if((always||!p.contains$1("foes"))){throw e;
+}}
+}else throw $e15;}
+}Scanner.foes$1(p);
+}
+static async readHitters$4(p,core,now,always){if(((Core._enemies!==null)&&((always||((now-p.getLong$2("hittersAt",0))>43200000))))){p.edit$0().putString$2("hitters",(await core.hitters$2(Core._enemies,Scanner.json$2(p,"hitters"))).toString$0()).putLong$2("hittersAt",now).apply$0();
+}Scanner.foes$1(p);
+}
 static outsider$4(c,id,name$,country){let p=Scanner.prefs$1(c);
 try{let was=Scanner.list$2(p,"outsider");
 let now=new $L.JSONArray().$c();
 for(let i=$L.Math.max$2(0,(was.length$0()-19));(i<was.length$0());i++){if(!$S.equals$1(id,was.getJSONObject$1(i).optString$1("id"))){now.put$1(was.getJSONObject$1(i));
 }}p.edit$0().putString$2("outsider",now.put$1(new $L.JSONObject().$c().put$2("id",id).put$2("name",name$).put$2("country",country).put$2("at",$L.System.currentTimeMillis$0())).toString$0()).apply$0();
 }
-catch($e15){$e15=$J.ex($e15);if($e15 instanceof $L.JSONException){let ignored=$e15;{}
-}else throw $e15;}
+catch($e16){$e16=$J.ex($e16);if($e16 instanceof $L.JSONException){let ignored=$e16;{}
+}else throw $e16;}
 }
 static async welcomeNow$1(c){try{let a=Scanner.list$2(Scanner.prefs$1(c),"outsider");
 let core=new Core().$c$1(Core._NET);
+let now=$L.System.currentTimeMillis$0();
+let fresh=((now-Scanner.prefs$1(c).getLong$2("foesAt",0))>(10*60000));
+(await Scanner.readFoes$4(Scanner.prefs$1(c),core,now,fresh));
+(await Scanner.readHitters$4(Scanner.prefs$1(c),core,now,fresh));
 for(let i=0;(i<a.length$0());i++){if(!(await core.player$2(a.getJSONObject$1(i).getString$1("id"),$L.System.currentTimeMillis$0())).welcome$0()){return false;
 }}return true;
 }
-catch($e16){$e16=$J.ex($e16);if($e16 instanceof $L.Exception){let e=$e16;{return false;
+catch($e17){$e17=$J.ex($e17);if($e17 instanceof $L.Exception){let e=$e17;{return false;
 }
-}else throw $e16;}
+}else throw $e17;}
 }
 static become$3(p,id,name$){p.edit$0().putString$2("userId",id).putString$2("name",name$).remove$1("player").remove$1("alerted").remove$1("list").remove$1("snipes").remove$1("reads").remove$1("snipesAt").remove$1("factories").remove$1("factoriesAt").remove$1("own").remove$1("holds").remove$1("watched").remove$1("toldFull").remove$1("worn").remove$1("wornAt").remove$1("pools").putBoolean$2("pastWanted",true).apply$0();
 }
@@ -2141,8 +2234,8 @@ known=true;
 o.remove$1("lost");
 Scanner.saveLeague$2(c,o.put$2("rivals",keep).put$2("ask",ask));
 }
-catch($e17){$e17=$J.ex($e17);if($e17 instanceof $L.JSONException){let ignored=$e17;{}
-}else throw $e17;}
+catch($e18){$e18=$J.ex($e18);if($e18 instanceof $L.JSONException){let ignored=$e18;{}
+}else throw $e18;}
 }
 }
 static group$3(c,me,now){let out=new $L.ArrayList().$c();
@@ -2204,8 +2297,8 @@ static key$1(pool){return (pool._whole?("b"+pool._battle._id):("r"+pool._battle.
 static async seen$5(c,pool,user,depth,own){let p=Scanner.prefs$1(c);
 for(let e of pool._ranking){if($S.equals$1(e._user,user)){try{(await own.damage$1(pool._battle._id));
 }
-catch($e18){$e18=$J.ex($e18);if($e18 instanceof $L.IOException){let ignored=$e18;{}
-}else throw $e18;}
+catch($e19){$e19=$J.ex($e19);if($e19 instanceof $L.IOException){let ignored=$e19;{}
+}else throw $e19;}
 break;
 }
 }let k=Scanner.key$1(pool);
@@ -2399,9 +2492,9 @@ finally{if(wl.isHeld$0()){wl.release$0();
 static any$1(c){let p=Scanner.prefs$1(c);
 return (((((Scanner.on$1(c)||p.getBoolean$2("slip",true))||(p.getBoolean$2("league",true)&&(Scanner.league$1(c).optJSONArray$1("rivals")!==null)))||p.getBoolean$2("barsFull",true))||p.getBoolean$2("storageFull",true))||Scanner.watchesPrices$1(p));
 }
-static async scan$4(c,core,battles,now){{const $o19=Scanner._LOCK,$k19=await $J.enter($o19);try{(await Scanner.scanNow$4(c,core,battles,now));
+static async scan$4(c,core,battles,now){{const $o20=Scanner._LOCK,$k20=await $J.enter($o20);try{(await Scanner.scanNow$4(c,core,battles,now));
 }
-finally{$J.exit($o19,$k19);}}
+finally{$J.exit($o20,$k20);}}
 }
 static async scanNow$4(c,core,battles,now){let p=Scanner.prefs$1(c);
 if(p.contains$1("outsider")){return;
@@ -2414,12 +2507,13 @@ let lead=(p.getInt$2("lead",20)*60000);
 let next=(now+1800000);
 let status$;
 if(Scanner.any$1(c)){Scanner.schedule$2(c,(now+(5*60000)));
-}try{let me=Scanner.player$1(p);
+}try{(await Scanner.readFoes$4(p,core,now,false));
+let me=Scanner.player$1(p);
 if(((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())||((now-me._at)>60000))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
 }
-catch($e20){$e20=$J.ex($e20);if($e20 instanceof $L.Exception){let e=$e20;{if((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())){throw e;
+catch($e21){$e21=$J.ex($e21);if($e21 instanceof $L.Exception){let e=$e21;{if((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())){throw e;
 }}
-}else throw $e20;}
+}else throw $e21;}
 }if(!me.welcome$0()){if(Scanner.any$1(c)){Scanner.schedule$2(c,(now+(60*60000)));
 }return;
 }
@@ -2440,10 +2534,10 @@ let alert=(due&&!alerted.has$1(b._roundId));
 if((alert&&(($L.System.currentTimeMillis$0()-started)<30000))){try{prizes=Core.prizes$5((await core.ranking$5(b,false,user,minRarity,own)),user,minRarity,max,false);
 if(b._battleMayEnd){prizes.addAll$1(Core.prizes$5((await core.ranking$5(b,true,user,minRarity,own)),user,minRarity,max,true));
 }}
-catch($e21){$e21=$J.ex($e21);if($e21 instanceof $L.Exception){let e=$e21;{failed++;
+catch($e22){$e22=$J.ex($e22);if($e22 instanceof $L.Exception){let e=$e22;{failed++;
 next=$L.Math.min$2(next,(now+(3*60000)));
 }
-}else throw $e21;}
+}else throw $e22;}
 }
 else if(alert){next=$L.Math.min$2(next,(now+(2*60000)));
 }if((prizes!==null)){if((!prizes.isEmpty$0()&&!quiet)){Scanner.notifyBattle$4(c,b,prizes,me);
@@ -2458,27 +2552,27 @@ while(it.hasNext$0()){if(((now-alerted.optLong$1(it.next$0()))>(Math.imul(24,60)
 }}p.edit$0().putString$2("alerted",alerted.toString$0()).apply$0();
 if(p.getBoolean$2("slip",true)){try{next=$L.Math.min$2(next,(await Scanner.watch$6(c,core,battles,user,now,(started+45000))));
 }
-catch($e22){$e22=$J.ex($e22);if($e22 instanceof $L.Exception){let e=$e22;{failed++;
+catch($e23){$e23=$J.ex($e23);if($e23 instanceof $L.Exception){let e=$e23;{failed++;
 next=$L.Math.min$2(next,(now+(3*60000)));
 }
-}else throw $e22;}
-}try{next=$L.Math.min$2(next,(await Scanner.fullSoon$4(c,core,user,now)));
-}
-catch($e23){$e23=$J.ex($e23);if($e23 instanceof $L.Exception){let e=$e23;{failed++;
-}
 }else throw $e23;}
-if(Scanner.watchesPrices$1(p)){try{if(((now-p.getLong$2("goodsAt",0))>(15*60000))){p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).apply$0();
-}Scanner.priceAlerts$2(c,now);
+}try{next=$L.Math.min$2(next,(await Scanner.fullSoon$4(c,core,user,now)));
 }
 catch($e24){$e24=$J.ex($e24);if($e24 instanceof $L.Exception){let e=$e24;{failed++;
 }
 }else throw $e24;}
-}status$=((((battles.size$0()+" battles checked at ")+Scanner.time$1(now))+(((failed>0)?((". "+failed)+" could not be read, retrying soon"):"")))+(((found>0)?((". "+found)+(((found===1)?" alert sent":" alerts sent"))):"")));
+if(Scanner.watchesPrices$1(p)){try{if(((now-p.getLong$2("goodsAt",0))>(15*60000))){p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).apply$0();
+}Scanner.priceAlerts$2(c,now);
 }
-catch($e25){$e25=$J.ex($e25);if($e25 instanceof $L.Exception){let e=$e25;{next=(now+(5*60000));
-status$=((("Check failed at "+Scanner.time$1(now))+": ")+(((e.getMessage$0()===null)?"no connection":e.getMessage$0())));
+catch($e25){$e25=$J.ex($e25);if($e25 instanceof $L.Exception){let e=$e25;{failed++;
 }
 }else throw $e25;}
+}status$=((((battles.size$0()+" battles checked at ")+Scanner.time$1(now))+(((failed>0)?((". "+failed)+" could not be read, retrying soon"):"")))+(((found>0)?((". "+found)+(((found===1)?" alert sent":" alerts sent"))):"")));
+}
+catch($e26){$e26=$J.ex($e26);if($e26 instanceof $L.Exception){let e=$e26;{next=(now+(5*60000));
+status$=((("Check failed at "+Scanner.time$1(now))+": ")+(((e.getMessage$0()===null)?"no connection":e.getMessage$0())));
+}
+}else throw $e26;}
 p.edit$0().putString$2("status",status$).apply$0();
 if(Scanner.any$1(c)){Scanner.schedule$2(c,$L.Math.max$2(next,($L.System.currentTimeMillis$0()+60000)));
 }}
@@ -2486,11 +2580,12 @@ static growth$1(c){return c.getSharedPreferences$2("growth",0);
 }
 static history$1(c){try{return new $L.JSONArray().$c(Scanner.growth$1(c).getString$2(Scanner.prefs$1(c).getString$2("userId",""),"[]"));
 }
-catch($e26){$e26=$J.ex($e26);if($e26 instanceof $L.JSONException){let e=$e26;{return new $L.JSONArray().$c();
+catch($e27){$e27=$J.ex($e27);if($e27 instanceof $L.JSONException){let e=$e27;{return new $L.JSONArray().$c();
 }
-}else throw $e26;}
+}else throw $e27;}
 }
-static player$1(p){return Core$Player.load$1(p.getString$2("player",""));
+static player$1(p){Scanner.foes$1(p);
+return Core$Player.load$1(p.getString$2("player",""));
 }
 static async refreshPlayer$4(c,core,id,now){let me=(await core.player$2(id,now));
 let p=Scanner.prefs$1(c);
@@ -2510,7 +2605,7 @@ m.put$2(k,o.getString$1(k));
 }
 return m;
 }
-m=(await core.countries$0());
+m=Core.names$1$JSONArray((await core.lands$0()));
 if(!m.isEmpty$0()){p.edit$0().putString$2("countries",new $L.JSONObject().$c(m).toString$0()).putLong$2("countriesAt",now).apply$0();
 }return m;
 }
@@ -2539,17 +2634,17 @@ let add=$L.NotificationManager.getMethod$2("createNotificationChannel",[k]);
 add.invoke$2(Scanner.manager$1(c),[ch]);
 add.invoke$2(Scanner.manager$1(c),[k.getConstructor$1([$L.String,$L.CharSequence,$L.int]).newInstance$1(["other",Lang.tr$1("Bars, storage and prices"),3])]);
 }
-catch($e27){$e27=$J.ex($e27);if($e27 instanceof $L.Exception){let e=$e27;{throw new $L.IllegalStateException().$c(e);
+catch($e28){$e28=$J.ex($e28);if($e28 instanceof $L.Exception){let e=$e28;{throw new $L.IllegalStateException().$c(e);
 }
-}else throw $e27;}
+}else throw $e28;}
 }
 static manager$1(c){return c.getSystemService$1("notification");
 }
 static builder$2(c,channel){try{return $L.Notification$Builder.getConstructor$1([$L.Context,$L.String]).newInstance$1([c,channel]);
 }
-catch($e28){$e28=$J.ex($e28);if($e28 instanceof $L.Exception){let e=$e28;{throw new $L.IllegalStateException().$c(e);
+catch($e29){$e29=$J.ex($e29);if($e29 instanceof $L.Exception){let e=$e29;{throw new $L.IllegalStateException().$c(e);
 }
-}else throw $e28;}
+}else throw $e29;}
 }
 static notifyBattle$4(c,b,prizes,me){let first=prizes.get$1(0);
 let mins=$L.Math.max$2(1,$J.div(((b._closesAt-$L.System.currentTimeMillis$0())),60000));
@@ -2568,8 +2663,8 @@ let pi=$L.PendingIntent.getActivity$4(c,id,open$,(134217728|67108864));
 let n=Scanner.builder$2(c,channel).setSmallIcon$1(2130837505).setColor$1((-1001909)).setContentTitle$1(title).setContentText$1(text).setStyle$1(new $L.Notification$BigTextStyle().$c().bigText$1(((text+"\n")+more))).setContentIntent$1(pi).setAutoCancel$1(true).setCategory$1("reminder");
 try{$L.Notification$Builder.getMethod$2("setTimeoutAfter",[$L.long]).invoke$2(n,[ttl]);
 }
-catch($e29){$e29=$J.ex($e29);if($e29 instanceof $L.Exception){let ignored=$e29;{}
-}else throw $e29;}
+catch($e30){$e30=$J.ex($e30);if($e30 instanceof $L.Exception){let ignored=$e30;{}
+}else throw $e30;}
 Scanner.manager$1(c).notify$2(id,n.build$0());
 }
 static alarm$1(c){return $L.PendingIntent.getBroadcast$4(c,1,new $L.Intent().$c(c,$L.AlarmReceiver),(134217728|67108864));
@@ -2578,9 +2673,9 @@ static schedule$2(c,at){Scanner.prefs$1(c).edit$0().putLong$2("next",at).apply$0
 let am=c.getSystemService$1("alarm");
 try{am.setExactAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
 }
-catch($e30){$e30=$J.ex($e30);if($e30 instanceof $L.SecurityException){let e=$e30;{am.setAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
+catch($e31){$e31=$J.ex($e31);if($e31 instanceof $L.SecurityException){let e=$e31;{am.setAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
 }
-}else throw $e30;}
+}else throw $e31;}
 }
 static start$1(c){Scanner.backup$1(c);
 Scanner.schedule$2(c,($L.System.currentTimeMillis$0()+5000));
@@ -2849,29 +2944,29 @@ return;
 }
 Worker._again=false;
 }
-try{{const $o31=Worker._ROUND,$k31=await $J.enter($o31);try{(await Worker.round$1(c));
+try{{const $o32=Worker._ROUND,$k32=await $J.enter($o32);try{(await Worker.round$1(c));
 }
-finally{$J.exit($o31,$k31);}}
+finally{$J.exit($o32,$k32);}}
 }
-catch($e32){$e32=$J.ex($e32);if($e32 instanceof $L.RuntimeException){let e=$e32;{Worker._doing="";
+catch($e33){$e33=$J.ex($e33);if($e33 instanceof $L.RuntimeException){let e=$e33;{Worker._doing="";
 }
-}else throw $e32;}
-{const $o33=Worker._BELL,$k33=await $J.enter($o33);try{if((!Worker._again&&Worker.inFront$0())){try{(await $J.wait(Worker._BELL,90000));
+}else throw $e33;}
+{const $o34=Worker._BELL,$k34=await $J.enter($o34);try{if((!Worker._again&&Worker.inFront$0())){try{(await $J.wait(Worker._BELL,90000));
 }
-catch($e34){$e34=$J.ex($e34);if($e34 instanceof $L.InterruptedException){let e=$e34;{Worker._front=null;
+catch($e35){$e35=$J.ex($e35);if($e35 instanceof $L.InterruptedException){let e=$e35;{Worker._front=null;
 return;
 }
-}else throw $e34;}
+}else throw $e35;}
 }}
-finally{$J.exit($o33,$k33);}}
+finally{$J.exit($o34,$k34);}}
 }
 }
 static async background$1(c){Worker._stop=false;
-{const $o35=Worker._ROUND,$k35=await $J.enter($o35);try{if(((Worker._stop||Worker.inFront$0())||(Scanner.loading$1(Scanner.prefs$1(c))===0))){return;
+{const $o36=Worker._ROUND,$k36=await $J.enter($o36);try{if(((Worker._stop||Worker.inFront$0())||(Scanner.loading$1(Scanner.prefs$1(c))===0))){return;
 }Worker._again=false;
 (await Worker.round$1(c));
 }
-finally{$J.exit($o35,$k35);}}
+finally{$J.exit($o36,$k36);}}
 }
 static stopBackground$0(){Worker._stop=true;
 }
@@ -2883,9 +2978,9 @@ async get$1(url){while(true){if(Worker.inFront$0()){return (await quick.get$1(ur
 }if(Worker._stop){throw new Worker$Stopped().$c$0();
 }try{return (await Core._NET.gently$1(url));
 }
-catch($e36){$e36=$J.ex($e36);if($e36 instanceof Core$LimitReached){let e=$e36;{if(!Worker.inFront$0()){throw e;
+catch($e37){$e37=$J.ex($e37);if($e37 instanceof Core$LimitReached){let e=$e37;{if(!Worker.inFront$0()){throw e;
 }}
-}else throw $e36;}
+}else throw $e37;}
 }
 }
 })().$c());
@@ -2919,35 +3014,43 @@ let core=new Core().$c$1(Worker.http$1(progress));
 let said;
 Worker._doing="Checking battles\u2026";
 Worker.tell$0();
-try{let me=Scanner.player$1(p);
+try{if((Core._enemies===null)){(await Scanner.readFoes$4(p,core,now,false));
+}let me=Scanner.player$1(p);
 let fought=((me===null)?(-1):me._fought);
 if(((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())||Worker.due$5(me._at,now,hard,45,60))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
 }
-catch($e37){$e37=$J.ex($e37);if($e37 instanceof $L.Exception){let e=$e37;{Worker.serious$1(e);
+catch($e38){$e38=$J.ex($e38);if($e38 instanceof $L.Exception){let e=$e38;{Worker.serious$1(e);
 }
-}else throw $e37;}
-}if(((me!==null)&&!me.welcome$0())){Worker._doing="";
-$L.Widget.update$1(c);
-Worker.tell$0();
+}else throw $e38;}
+}if(((me!==null)&&!me.welcome$0())){Worker.shut$1(c);
 return;
 }
 if(Worker.due$5(p.getLong$2("goodsAt",0),now,hard,300,900)){try{p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).remove$1("badGoods").apply$0();
 }
-catch($e38){$e38=$J.ex($e38);if($e38 instanceof $L.Exception){let e=$e38;{Worker.serious$1(e);
+catch($e39){$e39=$J.ex($e39);if($e39 instanceof $L.Exception){let e=$e39;{Worker.serious$1(e);
 p.edit$0().putString$2("badGoods",("Could not load prices: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e38;}
-}if(Worker.due$5(p.getLong$2("scrapBidAt",0),now,hard,300,3600)){try{p.edit$0().putFloat$2("scrapBid",(await core.bid$1("scraps"))).putLong$2("scrapBidAt",now).apply$0();
-}
-catch($e39){$e39=$J.ex($e39);if($e39 instanceof $L.Exception){let e=$e39;{Worker.serious$1(e);
-}
 }else throw $e39;}
-}if((((me!==null)&&(me._fought!==fought))||Worker.due$5(p.getLong$2("wornAt",0),now,hard,180,1800))){try{p.edit$0().putString$2("worn",(await core.worn$1(user)).toString$0()).putLong$2("wornAt",now).apply$0();
+}if(Worker.due$5(p.getLong$2("scrapBidAt",0),now,hard,300,3600)){try{p.edit$0().putFloat$2("scrapBid",(await core.bid$1("scraps"))).putLong$2("scrapBidAt",now).apply$0();
 }
 catch($e40){$e40=$J.ex($e40);if($e40 instanceof $L.Exception){let e=$e40;{Worker.serious$1(e);
 }
 }else throw $e40;}
+}if((((me!==null)&&(me._fought!==fought))||Worker.due$5(p.getLong$2("wornAt",0),now,hard,180,1800))){try{p.edit$0().putString$2("worn",(await core.worn$1(user)).toString$0()).putLong$2("wornAt",now).apply$0();
+}
+catch($e41){$e41=$J.ex($e41);if($e41 instanceof $L.Exception){let e=$e41;{Worker.serious$1(e);
+}
+}else throw $e41;}
 }Worker.tell$0();
+try{(await Scanner.readFoes$4(p,core,now,false));
+(await Scanner.readHitters$4(p,core,now,false));
+}
+catch($e42){$e42=$J.ex($e42);if($e42 instanceof $L.Exception){let e=$e42;{Worker.serious$1(e);
+}
+}else throw $e42;}
+if(((me!==null)&&me.refused$0())){Worker.shut$1(c);
+return;
+}
 if(((p.contains$1("apiKey")&&!Core._keyRefused)&&Worker.checking$2(p,now))){(await Worker.sale$5(p,core,p.getString$2("dealCode",""),true,now));
 }let ask=Scanner.league$1(c).optJSONArray$1("ask");
 let first=(Worker._leagueFirst||((ask!==null)&&(ask.length$0()>0)));
@@ -2964,48 +3067,52 @@ let within=p.getInt$2("filterCloses",60);
 let bad=(await lists.read$8(c,core,user,read,(((within===0)||Worker.inFront$0())?within:$L.Math.max$2(within,90)),hard,started,progress));
 p.edit$0().putString$2("badSnipes",bad).apply$0();
 }
-catch($e41){$e41=$J.ex($e41);if($e41 instanceof $L.Exception){let e=$e41;{Worker.serious$1(e);
+catch($e43){$e43=$J.ex($e43);if($e43 instanceof $L.Exception){let e=$e43;{Worker.serious$1(e);
 p.edit$0().putString$2("badSnipes",("Could not load the prizes: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e41;}
+}else throw $e43;}
 Worker._doing="Updating";
 Worker.tell$0();
 now=$L.System.currentTimeMillis$0();
 if((!Worker.enough$1(started)&&Worker.due$5(p.getLong$2("recipesAt",0),now,false,86400,86400))){try{p.edit$0().putString$2("recipes",(await core.recipes$0()).toString$0()).putLong$2("recipesAt",now).apply$0();
 }
-catch($e42){$e42=$J.ex($e42);if($e42 instanceof $L.Exception){let e=$e42;{Worker.serious$1(e);
+catch($e44){$e44=$J.ex($e44);if($e44 instanceof $L.Exception){let e=$e44;{Worker.serious$1(e);
 p.edit$0().putString$2("badGoods",("Could not load recipes: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e42;}
+}else throw $e44;}
 }if((!Worker.enough$1(started)&&Worker.due$5(p.getLong$2("factoriesAt",0),now,hard,600,3600))){try{p.edit$0().putString$2("factories",(await core.factories$2(user,now)).toString$0()).putLong$2("factoriesAt",now).remove$1("badFactories").apply$0();
 }
-catch($e43){$e43=$J.ex($e43);if($e43 instanceof $L.Exception){let e=$e43;{Worker.serious$1(e);
+catch($e45){$e45=$J.ex($e45);if($e45 instanceof $L.Exception){let e=$e45;{Worker.serious$1(e);
 p.edit$0().putString$2("badFactories",("Could not load your factories: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e43;}
+}else throw $e45;}
 }Worker.tell$0();
 if(((battles!==null)&&!Worker.enough$1(started))){(await Scanner.scan$4(c,core,battles,read));
 try{(await Scanner.followFights$5(c,core,user,battles,$L.System.currentTimeMillis$0()));
 }
-catch($e44){$e44=$J.ex($e44);if($e44 instanceof $L.Exception){let e=$e44;{Worker.serious$1(e);
+catch($e46){$e46=$J.ex($e46);if($e46 instanceof $L.Exception){let e=$e46;{Worker.serious$1(e);
 }
-}else throw $e44;}
+}else throw $e46;}
 Worker.tell$0();
 }
 if((!first&&!Worker.enough$1(started))){(await Worker.league$4(c,core,me,hard));
 }if((p.contains$1("apiKey")&&!Core._keyRefused)){(await Worker.withKey$4(c,core,user,started));
 }said=("Last loaded at "+Scanner.time$1($L.System.currentTimeMillis$0()));
 }
-catch($e45){$e45=$J.ex($e45);if($e45 instanceof Worker$Stopped){let e=$e45;{said=(("Paused at "+Scanner.time$1($L.System.currentTimeMillis$0()))+" because the phone stopped it");
+catch($e47){$e47=$J.ex($e47);if($e47 instanceof Worker$Stopped){let e=$e47;{said=(("Paused at "+Scanner.time$1($L.System.currentTimeMillis$0()))+" because the phone stopped it");
 }
-}else if($e45 instanceof $L.Exception){let e=$e45;{said=((("Stopped at "+Scanner.time$1($L.System.currentTimeMillis$0()))+": ")+Worker.why$1(e));
+}else if($e47 instanceof $L.Exception){let e=$e47;{said=((("Stopped at "+Scanner.time$1($L.System.currentTimeMillis$0()))+": ")+Worker.why$1(e));
 }
-}else throw $e45;}
+}else throw $e47;}
 Worker._doing="";
 if(!opened){let today=new $L.SimpleDateFormat().$c("yyyy-MM-dd",$L.Locale.ENGLISH).format$1(new $L.Date().$c(started));
 let used=(((($S.equals$1(today,p.getString$2("usedDay",""))?p.getLong$2("used",0):0))+Core._received.get$0())-bytes);
 p.edit$0().putString$2("loadSaid",said).putString$2("usedDay",today).putLong$2("used",used).apply$0();
 }
+$L.Widget.update$1(c);
+Worker.tell$0();
+}
+static shut$1(c){Worker._doing="";
 $L.Widget.update$1(c);
 Worker.tell$0();
 }
@@ -3025,12 +3132,12 @@ for(let i=0;(i<ask.length$0());i++){let r=null;
 try{r=(await core.rival$1(ask.getString$1(i)));
 if((r===null)){lost.put$1(ask.getString$1(i));
 }}
-catch($e46){$e46=$J.ex($e46);if($e46 instanceof Core$NotFound){let e=$e46;{lost.put$1(ask.getString$1(i));
+catch($e48){$e48=$J.ex($e48);if($e48 instanceof Core$NotFound){let e=$e48;{lost.put$1(ask.getString$1(i));
 }
-}else if($e46 instanceof $L.Exception){let e=$e46;{Worker.serious$1(e);
+}else if($e48 instanceof $L.Exception){let e=$e48;{Worker.serious$1(e);
 later.put$1(ask.getString$1(i));
 }
-}else throw $e46;}
+}else throw $e48;}
 let twice=((r!==null)&&$S.equals$1(r[0],me._id));
 for(let j=0;((r!==null)&&(j<rivals.length$0()));j++){twice=!!(twice|$S.equals$1(rivals.getJSONObject$1(j).getString$1("id"),r[0]));
 }if(((r!==null)&&!twice)){rivals.put$1(new $L.JSONObject().$c().put$2("id",r[0]).put$2("name",r[1]));
@@ -3053,9 +3160,9 @@ try{let r=(await core.player$2(id,now));
 d.put$2("p",r.save$0()).put$2("week",r._week).put$2("at",now).put$2("r",Core.addWeekReading$3(d.optJSONArray$1("r"),r._week,now));
 if((gear||!d.has$1("gear"))){d.put$2("gear",(await core.worn$1(id)));
 }}
-catch($e47){$e47=$J.ex($e47);if($e47 instanceof $L.Exception){let e=$e47;{Worker.serious$1(e);
+catch($e49){$e49=$J.ex($e49);if($e49 instanceof $L.Exception){let e=$e49;{Worker.serious$1(e);
 }
-}else throw $e47;}
+}else throw $e49;}
 next.put$2(id,d);
 }
 {let a=Scanner.league$1(c);
@@ -3080,10 +3187,10 @@ for(let type of Core._GEAR_RECORDS){whole=!!(whole&(await core.records$4(user,ty
 }for(let t of all){if(($S.matches$1(t.optString$1("transactionType"),"craftItem|dismantleItem")&&Core.gearIn$1(t).isEmpty$0())){bare++;
 }}o=new $L.JSONObject().$c().put$2("at",now).put$2("items",Core.stillOwned$2(all,user)).put$2("n",all.size$0()).put$2("bare",bare).put$2("cut",!whole);
 }
-catch($e48){$e48=$J.ex($e48);if($e48 instanceof $L.Exception){let e=$e48;{Worker.serious$1(e);
+catch($e50){$e50=$J.ex($e50);if($e50 instanceof $L.Exception){let e=$e50;{Worker.serious$1(e);
 o=past.put$2("bad",("Could not read your records: "+Worker.why$1(e)));
 }
-}else throw $e48;}
+}else throw $e50;}
 {g.edit$0().putString$2(("past:"+user),o.put$2("tried",now).put$2("tryVer",2).toString$0()).apply$0();
 }
 Worker.tell$0();
@@ -3092,9 +3199,9 @@ if((!Worker.enough$1(started)&&((now-p.getLong$2("caseOddsAt",0))>(Math.imul(24,
 (await core.records$4(null,"openCase",3,some));
 p.edit$0().putString$2("caseOdds",Core.caseOdds$1(some).toString$0()).putLong$2("caseOddsAt",now).apply$0();
 }
-catch($e49){$e49=$J.ex($e49);if($e49 instanceof $L.Exception){let e=$e49;{Worker.serious$1(e);
+catch($e51){$e51=$J.ex($e51);if($e51 instanceof $L.Exception){let e=$e51;{Worker.serious$1(e);
 }
-}else throw $e49;}
+}else throw $e51;}
 }let codes=new $L.LinkedHashSet().$c();
 if(Worker.checking$2(p,now)){codes.add$1(p.getString$2("dealCode",""));
 }for(let o of Scanner.gear$1(c)){if(Core.comparable$1(o)){codes.add$1(o.optString$1("i"));
@@ -3115,10 +3222,10 @@ if(((((one!==null)&&(one.optInt$1("ver")>=3))&&((!deep||one.optBoolean$1("deep")
 let v;
 try{v=(await core.sales$3(code,(deep?((Core.slot$1(code)===0)?4:2):1),now));
 }
-catch($e50){$e50=$J.ex($e50);if($e50 instanceof $L.Exception){let e=$e50;{Worker.serious$1(e);
+catch($e52){$e52=$J.ex($e52);if($e52 instanceof $L.Exception){let e=$e52;{Worker.serious$1(e);
 return false;
 }
-}else throw $e50;}
+}else throw $e52;}
 p.edit$0().putString$2("sales",saved.put$2(code,new $L.JSONObject().$c().put$2("v",v._price).put$2("d",v._perDay).put$2("p",v._points).put$2("at",now).put$2("ver",3).put$2("deep",deep).put$2("b",Core.bargains$5(code,v._points,v._times,Scanner.scrapNow$1(p),now))).toString$0()).apply$0();
 Worker.tell$0();
 return true;
@@ -3181,11 +3288,11 @@ continue;
 }
 try{if(!(await this.sameDamage$3(pool,fought,own))){need.add$1(pool);
 }}
-catch($e51){$e51=$J.ex($e51);if($e51 instanceof Worker$Stopped){let e=$e51;{throw e;
+catch($e53){$e53=$J.ex($e53);if($e53 instanceof Worker$Stopped){let e=$e53;{throw e;
 }
-}else if($e51 instanceof $L.IOException){let e=$e51;{need.add$1(pool);
+}else if($e53 instanceof $L.IOException){let e=$e53;{need.add$1(pool);
 }
-}else throw $e51;}
+}else throw $e53;}
 }
 let failed=0;
 let shown=$L.System.currentTimeMillis$0();
@@ -3193,16 +3300,16 @@ try{for(let i=0;(i<need.size$0());i++){if(Worker.enough$1(started)){return "";
 }let pool=need.get$1(i);
 try{pool._ranking=(await core.ranking$5(pool._battle,pool._whole,user,rarity,own));
 }
-catch($e52){$e52=$J.ex($e52);if($e52 instanceof Worker$Stopped){let e=$e52;{throw e;
+catch($e54){$e54=$J.ex($e54);if($e54 instanceof Worker$Stopped){let e=$e54;{throw e;
 }
-}else if($e52 instanceof Core$LimitReached){let e=$e52;{if(!Worker.inFront$0()){throw e;
+}else if($e54 instanceof Core$LimitReached){let e=$e54;{if(!Worker.inFront$0()){throw e;
 }failed++;
 pool._failed=true;
 }
-}else if($e52 instanceof $L.IOException){let e=$e52;{failed++;
+}else if($e54 instanceof $L.IOException){let e=$e54;{failed++;
 pool._failed=true;
 }
-}else throw $e52;}
+}else throw $e54;}
 if(!pool._failed){(await Scanner.seen$5(c,pool,user,rarity,own));
 let l=new $L.ArrayList().$c();
 Worker.addRows$4(l,pool,user,rarity);
@@ -3501,8 +3608,8 @@ onTextChanged$4(s,a,b,c){}
 afterTextChanged$1(s){let v=0;
 try{v=$L.Integer.parseInt$1($S.trim$0(s.toString$0()));
 }
-catch($e53){$e53=$J.ex($e53);if($e53 instanceof $L.NumberFormatException){let ignored=$e53;{}
-}else throw $e53;}
+catch($e55){$e55=$J.ex($e55);if($e55 instanceof $L.NumberFormatException){let ignored=$e55;{}
+}else throw $e55;}
 got.changed$1(v);
 }
 })().$c());
@@ -3820,8 +3927,8 @@ return;
 let link="https://app.warera.io";
 try{link=new $L.JSONArray().$c(p.getString$2("list","[]")).getJSONObject$1(0).getString$1("l");
 }
-catch($e54){$e54=$J.ex($e54);if($e54 instanceof $L.JSONException){let ignored=$e54;{}
-}else throw $e54;}
+catch($e56){$e56=$J.ex($e56);if($e56 instanceof $L.JSONException){let ignored=$e56;{}
+}else throw $e56;}
 Scanner.show$8(c,"closing",7,"Test alert","Tap to open the battle that closes next","Real alerts name the prize and the damage needed.",link,(10*60000));
 }
 })().$c());
@@ -3866,11 +3973,11 @@ if(Core._keyRefused){throw new Core$KeyNeeded().$c$0();
 }p.edit$0().putString$2("apiKey",k).putBoolean$2("pastWanted",true).apply$0();
 said=null;
 }
-catch($e55){$e55=$J.ex($e55);if($e55 instanceof Core$KeyNeeded){let e=$e55;{said="The game refused this key, so it was not saved.";
+catch($e57){$e57=$J.ex($e57);if($e57 instanceof Core$KeyNeeded){let e=$e57;{said="The game refused this key, so it was not saved.";
 }
-}else if($e55 instanceof $L.Exception){let e=$e55;{said="Could not test the key, so it was not saved. Check your connection and try again.";
+}else if($e57 instanceof $L.Exception){let e=$e57;{said="Could not test the key, so it was not saved. Check your connection and try again.";
 }
-}else throw $e55;}
+}else throw $e57;}
 Scanner.useKey$1(p);
 let message=said;
 self$1.runOnUiThread$1(new (class extends $L.Object {
@@ -3935,9 +4042,9 @@ openCopy$0(){this.ask$2(new $L.Intent().$c("android.intent.action.OPEN_DOCUMENT"
 }
 ask$2(i,what){try{this.startActivityForResult$2(i.addCategory$1("android.intent.category.OPENABLE"),what);
 }
-catch($e56){$e56=$J.ex($e56);if($e56 instanceof $L.ActivityNotFoundException){let e=$e56;{this.say$1("This phone has no app for choosing files");
+catch($e58){$e58=$J.ex($e58);if($e58 instanceof $L.ActivityNotFoundException){let e=$e58;{this.say$1("This phone has no app for choosing files");
 }
-}else throw $e56;}
+}else throw $e58;}
 }
 say$1(s){$L.Toast.makeText$3(this,Lang.tr$1(s),1).show$0();
 }
@@ -3961,19 +4068,19 @@ finally{in$.close$0();
 this.useCopy$1(all.toString$1("UTF-8"));
 }
 }
-catch($e57){$e57=$J.ex($e57);if($e57 instanceof $L.Exception){let e=$e57;{this.say$1(((what===21)?"The copy could not be saved there. Try another folder.":"That file could not be read."));
+catch($e59){$e59=$J.ex($e59);if($e59 instanceof $L.Exception){let e=$e59;{this.say$1(((what===21)?"The copy could not be saved there. Try another folder.":"That file could not be read."));
 }
-}else throw $e57;}
+}else throw $e59;}
 }
 copyText$0(){return Copy.make$2(this,$L.System.currentTimeMillis$0()).toString$0();
 }
 useCopy$1(text){const self$1=this;let o;
 try{o=Copy.read$1(text);
 }
-catch($e58){$e58=$J.ex($e58);if($e58 instanceof $L.JSONException){let e=$e58;{this.say$1("That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json.");
+catch($e60){$e60=$J.ex($e60);if($e60 instanceof $L.JSONException){let e=$e60;{this.say$1("That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json.");
 return;
 }
-}else throw $e58;}
+}else throw $e60;}
 let growth=o.optJSONArray$1("growth");
 let fights=o.optJSONObject$1("fights");
 let mine=Scanner.prefs$1(this).getString$2("userId","");
@@ -3985,9 +4092,9 @@ onClick$2(d,w){self$1.takeCopy$1(o);
 }
 takeCopy$1(o){try{Copy.use$3(this,o,$L.System.currentTimeMillis$0());
 }
-catch($e59){$e59=$J.ex($e59);if($e59 instanceof $L.JSONException){let e=$e59;{this.say$1("Part of that copy is damaged, so not all of it was taken.");
+catch($e61){$e61=$J.ex($e61);if($e61 instanceof $L.JSONException){let e=$e61;{this.say$1("Part of that copy is damaged, so not all of it was taken.");
 }
-}else throw $e59;}
+}else throw $e61;}
 this._max.setText$1($L.String.valueOf$1(Scanner.prefs$1(this).getInt$2("hits",5)));
 this.recreate$0();
 }
@@ -4009,9 +4116,9 @@ appSettings$0(){this.open$1(new $L.Intent().$c("android.settings.APPLICATION_DET
 }
 open$1(i){try{this.startActivity$1(i);
 }
-catch($e60){$e60=$J.ex($e60);if($e60 instanceof $L.ActivityNotFoundException){let e=$e60;{this.say$1("No app can open this");
+catch($e62){$e62=$J.ex($e62);if($e62 instanceof $L.ActivityNotFoundException){let e=$e62;{this.say$1("No app can open this");
 }
-}else throw $e60;}
+}else throw $e62;}
 }
 opens$1(link){const self$1=this;return new (class extends $L.Object {
 onClick$1(v){self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(link)));
@@ -4022,9 +4129,9 @@ save$0(){let p=Scanner.prefs$1(this);
 let m;
 try{m=$L.Math.max$2(1,$L.Math.min$2(999,$L.Integer.parseInt$1($S.trim$0(this._max.getText$0().toString$0()))));
 }
-catch($e61){$e61=$J.ex($e61);if($e61 instanceof $L.NumberFormatException){let e=$e61;{m=5;
+catch($e63){$e63=$J.ex($e63);if($e63 instanceof $L.NumberFormatException){let e=$e63;{m=5;
 }
-}else throw $e61;}
+}else throw $e63;}
 if((m!==p.getInt$2("hits",5))){p.edit$0().putInt$2("hits",m).apply$0();
 this.settingsChanged$0();
 }
@@ -4050,10 +4157,12 @@ if(($S.length$0(name$)<2)){self$1.askName$1("Type at least 2 letters.");
 find$1(name$){const self$1=this;this._status.setText$1((("Looking for "+name$)+"\u2026"));
 new $L.Thread().$c(new (class extends $L.Object {
 async run$0(){const self$2=this;let got=null;
-try{got=(await new Core().$c$1(Core._NET).findPlayers$1(name$));
+try{let core=new Core().$c$1(Core._NET);
+(await Scanner.readFoes$4(Scanner.prefs$1(self$1),core,$L.System.currentTimeMillis$0(),false));
+got=(await core.findPlayers$1(name$));
 }
-catch($e62){$e62=$J.ex($e62);if($e62 instanceof $L.Exception){let ignored=$e62;{}
-}else throw $e62;}
+catch($e64){$e64=$J.ex($e64);if($e64 instanceof $L.Exception){let ignored=$e64;{}
+}else throw $e64;}
 let found=got;
 self$1.runOnUiThread$1(new (class extends $L.Object {
 run$0(){if((self$1.isFinishing$0()||self$1.isDestroyed$0())){return;
@@ -4079,7 +4188,7 @@ onClick$2(d,w){self$1.askName$1(null);
 }
 })().$c()).show$0();
 }
-use$1(player){if((!$S.isEmpty$0(player[2])&&!Core._HOME.contains$1(player[2]))){this.outsider$3(player[0],player[1],player[2]);
+use$1(player){if(Core.foe$2(player[0],player[2])){this.outsider$3(player[0],player[1],player[2]);
 return;
 }
 Scanner.become$3(Scanner.prefs$1(this),player[0],player[1]);
@@ -4233,9 +4342,9 @@ if((((left<((-2)*60000))||(Core.rarity$1(o.getString$1("i"))<rarity))||(((within
 }else {far.add$1(o);
 }}
 }
-catch($e63){$e63=$J.ex($e63);if($e63 instanceof $L.JSONException){let e=$e63;{return;
+catch($e65){$e65=$J.ex($e65);if($e65 instanceof $L.JSONException){let e=$e65;{return;
 }
-}else throw $e63;}
+}else throw $e65;}
 let order=new (class extends $L.Object {
 compare$2(x,y){if((sort===2)){return $L.Long.compare$2(x.optLong$1("c"),y.optLong$1("c"));
 }if((sort===0)){let k=$L.Double.compare$2((Scanner.worth$2(p,y.optString$1("i"))/me.hitsFor$1(y.optLong$1("d"))),(Scanner.worth$2(p,x.optString$1("i"))/me.hitsFor$1(x.optLong$1("d"))));
@@ -4262,9 +4371,9 @@ for(let i=0;(i<pools.length$0());i++){let h=holds.optJSONObject$1(pools.optJSONO
 if(((h===null)||!h.has$1("t"))){continue;
 }try{h.put$2("c",pools.optJSONObject$1(i).optLong$1("c"));
 }
-catch($e64){$e64=$J.ex($e64);if($e64 instanceof $L.JSONException){let e=$e64;{continue;
+catch($e66){$e66=$J.ex($e66);if($e66 instanceof $L.JSONException){let e=$e66;{continue;
 }
-}else throw $e64;}
+}else throw $e66;}
 if((h.optLong$1("c")>(now-(10*60000)))){all.add$1(h);
 }}
 if(all.isEmpty$0()){return;
@@ -4490,8 +4599,8 @@ box.addView$1(r);
 }
 if(first){this.note$3(box,"Battles appear here once they are loaded.",(-7102284));
 }}
-catch($e65){$e65=$J.ex($e65);if($e65 instanceof $L.JSONException){let ignored=$e65;{}
-}else throw $e65;}
+catch($e67){$e67=$J.ex($e67);if($e67 instanceof $L.JSONException){let ignored=$e67;{}
+}else throw $e67;}
 this.note$3(this._list,"The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.",(-7102284));
 }
 buildLeague$1(p){const self$1=this;this._leagueBox=this.column$0();
@@ -4517,7 +4626,7 @@ onClick$1(v){self$1.pasteLeague$0();
 })().$c()),this.below$1(8));
 box.addView$2(this.button$2("Save names",new (class extends $L.Object {
 onClick$1(v){self$1._pastedNote="";
-Scanner.leagueNames$2(self$1,Core.names$1(self$1._rivals.getText$0().toString$0()));
+Scanner.leagueNames$2(self$1,Core.names$1$String(self$1._rivals.getText$0().toString$0()));
 if(Scanner.any$1(self$1)){Scanner.start$1(self$1);
 }self$1.render$0();
 self$1.reread$1(false);
@@ -4736,10 +4845,10 @@ let stats=new $L.JSONArray().$c();
 try{stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addStat.getText$0().toString$0())));
 if((slot===0)){stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addCrit.getText$0().toString$0())));
 }}
-catch($e66){$e66=$J.ex($e66);if($e66 instanceof $L.NumberFormatException){let e=$e66;{self$1.say$1(((slot===0)?"Type its attack and crit first":"Type its stat first"));
+catch($e68){$e68=$J.ex($e68);if($e68 instanceof $L.NumberFormatException){let e=$e68;{self$1.say$1(((slot===0)?"Type its attack and crit first":"Type its stat first"));
 return;
 }
-}else throw $e66;}
+}else throw $e68;}
 Scanner.addGear$4(self$1,Core.pieces$1(p.getInt$2("addRarity",3))[slot],100,stats);
 self$1._addStat.setText$1("");
 self$1._addCrit.setText$1("");
@@ -4907,9 +5016,9 @@ box.addView$2(this.button$2("Open this piece in the market",new (class extends $
 onClick$1(v){chosen.run$0();
 try{self$1.startActivity$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(("https://app.warera.io/market/equipments?item="+MainActivity.dealCode$1(p)))));
 }
-catch($e67){$e67=$J.ex($e67);if($e67 instanceof $L.ActivityNotFoundException){let e=$e67;{self$1.say$1("No app can open the game's site");
+catch($e69){$e69=$J.ex($e69);if($e69 instanceof $L.ActivityNotFoundException){let e=$e69;{self$1.say$1("No app can open the game's site");
 }
-}else throw $e67;}
+}else throw $e69;}
 }
 })().$c()),this.below$1(8));
 this._floorBox=this.column$0();
@@ -4921,9 +5030,9 @@ static dealCode$1(p){return Core.pieces$1(p.getInt$2("dealRarity",3))[p.getInt$2
 }
 static typed$1(e){try{return $L.Double.parseDouble$1($S.replace$2($S.trim$0(e.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e68){$e68=$J.ex($e68);if($e68 instanceof $L.NumberFormatException){let x=$e68;{return 0;
+catch($e70){$e70=$J.ex($e70);if($e70 instanceof $L.NumberFormatException){let x=$e70;{return 0;
 }
-}else throw $e68;}
+}else throw $e70;}
 }
 renderDeal$1(p){this._dealBox.removeAllViews$0();
 let slot=p.getInt$2("dealPiece",4);
@@ -5117,9 +5226,9 @@ for(let i=0;(i<$L.Math.min$2(8,last.size$0()));i++){let o=last.get$1(i);
 let one=new $L.JSONObject().$c();
 try{one.put$2("x",o);
 }
-catch($e69){$e69=$J.ex($e69);if($e69 instanceof $L.JSONException){let e=$e69;{continue;
+catch($e71){$e71=$J.ex($e71);if($e71 instanceof $L.JSONException){let e=$e71;{continue;
 }
-}else throw $e69;}
+}else throw $e71;}
 let b=Core.log$5$JSONObject$long$Priced$double$double(one,0,Scanner.priced$1(p),Scanner.price$2(p,"case1"),Scanner.price$2(p,"case2"));
 this.line$3(this._logBox,3,3);
 let r=this.across$0();
@@ -5180,16 +5289,16 @@ r.addView$2(this.button$2("Add alert",new (class extends $L.Object {
 onClick$1(v){let d;
 try{d=$L.Double.parseDouble$1($S.replace$2($S.trim$0(self$1._alertPrice.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e70){$e70=$J.ex($e70);if($e70 instanceof $L.NumberFormatException){let e=$e70;{d=0;
+catch($e72){$e72=$J.ex($e72);if($e72 instanceof $L.NumberFormatException){let e=$e72;{d=0;
 }
-}else throw $e70;}
+}else throw $e72;}
 if(!((d>0))){self$1.say$1("Type a price first");
 return;
 }
 {try{p.edit$0().putString$2("priceAlerts",Scanner.list$2(p,"priceAlerts").put$1(new $L.JSONObject().$c().put$2("i",codes.get$1(good.getSelectedItemPosition$0())).put$2("up",(p.getInt$2("alertUp",1)===1)).put$2("v",d)).toString$0()).apply$0();
 }
-catch($e71){$e71=$J.ex($e71);if($e71 instanceof $L.JSONException){let ignored=$e71;{}
-}else throw $e71;}
+catch($e73){$e73=$J.ex($e73);if($e73 instanceof $L.JSONException){let ignored=$e73;{}
+}else throw $e73;}
 }
 self$1._alertPrice.setText$1("");
 Scanner.start$1(self$1);
@@ -5345,9 +5454,9 @@ static coins$1(v){return $L.String.format$2(((v<1)?"%.4f":((v<10)?"%.3f":"%.2f")
 }
 static allGoods$1(p){try{return Core.goods$2(new $L.JSONObject().$c(p.getString$2("recipes","{}")),new $L.JSONObject().$c(p.getString$2("goods","{}")));
 }
-catch($e72){$e72=$J.ex($e72);if($e72 instanceof $L.JSONException){let e=$e72;{return new $L.ArrayList().$c();
+catch($e74){$e74=$J.ex($e74);if($e74 instanceof $L.JSONException){let e=$e74;{return new $L.ArrayList().$c();
 }
-}else throw $e72;}
+}else throw $e74;}
 }
 decimal$4(p,key,start,about){const self$1=this;let e=this.field$5(0,"0",about,6,null);
 e.setInputType$1((2|8192));
@@ -5359,8 +5468,8 @@ onTextChanged$4(s,a,b,c){}
 afterTextChanged$1(s){let v=0;
 try{v=$L.Float.parseFloat$1($S.replace$2($S.trim$0(s.toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e73){$e73=$J.ex($e73);if($e73 instanceof $L.NumberFormatException){let ignored=$e73;{}
-}else throw $e73;}
+catch($e75){$e75=$J.ex($e75);if($e75 instanceof $L.NumberFormatException){let ignored=$e75;{}
+}else throw $e75;}
 p.edit$0().putFloat$2(key,v).apply$0();
 if((self$1._current===5)){self$1.renderTrainer$1(p);
 }}
@@ -5522,9 +5631,9 @@ let days=((gain>0)?(cost/gain):1.7976931348623157E308);
 if(((g!==null)&&(g!==best))){box.addView$1(this.text$3(((days<=14)?(((((((Core.goodName$1(best._code)+" earns ")+$L.String.format$2("%.1f",[gain]))+" more a day. Changing costs about ")+$L.String.format$2("%.0f",[cost]))+" coins and pays back in ")+$J.toInt($L.Math.ceil$1(days)))+(((days<=1)?" day":" days"))):(((("Keep it. "+Core.goodName$1(best._code))+" earns only ")+$L.String.format$2("%.2f",[gain]))+" more a day")),12,((days<=14)?(-1001909):(-7102284))));
 }}
 }
-catch($e74){$e74=$J.ex($e74);if($e74 instanceof $L.JSONException){let e=$e74;{return;
+catch($e76){$e76=$J.ex($e76);if($e76 instanceof $L.JSONException){let e=$e76;{return;
 }
-}else throw $e74;}
+}else throw $e76;}
 this.line$3(box,6,4);
 this.note$3(box,(("All engines: about "+$L.String.format$2("%.1f",[total]))+" coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses."),(-7102284));
 }
@@ -5536,9 +5645,9 @@ try{let g=new $L.JSONObject().$c(p.getString$2("goods","{}"));
 scrap=g.optDouble$2("scraps",0);
 steel=g.optDouble$2("steel",0);
 }
-catch($e75){$e75=$J.ex($e75);if($e75 instanceof $L.JSONException){let e=$e75;{return;
+catch($e77){$e77=$J.ex($e77);if($e77 instanceof $L.JSONException){let e=$e77;{return;
 }
-}else throw $e75;}
+}else throw $e77;}
 if((!((scrap>0))||!((steel>0)))){this.note$3(box,"Crafting costs appear here once they are loaded.",(-7102284));
 return;
 }
@@ -5658,7 +5767,13 @@ Core._LINK=null;
 Core._TICK_MS=0;
 Core._GOAL=0;
 Core._RARITY=null;
-Core._HOME=null;
+Core._PORTUGAL=null;
+Core._FRIENDS=null;
+Core._RIVALS=0;
+Core._LATEST=0;
+Core._HITTERS=0;
+Core._enemies=null;
+Core._hitters=null;
 Core._WORTH=0;
 Core._MONEY=0;
 Core._COMPANIES=0;
@@ -5738,6 +5853,9 @@ Scanner._LOAD_JOB=0;
 Scanner._FINISH_JOB=0;
 Scanner._OWN=null;
 Scanner._LOG=null;
+Scanner._landsRead=null;
+Scanner._hittersRead=null;
+Scanner._FOES=0;
 Scanner._HOLDS=null;
 Scanner._ALERTS=null;
 Trainer._GOOD=0;
@@ -5822,7 +5940,13 @@ Core._LINK="https://app.warera.io/battle/";
 Core._TICK_MS=120000;
 Core._GOAL=300;
 Core._RARITY=["Any","Common","Uncommon","Rare","Epic","Legendary","Mythic"];
-Core._HOME=$L.Arrays.asList$1(["6813b6d446e731854c7ac7aa","6873d0ea1758b40e712b5f28","6813b6d546e731854c7ac82f"]);
+Core._PORTUGAL="6813b6d446e731854c7ac7aa";
+Core._FRIENDS=$L.Arrays.asList$1(["6873d0ea1758b40e712b5f28","6813b6d546e731854c7ac82f"]);
+Core._RIVALS=3;
+Core._LATEST=10;
+Core._HITTERS=20;
+Core._enemies=null;
+Core._hitters=new $L.HashSet().$c();
 Core._WORTH=0;
 Core._MONEY=1;
 Core._COMPANIES=2;
@@ -5896,6 +6020,9 @@ Scanner._LOAD_JOB=2;
 Scanner._FINISH_JOB=3;
 Scanner._OWN=new $L.Object().$c();
 Scanner._LOG=new $L.Object().$c();
+Scanner._landsRead="";
+Scanner._hittersRead="";
+Scanner._FOES=(Math.imul(12,60)*60000);
 Scanner._HOLDS=new $L.Object().$c();
 Scanner._ALERTS=new $L.Object().$c();
 Trainer._GOOD=1;

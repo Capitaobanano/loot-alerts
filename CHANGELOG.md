@@ -1,5 +1,10 @@
 # Changes
 
+## 5.0 (31 December 2026)
+
+- The app is now open to players of every country except Portugal's enemies in the game: countries at war with Portugal, the members of a rival alliance, and the players who dealt the most damage against Portugal in its latest battles, mercenaries included.
+- Who that is comes from the game itself and is read twice a day, so it follows wars and alliances as they change. A device that was shut out opens again once its player is no longer an enemy.
+
 ## 4.9 (31 December 2026)
 
 - Health, energy and hunger now show one or two decimals and are no longer rounded, everywhere in the app, in alerts and on the widget.

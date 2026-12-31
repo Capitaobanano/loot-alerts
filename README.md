@@ -2,7 +2,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/Capitaobanano/loot-alerts/total?label=downloads&color=4cc38a)](https://github.com/Capitaobanano/loot-alerts/releases) [![Latest version](https://img.shields.io/github/v/release/Capitaobanano/loot-alerts?label=latest)](https://github.com/Capitaobanano/loot-alerts/releases/latest)
 
-An unofficial Android app for War Era players of **Portugal, Brazil and DR Congo**. It does not work for players of other countries: if one is chosen, the app notes that on the device only, shows an error, closes and stays closed. It is in English and Portuguese. It reads the game's public API and shows:
+An unofficial Android app for War Era players, made in Portugal. It works for everyone except **Portugal's enemies in the game** (see "Who can use it"): if one of them is chosen, the app notes that on the device only, shows an error, closes and stays closed. It is in English and Portuguese. It reads the game's public API and shows:
 
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
@@ -16,6 +16,16 @@ An unofficial Android app for War Era players of **Portugal, Brazil and DR Congo
 - **Widget**: the next snipe that pays, on your home screen
 
 It is not made or endorsed by War Era.
+
+## Who can use it
+
+Twice a day the app reads from the game's public API who Portugal's enemies are. These players are shut out:
+
+- players of a country that is at war with Portugal
+- players of any country in a rival alliance, which is one with at least 3 members at war with Portugal
+- the 20 players who dealt the most damage against Portugal in each of its last 10 finished battles with those countries, whatever country they play for
+
+Players of Portugal are never shut out. Portugal's allies, countries with a defensive pact, Brazil and DR Congo are not shut out for their alliance. When a war ends or an alliance changes, the app follows.
 
 ## In a browser
 

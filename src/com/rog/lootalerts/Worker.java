@@ -127,16 +127,12 @@ final class Worker {
         tell();
         try {
             // Quick things first, so the screen is right within a few requests.
+            if (Core.enemies == null) Scanner.readFoes(p, core, now, false);
             Core.Player me = Scanner.player(p);
             double fought = me == null ? -1 : me.fought;
             if (me == null || !user.equals(me.id) || !me.welcome() || due(me.at, now, hard, 45, 60)) try { me = Scanner.refreshPlayer(c, core, user, now); }
             catch (Exception e) { serious(e); } // the saved stats still work
-            if (me != null && !me.welcome()) { // nothing else is read for them
-                doing = "";
-                Widget.update(c);
-                tell();
-                return;
-            }
+            if (me != null && !me.welcome()) { shut(c); return; } // nothing else is read for them
             if (due(p.getLong("goodsAt", 0), now, hard, 300, 900)) try {
                 p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).remove("badGoods").apply();
             } catch (Exception e) { serious(e); p.edit().putString("badGoods", "Could not load prices: " + why(e)).apply(); }
@@ -147,6 +143,12 @@ final class Worker {
                 p.edit().putString("worn", core.worn(user).toString()).putLong("wornAt", now).apply();
             } catch (Exception e) { serious(e); }
             tell();
+
+            try { // twice a day, after what the player is waiting for
+                Scanner.readFoes(p, core, now, false);
+                Scanner.readHitters(p, core, now, false);
+            } catch (Exception e) { serious(e); } // the saved lists still work
+            if (me != null && me.refused()) { shut(c); return; }
 
             // A piece just chosen in the deal checker is waited for.
             if (p.contains("apiKey") && !Core.keyRefused && checking(p, now)) sale(p, core, p.getString("dealCode", ""), true, now);
@@ -197,6 +199,8 @@ final class Worker {
         Widget.update(c);
         tell();
     }
+
+    private static void shut(Context c) { doing = ""; Widget.update(c); tell(); }
 
     /** Whether something read at a time is due again. Ages are in seconds: with the app open, and without. */
     private static boolean due(long at, long now, boolean hard, long open, long closed) { return now - at > (hard ? 5 : inFront() ? open : closed) * 1000; }

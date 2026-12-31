@@ -323,9 +323,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         drawn = 1;
     }
 
-    // ---- players of other countries ----
+    // ---- players who are shut out ----
     private boolean leaving;
-    /** Remembers on this device that a player of another country was tried, says that something went wrong, and closes the app. */
+    /** Remembers on this device that an enemy player was tried, says that something went wrong, and closes the app. */
     private void outsider(String id, String name, String country) {
         if (leaving) return;
         Scanner.outsider(this, id, name, country);
@@ -341,7 +341,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 .setPositiveButton("Close", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { end.run(); } }).setCancelable(false).show();
         clock.postDelayed(end, 8000);
     }
-    /** Opened after a player of another country was tried. It opens again only if they all play for an allowed country by now. */
+    /** Opened after an enemy player was tried. It opens again only if none of them is an enemy by now. */
     private void again() {
         LinearLayout root = column();
         root.setBackgroundColor(BACK);
@@ -652,7 +652,11 @@ public class MainActivity extends Activity implements Worker.Screen {
         status.setText("Looking for " + name + "…");
         new Thread(new Runnable() { public void run() {
             java.util.List<String[]> got = null;
-            try { got = new Core(Core.NET).findPlayers(name); } catch (Exception ignored) { }
+            try {
+                Core core = new Core(Core.NET);
+                Scanner.readFoes(Scanner.prefs(MainActivity.this), core, System.currentTimeMillis(), false);
+                got = core.findPlayers(name);
+            } catch (Exception ignored) { }
             final java.util.List<String[]> found = got;
             runOnUiThread(new Runnable() { public void run() {
                 if (isFinishing() || isDestroyed()) return;
@@ -660,7 +664,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 if (found == null) askName("Could not reach the game. Check your connection and try again.");
                 else if (found.size() == 1 && found.get(0)[1].equalsIgnoreCase(name)) use(found.get(0));
                 else {
-                    java.util.List<String[]> close = Core.home(found); // so nobody taps a player of another country by mistake
+                    java.util.List<String[]> close = Core.home(found); // so nobody taps an enemy by mistake
                     if (close.isEmpty()) askName("No player found called " + name + "."); else choose(close);
                 }
             } });
@@ -677,7 +681,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     private void use(String[] player) {
-        if (!player[2].isEmpty() && !Core.HOME.contains(player[2])) { outsider(player[0], player[1], player[2]); return; }
+        if (Core.foe(player[0], player[2])) { outsider(player[0], player[1], player[2]); return; }
         Scanner.become(Scanner.prefs(this), player[0], player[1]);
         render();
         reread(false);
