@@ -11,5 +11,5 @@ mkdir -p out docs
 V=$(grep -o 'versionCode="[0-9]*"' AndroidManifest.xml | tr -dc 0-9).$(cat web/{runtime,page}.js web/style.css out/app.js | sha256sum | cut -c1-8)
 cat web/runtime.js out/app.js web/page.js > docs/app.js
 sed "s/VERSION/$V/g" web/index.html > docs/index.html
-cp web/style.css web/manifest.webmanifest web/icon.png docs/
+cp web/style.css web/manifest.webmanifest web/icon.png web/tip.html docs/
 node --check docs/app.js && echo "web version ready: docs/ ($V)"

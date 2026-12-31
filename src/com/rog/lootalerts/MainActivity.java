@@ -460,6 +460,10 @@ public class MainActivity extends Activity implements Worker.Screen {
         note(about, "Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer. Closing times are the earliest possible: a round runs longer if the losing side scores. Your growth history is kept only on this phone, and removing the app deletes it.", DIM);
         note(about, "Loot Alerts is unofficial. It uses the game's public data and never signs in.", DIM);
         about.addView(button("Battery and app settings", new View.OnClickListener() { public void onClick(View v) { appSettings(); } }), below(8));
+
+        LinearLayout coffee = panel(page, "Buy the dev a coffee", GOLD);
+        note(coffee, "Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing: everyone gets the same app.", DIM);
+        coffee.addView(button("Open the tip page", opens("https://capitaobanano.github.io/loot-alerts/tip.html")), below(8));
     }
 
     // ---- copies for another device ----

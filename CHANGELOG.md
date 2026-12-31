@@ -1,5 +1,9 @@
 # Changes
 
+## 4.3 (31 December 2026)
+
+- New: "Buy the dev a coffee" in Settings opens a page about tipping the app's article in the game. It is optional and unlocks nothing.
+
 ## 4.2 (31 December 2026)
 
 - New: "Copy to another device" in Settings. Save a copy to a file on one device and open it on another, for example from your phone to the web version on your computer, or back.

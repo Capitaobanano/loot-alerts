@@ -3668,6 +3668,9 @@ about.addView$2(this.button$2("Battery and app settings",new (class extends $L.O
 onClick$1(v){self$1.appSettings$0();
 }
 })().$c()),this.below$1(8));
+let coffee=this.panel$3(page,"Buy the dev a coffee",(-1001909));
+this.note$3(coffee,"Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing: everyone gets the same app.",(-7102284));
+coffee.addView$2(this.button$2("Open the tip page",this.opens$1("https://capitaobanano.github.io/loot-alerts/tip.html")),this.below$1(8));
 }
 saveCopy$0(){if((Scanner.prefs$1(this).getString$2("userId",null)===null)){this.askName$1(null);
 return;
