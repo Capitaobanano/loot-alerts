@@ -206,6 +206,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
  {String[][] who={{"6813b6d446e731854c7ac7aa","true false"},{"6873d0ea1758b40e712b5f28","true false"},{"6813b6d546e731854c7ac82f","true false"},{"6873d0ea1758b40e712b5f4c","false true"},{"","false false"}};for(String[] w:who){Core.Player q=new Core.Player();q.id="a";q.name="b";q.country=w[0];q=Core.Player.load(q.save().toString());eq(q.welcome()+" "+q.refused(),w[1],"country check, also after saving: "+w[0]);}}
+ eq(Core.exact(16.800000000000104)+" "+Core.exact(29.999)+" "+Core.exact(1.399999999999999)+" "+Core.exact(30)+" "+Core.exact(30.25)+" "+Core.exact(16.799999999999997)+" "+Core.most(130)+" "+Core.most(5.5),"16.8 29.99 1.4 30.0 30.25 16.8 130 5.5","bars keep their decimals and are never rounded up");
  copies();tongue();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);

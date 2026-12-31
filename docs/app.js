@@ -60,7 +60,7 @@ Object.assign($S, {
   equals$1: (a, b) => a == null ? $J.fail('NullPointerException') : $J.eq(a, b), toString$0: a => a == null ? $J.fail('NullPointerException') : $J.str(a),
   compareTo$1: $J.cmp, hashCode$0: s => { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; },
   length$0: s => s.length$0 ? s.length$0() : s.length, isEmpty$0: s => s.length === 0, charAt$1: (s, i) => i >= 0 && i < s.length ? s.charCodeAt(i) : $J.fail('IndexOutOfBoundsException', 'index ' + i),
-  contains$1: (s, t) => s.includes(t), equalsIgnoreCase$1: (a, b) => b != null && a.toLowerCase() === b.toLowerCase(), indexOf$1: (s, t) => s.indexOf(t), startsWith$1: (s, t) => s.startsWith(t),
+  contains$1: (s, t) => s.includes(t), equalsIgnoreCase$1: (a, b) => b != null && a.toLowerCase() === b.toLowerCase(), indexOf$1: (s, t) => s.indexOf(t), startsWith$1: (s, t) => s.startsWith(t), endsWith$1: (s, t) => s.endsWith(t),
   replace$2: (s, a, b) => s.split(a).join(b), replaceAll$2: (s, p, b) => s.replace($J.re(p, 'g'), b), replaceFirst$2: (s, p, b) => s.replace($J.re(p), b),
   matches$1: (s, p) => { const i = p.startsWith('(?i)'); return $J.re((i ? '(?i)' : '') + '^(?:' + (i ? p.slice(4) : p) + ')$').test(s); },
   split$1: (s, p) => { const a = s.split($J.re(p)); if (a.length > 1) while (a.length && a[a.length - 1] === '') a.pop(); return a; },
@@ -392,6 +392,11 @@ constructor(){super();this._http=null;}
 static need$1(damage){return ((damage<1000000)?$L.String.format$3($L.Locale.ENGLISH,"%,d",[damage]):$L.String.format$3($L.Locale.ENGLISH,"%.2fM",[($L.Math.ceil$1((damage/10000))/100)]));
 }
 static brief$1(damage){return ((damage<1000)?$L.String.valueOf$1(damage):((damage<1000000)?$L.String.format$3($L.Locale.ENGLISH,"%.1fK",[($L.Math.ceil$1((damage/100))/10)]):Core.need$1(damage)));
+}
+static exact$1(v){let s=$L.String.format$3($L.Locale.ENGLISH,"%.2f",[($L.Math.floor$1(((v*100)+1.0E-6))/100)]);
+return ($S.endsWith$1(s,"0")?$S.substring$2(s,0,($S.length$0(s)-1)):s);
+}
+static most$1(v){return (($L.Math.abs$1((v-$L.Math.rint$1(v)))<0.005)?$L.String.valueOf$1($L.Math.round$1(v)):Core.exact$1(v));
 }
 static addReading$3(history$,at,figures){let now=new $L.JSONArray().$c().put$1(at);
 for(let v of figures){now.put$1(($L.Math.round$1((v*100))/100));
@@ -2292,7 +2297,7 @@ if((quiet||told.has$1(("bar"+i)))){continue;
 }told.put$2(("bar"+i),1);
 full=!!(full&(at<=now));
 title+=((($S.isEmpty$0(title)?"":" and "))+(($S.isEmpty$0(title)?Core._BARS[i][1]:$S.toLowerCase$0(Core._BARS[i][1]))));
-more+=((((((($S.isEmpty$0(more)?"":"\n"))+Core._BARS[i][1])+(((at<=now)?" is full":(" fills at "+Scanner.time$1(at)))))+". After that you lose ")+$L.String.format$2(((me._bars[i][2]<2)?"%.1f":"%.0f"),[me._bars[i][2]]))+" an hour.");
+more+=((((((($S.isEmpty$0(more)?"":"\n"))+Core._BARS[i][1])+(((at<=now)?" is full":(" fills at "+Scanner.time$1(at)))))+". After that you lose ")+Core.exact$1(me._bars[i][2]))+" an hour.");
 }
 if(!$S.isEmpty$0(title)){Scanner.show$8(c,"other",11,((title+(($S.contains$1(title," and ")?" are":" is")))+((full?" full":" almost full"))),$S.split$1(more,"\n")[0],more,null,(120*60000));
 }}
@@ -4165,11 +4170,11 @@ if((p.getString$2("userId",null)===null)){this._strip.setText$1("Who are you in 
 }else if((me===null)){this._strip.setText$1(p.getString$2("name",""));
 }else {let n=me.hitsAt$1(now);
 let s=new $L.SpannableStringBuilder().$c();
-MainActivity.part$3(s,((($L.Math.round$1(me.healthAt$1(now))+"/")+$L.Math.round$1(me._maxHealth))+" HP"),(-12723049));
+MainActivity.part$3(s,(((Core.exact$1(me.healthAt$1(now))+"/")+Core.most$1(me._maxHealth))+" HP"),(-12723049));
 MainActivity.part$3(s,(n+(((n===1)?" HIT":" HITS"))),(-1001909));
 MainActivity.part$3(s,(Core.brief$1($L.Math.round$1(me.damageAt$1(now)))+" DMG"),(-887189));
 this._maxNote.setText$1(((("For you about "+Core.need$1($L.Math.round$1((p.getInt$2("hits",5)*me.perHit$0()))))+" damage. ")+me.spread$0()));
-if((me._bars[1]!==null)){MainActivity.part$3(s,($L.Math.round$1(me.barAt$2(1,now))+" EN"),(-10836491));
+if((me._bars[1]!==null)){MainActivity.part$3(s,(Core.exact$1(me.barAt$2(1,now))+" EN"),(-10836491));
 }this._strip.setText$1(s);
 }
 this.said$0();
@@ -4329,7 +4334,7 @@ let damage=0;
 for(let s of plan._steps){damage=(damage+s._damage);
 }this.fact$4(sum,"Damage",Core.brief$1(damage),(-1643534));
 this.fact$4(sum,"Hits",$L.String.valueOf$1(plan._hits),(-1001909));
-this.fact$4(sum,"Health",$L.String.valueOf$1($L.Math.round$1((plan._hits*me.healthPerHit$0()))),(-887189));
+this.fact$4(sum,"Health",Core.exact$1((plan._hits*me.healthPerHit$0())),(-887189));
 this._planBox.addView$2(sum,this.below$1(8));
 let n=0;
 for(let s of plan._steps){if((++n>12)){this.note$3(this._planBox,(("And "+((plan._steps.size$0()-12)))+" more."),(-7102284));
@@ -4681,7 +4686,7 @@ if((meets>0)){this.note$3(g,(((((r._week>mine._week)?"At both paces you pass the
 if((r._p===null)){this.note$3(more,"Not read yet.",(-7102284));
 }else {let hits=Core.hitsUntil$3(r._p,now,end);
 this.note$3(more,((((((((((((((("Level "+r._p._level)+(((r._p._level>50)?((((" ("+((r._p._level-50)))+" mastery points, league rating ")+Core.rating$1(r._p._level))+")"):"")))+". ")+$L.Math.round$1(r._p._attack))+" attack, ")+$L.Math.round$1((100*r._p._precision)))+"% precision, ")+$L.Math.round$1((100*r._p._crit)))+"% crit, ")+$L.Math.round$1((100*r._p._critDamage)))+"% crit damage, ")+$L.Math.round$1((100*r._p._armor)))+"% armor, ")+$L.Math.round$1((100*r._p._dodge)))+"% dodge."),(-1643534));
-this.note$3(more,(((((((((("About "+Core.need$1($L.Math.round$1(r._p.perHit$0())))+" a hit, against your ")+Core.need$1($L.Math.round$1(me.perHit$0())))+". Health now: ")+$L.Math.round$1(r._p.healthAt$1(now)))+" of ")+$L.Math.round$1(r._p._maxHealth))+", ")+r._p.hitsAt$1(now))+(((r._p.hitsAt$1(now)===1)?" hit.":" hits."))),(-1643534));
+this.note$3(more,(((((((((("About "+Core.need$1($L.Math.round$1(r._p.perHit$0())))+" a hit, against your ")+Core.need$1($L.Math.round$1(me.perHit$0())))+". Health now: ")+Core.exact$1(r._p.healthAt$1(now)))+" of ")+Core.most$1(r._p._maxHealth))+", ")+r._p.hitsAt$1(now))+(((r._p.hitsAt$1(now)===1)?" hit.":" hits."))),(-1643534));
 let most=(hits*r._p.perHit$0());
 this.note$3(more,((((("The most they can add until the end: about "+Core.need$1($L.Math.round$1(most)))+" damage (")+hits)+" hits).")+(((r._week>mine._week)?"":(((r._week+most)>mine._week)?((" Enough to pass you, unless you add "+me.needText$1(($L.Math.round$1(((r._week+most)-mine._week))+1)))+"."):" Not enough to pass you.")))),(-1643534));
 let s=new $L.StringBuilder().$c();
@@ -5093,7 +5098,7 @@ this.fact$4(sum,"Profit",$L.String.format$2("%+.1f",[l.net$0()]),((l.net$0()>=0)
 this.fact$4(sum,"Won",MainActivity.amount$1(l.earned$0()),(-1643534));
 this.fact$4(sum,"Spent",MainActivity.amount$1(l._spent),(-1643534));
 this._logBox.addView$2(sum,this.below$1(8));
-this.note$3(this._logBox,((((((((l._battles+(((l._battles===1)?" battle, ":" battles, ")))+l._hits)+(((l._hits===1)?" hit, ":" hits, ")))+Core.need$1($L.Math.round$1(l._damage)))+" damage, ")+$L.Math.round$1(l._health))+" health. ")+(((l._hits===0)?"":(($L.String.format$2("%+.2f",[(l.net$0()/l._hits)])+" coins a hit")+(((l._damage<1)?".":($L.String.format$2(", %+.2f",[((l.net$0()/l._damage)*1000)])+" for each 1,000 damage."))))))),(-1643534));
+this.note$3(this._logBox,((((((((l._battles+(((l._battles===1)?" battle, ":" battles, ")))+l._hits)+(((l._hits===1)?" hit, ":" hits, ")))+Core.need$1($L.Math.round$1(l._damage)))+" damage, ")+Core.exact$1(l._health))+" health. ")+(((l._hits===0)?"":(($L.String.format$2("%+.2f",[(l.net$0()/l._hits)])+" coins a hit")+(((l._damage<1)?".":($L.String.format$2(", %+.2f",[((l.net$0()/l._damage)*1000)])+" for each 1,000 damage."))))))),(-1643534));
 for(let k=6;(k>=1);k--){if((l._won[k]>0)){this.fromTo$3(((l._won[k]+" ")+$S.toLowerCase$0(Core._RARITY[k])),l._coins[k],MainActivity._RARITY_COLOR[k]);
 }}if((l._caseCount>0)){this.fromTo$3((l._caseCount+(((l._caseCount===1)?" case":" cases"))),l._cases,(-1643534));
 }if((l._money>0.005)){this.fromTo$3("Bounty and contract money",l._money,(-1643534));
@@ -5262,9 +5267,9 @@ let lp=new $L.LinearLayout$LayoutParams().$c(0,this.dp$1(10),1);
 lp.rightMargin=this.dp$1(2);
 r.addView$2(seg,lp);
 }
-this.cell$3(this.number$3((($L.String.format$2(((most<20)?"%.1f":"%.0f"),[v])+"/")+$L.Math.round$1(most)),13,(-1643534)),r,76);
+this.cell$3(this.number$3(((Core.exact$1(v)+"/")+Core.most$1(most)),13,(-1643534)),r,88);
 bars.addView$2(r,this.below$1(8));
-bars.addView$1(this.text$3((full?(("Full, losing "+$L.String.format$2(((me._bars[i][2]<2)?"%.1f":"%.0f"),[me._bars[i][2]]))+" an hour"):("Full "+MainActivity.when$2(me.fullAt$1(i),now))),12,(full?(-887189):(-7102284))));
+bars.addView$1(this.text$3((full?(("Full, losing "+Core.exact$1(me._bars[i][2]))+" an hour"):("Full "+MainActivity.when$2(me.fullAt$1(i),now))),12,(full?(-887189):(-7102284))));
 }
 }
 this.renderGraph$3(p,h,now);

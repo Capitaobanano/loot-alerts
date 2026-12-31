@@ -493,7 +493,7 @@ final class Scanner {
                 told.put("bar" + i, 1);
                 full &= at <= now;
                 title += (title.isEmpty() ? "" : " and ") + (title.isEmpty() ? Core.BARS[i][1] : Core.BARS[i][1].toLowerCase());
-                more += (more.isEmpty() ? "" : "\n") + Core.BARS[i][1] + (at <= now ? " is full" : " fills at " + time(at)) + ". After that you lose " + String.format(me.bars[i][2] < 2 ? "%.1f" : "%.0f", me.bars[i][2]) + " an hour.";
+                more += (more.isEmpty() ? "" : "\n") + Core.BARS[i][1] + (at <= now ? " is full" : " fills at " + time(at)) + ". After that you lose " + Core.exact(me.bars[i][2]) + " an hour.";
             }
             if (!title.isEmpty()) show(c, OTHER, 11, title + (title.contains(" and ") ? " are" : " is") + (full ? " full" : " almost full"), more.split("\n")[0], more, null, 120 * MIN);
         }

@@ -752,11 +752,11 @@ public class MainActivity extends Activity implements Worker.Screen {
         else {
             int n = me.hitsAt(now);
             android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
-            part(s, Math.round(me.healthAt(now)) + "/" + Math.round(me.maxHealth) + " HP", GREEN);
+            part(s, Core.exact(me.healthAt(now)) + "/" + Core.most(me.maxHealth) + " HP", GREEN);
             part(s, n + (n == 1 ? " HIT" : " HITS"), GOLD);
             part(s, Core.brief(Math.round(me.damageAt(now))) + " DMG", RED);
             maxNote.setText("For you about " + Core.need(Math.round(p.getInt("hits", 5) * me.perHit())) + " damage. " + me.spread());
-            if (me.bars[1] != null) part(s, Math.round(me.barAt(1, now)) + " EN", BLUE);
+            if (me.bars[1] != null) part(s, Core.exact(me.barAt(1, now)) + " EN", BLUE);
             strip.setText(s);
         }
         said();
@@ -915,7 +915,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         for (Core.Step s : plan.steps) damage += s.damage;
         fact(sum, "Damage", Core.brief(damage), TEXT);
         fact(sum, "Hits", String.valueOf(plan.hits), GOLD);
-        fact(sum, "Health", String.valueOf(Math.round(plan.hits * me.healthPerHit())), RED);
+        fact(sum, "Health", Core.exact(plan.hits * me.healthPerHit()), RED);
         planBox.addView(sum, below(8));
         int n = 0;
         for (Core.Step s : plan.steps) {
@@ -1249,7 +1249,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             int hits = Core.hitsUntil(r.p, now, end);
             note(more, "Level " + r.p.level + (r.p.level > 50 ? " (" + (r.p.level - 50) + " mastery points, league rating " + Core.rating(r.p.level) + ")" : "") + ". " + Math.round(r.p.attack) + " attack, " + Math.round(100 * r.p.precision) + "% precision, " + Math.round(100 * r.p.crit) + "% crit, " + Math.round(100 * r.p.critDamage) + "% crit damage, "
                     + Math.round(100 * r.p.armor) + "% armor, " + Math.round(100 * r.p.dodge) + "% dodge.", TEXT);
-            note(more, "About " + Core.need(Math.round(r.p.perHit())) + " a hit, against your " + Core.need(Math.round(me.perHit())) + ". Health now: " + Math.round(r.p.healthAt(now)) + " of " + Math.round(r.p.maxHealth) + ", " + r.p.hitsAt(now) + (r.p.hitsAt(now) == 1 ? " hit." : " hits."), TEXT);
+            note(more, "About " + Core.need(Math.round(r.p.perHit())) + " a hit, against your " + Core.need(Math.round(me.perHit())) + ". Health now: " + Core.exact(r.p.healthAt(now)) + " of " + Core.most(r.p.maxHealth) + ", " + r.p.hitsAt(now) + (r.p.hitsAt(now) == 1 ? " hit." : " hits."), TEXT);
             double most = hits * r.p.perHit();
             note(more, "The most they can add until the end: about " + Core.need(Math.round(most)) + " damage (" + hits + " hits)." + (r.week > mine.week ? "" : r.week + most > mine.week ? " Enough to pass you, unless you add " + me.needText(Math.round(r.week + most - mine.week) + 1) + "." : " Not enough to pass you."), TEXT);
             StringBuilder s = new StringBuilder();
@@ -1628,7 +1628,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         fact(sum, "Won", amount(l.earned()), TEXT);
         fact(sum, "Spent", amount(l.spent), TEXT);
         logBox.addView(sum, below(8));
-        note(logBox, l.battles + (l.battles == 1 ? " battle, " : " battles, ") + l.hits + (l.hits == 1 ? " hit, " : " hits, ") + Core.need(Math.round(l.damage)) + " damage, " + Math.round(l.health) + " health. " + (l.hits == 0 ? "" : String.format("%+.2f", l.net() / l.hits) + " coins a hit" + (l.damage < 1 ? "." : String.format(", %+.2f", l.net() / l.damage * 1000) + " for each 1,000 damage.")), TEXT);
+        note(logBox, l.battles + (l.battles == 1 ? " battle, " : " battles, ") + l.hits + (l.hits == 1 ? " hit, " : " hits, ") + Core.need(Math.round(l.damage)) + " damage, " + Core.exact(l.health) + " health. " + (l.hits == 0 ? "" : String.format("%+.2f", l.net() / l.hits) + " coins a hit" + (l.damage < 1 ? "." : String.format(", %+.2f", l.net() / l.damage * 1000) + " for each 1,000 damage.")), TEXT);
         for (int k = 6; k >= 1; k--) if (l.won[k] > 0) fromTo(l.won[k] + " " + Core.RARITY[k].toLowerCase(), l.coins[k], RARITY_COLOR[k]);
         if (l.caseCount > 0) fromTo(l.caseCount + (l.caseCount == 1 ? " case" : " cases"), l.cases, TEXT);
         if (l.money > 0.005) fromTo("Bounty and contract money", l.money, TEXT);
@@ -1791,9 +1791,9 @@ public class MainActivity extends Activity implements Worker.Screen {
                     lp.rightMargin = dp(2);
                     r.addView(seg, lp);
                 }
-                cell(number(String.format(most < 20 ? "%.1f" : "%.0f", v) + "/" + Math.round(most), 13, TEXT), r, 76);
+                cell(number(Core.exact(v) + "/" + Core.most(most), 13, TEXT), r, 88);
                 bars.addView(r, below(8));
-                bars.addView(text(full ? "Full, losing " + String.format(me.bars[i][2] < 2 ? "%.1f" : "%.0f", me.bars[i][2]) + " an hour" : "Full " + when(me.fullAt(i), now), 12, full ? RED : DIM));
+                bars.addView(text(full ? "Full, losing " + Core.exact(me.bars[i][2]) + " an hour" : "Full " + when(me.fullAt(i), now), 12, full ? RED : DIM));
             }
         }
         renderGraph(p, h, now);

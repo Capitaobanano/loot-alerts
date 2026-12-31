@@ -60,7 +60,7 @@ Object.assign($S, {
   equals$1: (a, b) => a == null ? $J.fail('NullPointerException') : $J.eq(a, b), toString$0: a => a == null ? $J.fail('NullPointerException') : $J.str(a),
   compareTo$1: $J.cmp, hashCode$0: s => { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; },
   length$0: s => s.length$0 ? s.length$0() : s.length, isEmpty$0: s => s.length === 0, charAt$1: (s, i) => i >= 0 && i < s.length ? s.charCodeAt(i) : $J.fail('IndexOutOfBoundsException', 'index ' + i),
-  contains$1: (s, t) => s.includes(t), equalsIgnoreCase$1: (a, b) => b != null && a.toLowerCase() === b.toLowerCase(), indexOf$1: (s, t) => s.indexOf(t), startsWith$1: (s, t) => s.startsWith(t),
+  contains$1: (s, t) => s.includes(t), equalsIgnoreCase$1: (a, b) => b != null && a.toLowerCase() === b.toLowerCase(), indexOf$1: (s, t) => s.indexOf(t), startsWith$1: (s, t) => s.startsWith(t), endsWith$1: (s, t) => s.endsWith(t),
   replace$2: (s, a, b) => s.split(a).join(b), replaceAll$2: (s, p, b) => s.replace($J.re(p, 'g'), b), replaceFirst$2: (s, p, b) => s.replace($J.re(p), b),
   matches$1: (s, p) => { const i = p.startsWith('(?i)'); return $J.re((i ? '(?i)' : '') + '^(?:' + (i ? p.slice(4) : p) + ')$').test(s); },
   split$1: (s, p) => { const a = s.split($J.re(p)); if (a.length > 1) while (a.length && a[a.length - 1] === '') a.pop(); return a; },

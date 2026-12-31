@@ -1,5 +1,9 @@
 # Changes
 
+## 4.9 (31 December 2026)
+
+- Health, energy and hunger now show one or two decimals and are no longer rounded, everywhere in the app, in alerts and on the widget.
+
 ## 4.8 (31 December 2026)
 
 - When no player has exactly the name you typed, the list of similar names shows only players whose country can use the app.

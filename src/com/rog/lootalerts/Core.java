@@ -43,6 +43,14 @@ final class Core {
     /** The same for tight places, rounded up from a thousand on. */
     static String brief(long damage) { return damage < 1000 ? String.valueOf(damage) : damage < 1000000 ? String.format(Locale.ENGLISH, "%.1fK", Math.ceil(damage / 1e2) / 10) : need(damage); }
 
+    /** Health, energy and hunger as they are: one or two decimals, and never rounded up. */
+    static String exact(double v) {
+        String s = String.format(Locale.ENGLISH, "%.2f", Math.floor(v * 100 + 1e-6) / 100);
+        return s.endsWith("0") ? s.substring(0, s.length() - 1) : s;
+    }
+    /** The most a bar can hold: whole numbers stay short. */
+    static String most(double v) { return Math.abs(v - Math.rint(v)) < 0.005 ? String.valueOf(Math.round(v)) : exact(v); }
+
     static final class Entry { String user, code; double value; }
 
     static final class Prize {
@@ -1654,7 +1662,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/4.8 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.9 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
