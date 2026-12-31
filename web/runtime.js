@@ -65,7 +65,7 @@ Object.assign($S, {
   matches$1: (s, p) => { const i = p.startsWith('(?i)'); return $J.re((i ? '(?i)' : '') + '^(?:' + (i ? p.slice(4) : p) + ')$').test(s); },
   split$1: (s, p) => { const a = s.split($J.re(p)); if (a.length > 1) while (a.length && a[a.length - 1] === '') a.pop(); return a; },
   substring$1: (s, a) => a < 0 || a > s.length ? $J.fail('IndexOutOfBoundsException') : s.slice(a), substring$2: (s, a, b) => a < 0 || b > s.length || a > b ? $J.fail('IndexOutOfBoundsException') : s.slice(a, b),
-  toCharArray$0: s => Array.from({ length: s.length }, (x, i) => s.charCodeAt(i)), toLowerCase$0: s => s.toLowerCase(), toLowerCase$1: s => s.toLowerCase(), toUpperCase$0: s => s.toUpperCase(), trim$0: s => s.trim(),
+  toCharArray$0: s => Array.from({ length: s.length }, (x, i) => s.charCodeAt(i)), toLowerCase$0: s => s.toLowerCase(), toLowerCase$1: s => s.toLowerCase(), toUpperCase$0: s => s.toUpperCase(), toUpperCase$1: s => s.toUpperCase(), trim$0: s => s.trim(),
 });
 $J.format = (f, a) => { let n = 0; return f.replace(/%([-+,0 ]*)(\d*)(?:\.(\d+))?([dfsx%])/g, (m, flags, wide, dec, kind) => {
   if (kind === '%') return '%';
@@ -88,13 +88,15 @@ $L.StringBuilder = class extends $L.Object { $c(s) { this.s = s || ''; return th
 $L.Matcher = class extends $L.Object { constructor(r, s) { super(); this.r = r; this.s = s; } find$0() { this.m = this.r.exec(this.s); return this.m !== null; } group$1(i) { return this.m[i] === undefined ? null : this.m[i]; } };
 $L.Pattern = class extends $L.Object { static compile$1(p) { const o = new $L.Pattern(); o.p = p; return o; } matcher$1(s) { return new $L.Matcher($J.re(this.p, 'g'), s); } };
 $L.URLEncoder = { encode$2: s => encodeURIComponent(s) };
-$L.Locale = { ENGLISH: 'en', US: 'en', ROOT: 'en' };
+$L.Locale = class extends $L.Object { $c(lang) { this.lang = lang; return this; } getLanguage$0() { return this.lang; } static getDefault$0() { return new $L.Locale().$c($web ? (navigator.language || 'en').slice(0, 2).toLowerCase() : 'en'); } };
+$L.Locale.ENGLISH = $L.Locale.US = $L.Locale.ROOT = new $L.Locale().$c('en');
 $L.DecimalFormatSymbols = class extends $L.Object { };
 $L.DecimalFormat = class extends $L.Object { format$1(v) { return String(+v.toFixed(4)); } }; // the app only uses 0.####
 
 // ---- dates ----
 $L.TimeZone = { getTimeZone$1: z => z };
 $L.Date = class extends $L.Object { $c(t) { this.t = t === undefined ? Date.now() : t; return this; } getTime$0() { return this.t; } };
+const $DIAS = 'domingo segunda-feira terça-feira quarta-feira quinta-feira sexta-feira sábado'.split(' '), $MESES = 'janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
 const $DAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' '), $MONTHS = 'January February March April May June July August September October November December'.split(' ');
 $L.DateFormat = class extends $L.Object {
   static getTimeInstance$1() { const f = new $L.DateFormat(); f.short = true; return f; }
@@ -103,13 +105,14 @@ $L.DateFormat = class extends $L.Object {
     const t = new Date(d.t);
     if (this.short) return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const g = k => t[(this.utc ? 'getUTC' : 'get') + k](), two = n => String(n).padStart(2, '0');
-    return this.p.replace(/'([^']*)'|(y+|M+|d+|H+|m+|s+|E+)/g, (m, q, k) => q !== undefined ? q : k[0] === 'y' ? g('FullYear') : k[0] === 'M' ? k.length > 3 ? $MONTHS[g('Month')] : k.length === 3 ? $MONTHS[g('Month')].slice(0, 3) : k.length === 2 ? two(g('Month') + 1) : g('Month') + 1
-      : k[0] === 'E' ? k.length > 3 ? $DAYS[g('Day')] : $DAYS[g('Day')].slice(0, 3) : k.length > 1 ? two(g({ d: 'Date', H: 'Hours', m: 'Minutes', s: 'Seconds' }[k[0]])) : g({ d: 'Date', H: 'Hours', m: 'Minutes', s: 'Seconds' }[k[0]]));
+    const pt = this.lang && this.lang.lang === 'pt', $DAYS_ = pt ? $DIAS : $DAYS, $MONTHS_ = pt ? $MESES : $MONTHS;
+    return this.p.replace(/'([^']*)'|(y+|M+|d+|H+|m+|s+|E+)/g, (m, q, k) => q !== undefined ? q : k[0] === 'y' ? g('FullYear') : k[0] === 'M' ? k.length > 3 ? $MONTHS_[g('Month')] : k.length === 3 ? $MONTHS_[g('Month')].slice(0, 3) : k.length === 2 ? two(g('Month') + 1) : g('Month') + 1
+      : k[0] === 'E' ? k.length > 3 ? $DAYS_[g('Day')] : $DAYS_[g('Day')].slice(0, 3) : k.length > 1 ? two(g({ d: 'Date', H: 'Hours', m: 'Minutes', s: 'Seconds' }[k[0]])) : g({ d: 'Date', H: 'Hours', m: 'Minutes', s: 'Seconds' }[k[0]]));
   }
   /** Only for yyyy-MM-dd'T'HH:mm:ss, the one form the app reads. */
   parse$1(s) { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)/.exec(s); if (!m) $J.fail('ParseException', 'Unparseable date: ' + s); const n = m.slice(1).map(Number); n[1]--; return new $L.Date().$c(this.utc ? Date.UTC(...n) : new Date(...n).getTime()); }
 };
-$L.SimpleDateFormat = class extends $L.DateFormat { $c(p) { this.p = p; return this; } };
+$L.SimpleDateFormat = class extends $L.DateFormat { $c(p, lang) { this.p = p; this.lang = lang; return this; } };
 $L.Calendar = class extends $L.Object {
   static getInstance$0() { const c = new $L.Calendar(); c.d = new Date(); return c; }
   getTimeInMillis$0() { return this.d.getTime(); } setTimeInMillis$1(t) { this.d.setTime(t); }
@@ -134,7 +137,7 @@ $L.Arrays = { asList$1: a => { const l = new $L.ArrayList(); l.a = a.slice(); re
 $L.HashSet = class extends $L.Object { constructor() { super(); this.s = new Set(); } $c(from) { if (from && typeof from === 'object') for (const x of from) this.s.add(x); return this; } [Symbol.iterator]() { return this.s[Symbol.iterator](); }
   add$1(x) { const n = this.s.size; this.s.add(x); return this.s.size > n; } addAll$1(c) { const n = this.s.size; for (const x of c) this.s.add(x); return this.s.size > n; } contains$1(x) { return this.s.has(x); } remove$1(x) { return this.s.delete(x); } size$0() { return this.s.size; } isEmpty$0() { return this.s.size === 0; } };
 $L.LinkedHashSet = class extends $L.HashSet { };
-$L.HashMap = class extends $L.Object { constructor() { super(); this.m = new Map(); } containsKey$1(k) { return this.m.has(k); } get$1(k) { const v = this.m.get(k); return v === undefined ? null : v; } isEmpty$0() { return this.m.size === 0; } put$2(k, v) { const o = this.get$1(k); this.m.set(k, v); return o; } size$0() { return this.m.size; } values$0() { const l = new $L.ArrayList(); l.a = [...this.m.values()]; return l; } };
+$L.HashMap = class extends $L.Object { constructor() { super(); this.m = new Map(); } containsKey$1(k) { return this.m.has(k); } get$1(k) { const v = this.m.get(k); return v === undefined ? null : v; } isEmpty$0() { return this.m.size === 0; } clear$0() { this.m.clear(); } put$2(k, v) { const o = this.get$1(k); this.m.set(k, v); return o; } size$0() { return this.m.size; } values$0() { const l = new $L.ArrayList(); l.a = [...this.m.values()]; return l; } };
 $L.LinkedHashMap = class extends $L.HashMap { };
 /** Only for whole numbers as keys. */
 $L.TreeMap = class extends $L.HashMap { order() { return [...this.m.keys()].sort((a, b) => a - b); } lastKey$0() { return this.order().pop(); } remove$1(k) { const v = this.get$1(k); this.m.delete(k); return v; } entrySet$0() { return this.order().map(k => ({ getKey$0: () => k, getValue$0: () => this.m.get(k) })); } };
@@ -207,8 +210,7 @@ $L.AlarmReceiver = $L.BackupJob = $L.LoadJob = $L.Object;
 $J.color = c => 'rgba(' + (c >> 16 & 255) + ',' + (c >> 8 & 255) + ',' + (c & 255) + ',' + ((c >>> 24) / 255).toFixed(3) + ')';
 $J.over = (c, back) => { const a = (c >>> 24) / 255, m = s => Math.round((c >> s & 255) * a + (back >> s & 255) * (1 - a)); return 'rgb(' + m(16) + ',' + m(8) + ',' + m(0) + ')'; };
 $J.back = 0x07090d;
-/** Wording that only fits a phone. */
-$J.words = s => s.replace(/kept only on this phone, and removing the app deletes it/g, "kept only in this browser, and clearing the browser's data deletes it").replace(/\bstays on this phone\b/g, 'stays in this browser').replace(/\bon this phone\b/g, 'in this browser').replace(/\bon your phone\b/g, 'in your browser');
+$J.words = s => s; // page.js: the browser's own wording, and the chosen language
 const $px = v => v + 'px';
 $L.Typeface = { create$2: (name, style) => ({ name, bold: (style & 1) !== 0 }) };
 $L.View = class extends $L.Object {
@@ -261,7 +263,7 @@ $L.EditText = class extends $L.TextView {
 $L.Switch = class extends $L.View { make() { const e = document.createElement('label'); e.className = 'switch'; this.box = document.createElement('input'); this.box.type = 'checkbox'; e.append(this.box, document.createElement('i')); return e; } setContentDescription$1(s) { this.box.setAttribute('aria-label', s); } setChecked$1(on) { this.box.checked = on; } setOnCheckedChangeListener$1(l) { this.box.onchange = () => l.onCheckedChanged$2(this, this.box.checked); } };
 $L.ArrayAdapter = class extends $L.Object { $c(c, layout, items) { this.items = items; return this; } setDropDownViewResource$1() { } };
 $L.Spinner = class extends $L.View {
-  make() { const e = document.createElement('select'); e.className = 'edit'; return e; } setAdapter$1(a) { this.el.replaceChildren(...a.items.map(s => { const o = document.createElement('option'); o.textContent = s; return o; })); } setSelection$1(i) { this.el.selectedIndex = i; } getSelectedItemPosition$0() { return this.el.selectedIndex; }
+  make() { const e = document.createElement('select'); e.className = 'edit'; return e; } setAdapter$1(a) { this.el.replaceChildren(...a.items.map(s => { const o = document.createElement('option'); o.textContent = $J.words(s); return o; })); } setSelection$1(i) { this.el.selectedIndex = i; } getSelectedItemPosition$0() { return this.el.selectedIndex; }
   setOnItemSelectedListener$1(l) { const say = () => l.onItemSelected$4(null, this, this.el.selectedIndex, 0); this.el.onchange = say; setTimeout(say, 0); }
 };
 $L.ForegroundColorSpan = class extends $L.Object { $c(c) { this.c = c; return this; } };
@@ -269,7 +271,7 @@ $L.SpannableStringBuilder = class extends $L.Object { constructor() { super(); t
   nodes() { const out = []; let at = 0; for (const [a, b, c] of this.spans) { if (a > at) out.push(document.createTextNode(this.s.slice(at, a))); const e = document.createElement('span'); e.style.color = $J.color(c); e.textContent = this.s.slice(a, b); out.push(e); at = b; } if (at < this.s.length) out.push(document.createTextNode(this.s.slice(at))); return out; } };
 $L.Toast = class extends $L.Object { static makeText$3(c, s) { const t = new $L.Toast(); t.s = s; return t; } show$0() { const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = this.s; document.body.append(e); setTimeout(() => e.remove(), 4500); } };
 $L.AlertDialog$Builder = class extends $L.Object {
-  constructor() { super(); this.no = []; } setTitle$1(s) { this.title = s; return this; } setMessage$1(s) { this.said = s; return this; } setView$1(v) { this.view = v; return this; } setItems$2(a, l) { this.items = a; this.pick = l; return this; } setNegativeButton$2(s, l) { this.no.push([s, l, -2]); return this; } setPositiveButton$2(s, l) { this.yes = [s, l, -1]; return this; }
+  constructor() { super(); this.no = []; } setTitle$1(s) { this.title = s; return this; } setMessage$1(s) { this.said = s; return this; } setView$1(v) { this.view = v; return this; } setItems$2(a, l) { this.items = a; this.pick = l; return this; } setNegativeButton$2(s, l) { this.no.push([s, l, -2]); return this; } setCancelable$1() { return this; } setPositiveButton$2(s, l) { this.yes = [s, l, -1]; return this; }
   show$0() {
     document.querySelectorAll('dialog').forEach(d => d.remove());
     const d = document.createElement('dialog'), h = document.createElement('h2'); h.textContent = this.title || ''; d.append(h);

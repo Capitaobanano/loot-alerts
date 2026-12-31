@@ -1,5 +1,10 @@
 # Changes
 
+## 4.5 (31 December 2026)
+
+- New: Portuguese. Switch between English and Portuguese at once with the Language buttons in Settings. At first the app follows the language of your phone or browser.
+- If a player of a country other than Portugal or DR Congo is chosen, the app notes that on the device, shows an error and closes. It stays closed on that device while that player plays for another country. Nothing about this is sent to anyone.
+
 ## 4.4 (31 December 2026)
 
 - Loot Alerts now works only for players of Portugal and DR Congo, by the country on their public profile in the game. Others see a short message, and nothing else is read for them.

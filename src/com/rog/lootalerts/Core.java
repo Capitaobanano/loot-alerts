@@ -52,7 +52,6 @@ final class Core {
 
     /** The countries whose players can use the app, by the game's own ids: Portugal and DR Congo. "Congo" is another country in the game. */
     static final List<String> HOME = java.util.Arrays.asList("6813b6d446e731854c7ac7aa", "6873d0ea1758b40e712b5f28");
-    static final String HOME_NAMES = "Portugal and DR Congo";
 
     /** A player's public combat stats, and what they mean in hits. */
     static final class Player {
@@ -1455,7 +1454,7 @@ final class Core {
         return Player.parse((JSONObject) call("user.getUserById", new JSONObject().put("userId", id)), now);
     }
 
-    /** Players matching a typed name as {id, name}. An exact match comes back alone; otherwise close names. */
+    /** Players matching a typed name as {id, name, country}. An exact match comes back alone; otherwise close names. */
     List<String[]> findPlayers(String typed) throws IOException, JSONException {
         List<String[]> out = search(typed, typed);
         if (out.isEmpty() && typed.length() > 5) out = search(typed.substring(0, Math.max(4, typed.length() - 3)), typed);
@@ -1470,7 +1469,7 @@ final class Core {
             String id = ids.getString(i);
             Object u = call("user.getUserLite", new JSONObject().put("userId", id));
             if (!(u instanceof JSONObject)) continue;
-            String[] one = {id, ((JSONObject) u).optString("username")};
+            String[] one = {id, ((JSONObject) u).optString("username"), ((JSONObject) u).optString("country")};
             if (exact.equalsIgnoreCase(one[1])) { out.clear(); out.add(one); return out; }
             out.add(one);
         }
@@ -1648,7 +1647,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/4.4 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.5 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

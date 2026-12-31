@@ -67,7 +67,7 @@ final class Chart extends View {
         paint.setStyle(Paint.Style.FILL);
         boolean chosen = picked >= 0 && picked < n && !Double.isNaN(values[picked]);
         paint.setColor(chosen ? 0xFFFFFFFF : 0xFF93A0B4);
-        c.drawText(chosen ? labels[picked] + ": " + number(values[picked]) : (bars ? "Highest " : "High ") + number(top) + (bars ? "" : ", low " + number(low)), x0, 14 * d, paint);
+        c.drawText(chosen ? labels[picked] + ": " + number(values[picked]) : Lang.tr((bars ? "Highest " : "High ") + number(top) + (bars ? "" : ", low " + number(low))), x0, 14 * d, paint);
         paint.setColor(0xFF93A0B4);
         c.drawText(labels[0], x0, getHeight() - 5 * d, paint);
         String end = labels[n - 1];

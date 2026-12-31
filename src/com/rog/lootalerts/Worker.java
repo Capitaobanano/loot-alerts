@@ -110,7 +110,7 @@ final class Worker {
     private static void round(final Context c) {
         final SharedPreferences p = Scanner.prefs(c);
         final String user = p.getString("userId", null);
-        if (user == null) return;
+        if (user == null || p.contains("outsider")) return;
         boolean hard = strict, opened = inFront();
         strict = false;
         final long started = System.currentTimeMillis(), bytes = Core.received.get();

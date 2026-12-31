@@ -283,6 +283,29 @@ final class Scanner {
         } catch (org.json.JSONException ignored) { } }
     }
 
+    /** Portuguese or English: what was chosen in Settings, or else the phone's own language. */
+    static void language(SharedPreferences p) { Lang.pt = p.getInt("language", "pt".equals(java.util.Locale.getDefault().getLanguage()) ? 1 : 0) == 1; }
+
+    // ---- players of other countries ----
+    /** Notes, on this device only, that a player of another country was tried here. From then on the app does not open. */
+    static void outsider(Context c, String id, String name, String country) {
+        SharedPreferences p = prefs(c);
+        try {
+            JSONArray was = list(p, "outsider"), now = new JSONArray();
+            for (int i = Math.max(0, was.length() - 19); i < was.length(); i++) if (!id.equals(was.getJSONObject(i).optString("id"))) now.put(was.getJSONObject(i));
+            p.edit().putString("outsider", now.put(new JSONObject().put("id", id).put("name", name).put("country", country).put("at", System.currentTimeMillis())).toString()).apply();
+        } catch (org.json.JSONException ignored) { }
+    }
+    /** Whether every player noted by outsider() plays for an allowed country by now. */
+    static boolean welcomeNow(Context c) {
+        try {
+            JSONArray a = list(prefs(c), "outsider");
+            Core core = new Core(Core.NET);
+            for (int i = 0; i < a.length(); i++) if (!core.player(a.getJSONObject(i).getString("id"), System.currentTimeMillis()).welcome()) return false;
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
     /** Follows another player from now on. What was read for the last one goes. */
     static void become(SharedPreferences p, String id, String name) {
         p.edit().putString("userId", id).putString("name", name)
@@ -362,7 +385,7 @@ final class Scanner {
             saveLeague(c, o.put("told", told.put("place", place).put("size", group.size())));
         }
     }
-    static String day(long t) { return new java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(new java.util.Date(t)) + " at about " + time(t); }
+    static String day(long t) { return new java.text.SimpleDateFormat("EEEE", Lang.locale()).format(new java.util.Date(t)) + " at about " + time(t); }
 
     // ---- prizes the player holds ----
     static final Object HOLDS = new Object();
@@ -590,6 +613,7 @@ final class Scanner {
 
     private static void scanNow(Context c, Core core, List<Core.Battle> battles, long now) {
         SharedPreferences p = prefs(c);
+        if (p.contains("outsider")) return;
         String user = p.getString("userId", null);
         if (user == null) {
             p.edit().putString("status", "Enter your name in the game to start.").apply();
@@ -606,7 +630,6 @@ final class Scanner {
             if (me == null || !user.equals(me.id) || !me.welcome() || now - me.at > MIN) try { me = refreshPlayer(c, core, user, now); }
             catch (Exception e) { if (me == null || !user.equals(me.id) || !me.welcome()) throw e; }
             if (!me.welcome()) { // looked at again now and then, in case they move
-                p.edit().putString("status", "Only for players of " + Core.HOME_NAMES + ".").apply();
                 if (any(c)) schedule(c, now + 60 * MIN);
                 return;
             }
@@ -718,11 +741,11 @@ final class Scanner {
     static void channel(Context c) {
         try { // Android 8 classes, reached by name because the build kit is older
             Class<?> k = Class.forName("android.app.NotificationChannel");
-            Object ch = k.getConstructor(String.class, CharSequence.class, int.class).newInstance(CHANNEL, "Battles and prizes", 4);
+            Object ch = k.getConstructor(String.class, CharSequence.class, int.class).newInstance(CHANNEL, Lang.tr("Battles and prizes"), 4);
             k.getMethod("enableVibration", boolean.class).invoke(ch, true);
             java.lang.reflect.Method add = NotificationManager.class.getMethod("createNotificationChannel", k);
             add.invoke(manager(c), ch);
-            add.invoke(manager(c), k.getConstructor(String.class, CharSequence.class, int.class).newInstance(OTHER, "Bars, storage and prices", 3));
+            add.invoke(manager(c), k.getConstructor(String.class, CharSequence.class, int.class).newInstance(OTHER, Lang.tr("Bars, storage and prices"), 3));
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
@@ -750,6 +773,8 @@ final class Scanner {
 
     /** Tapping it opens the link, or the app if there is none. */
     static void show(Context c, String channel, int id, String title, String text, String more, String link, long ttl) {
+        language(prefs(c));
+        title = Lang.tr(title); text = Lang.tr(text); more = Lang.tr(more);
         channel(c);
         Intent open = (link == null ? new Intent(c, MainActivity.class) : new Intent(Intent.ACTION_VIEW, Uri.parse(link))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

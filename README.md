@@ -2,7 +2,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/Capitaobanano/loot-alerts/total?label=downloads&color=4cc38a)](https://github.com/Capitaobanano/loot-alerts/releases) [![Latest version](https://img.shields.io/github/v/release/Capitaobanano/loot-alerts?label=latest)](https://github.com/Capitaobanano/loot-alerts/releases/latest)
 
-An unofficial Android app for War Era players of **Portugal and DR Congo**. It does not work for players of other countries. It reads the game's public API and shows:
+An unofficial Android app for War Era players of **Portugal and DR Congo**. It does not work for players of other countries: if one is chosen, the app notes that on the device only, shows an error, closes and stays closed. It is in English and Portuguese. It reads the game's public API and shows:
 
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
@@ -25,6 +25,7 @@ The same app also runs on a computer: **https://capitaobanano.github.io/loot-ale
 - Your settings, history and optional API key stay in that browser, separate from the phone app. The key is sent only to the game's API, and the page is not allowed to connect anywhere else.
 - To bring your phone's history along, use "Copy to another device" in Settings on both sides.
 - A web page cannot see how much of the game's request limit is left, so it sends at most 60 requests a minute and loads more slowly than the phone app.
+- The Portuguese texts are in `lang/pt.txt`. After changing them, run `python3 lang/make.py`.
 - `docs/app.js` is made from the phone app's own code: `web/ToJs.java` translates it, `web/runtime.js` stands in for Android, and `web/page.js` holds the browser's own parts. `web/build.sh` builds it and `web/test.sh` runs the app's checks on it.
 
 ## What it does not do

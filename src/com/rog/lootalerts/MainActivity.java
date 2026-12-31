@@ -36,7 +36,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, closed, trainBox, dealBox, floorBox, missedBox;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, dealBox, floorBox, missedBox;
     private ScrollView scroll;
     private Chart chart;
     private int current;
@@ -51,13 +51,27 @@ public class MainActivity extends Activity implements Worker.Screen {
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     private TextView text(String s, int size, int color) {
-        TextView t = new TextView(this);
+        TextView t = new Words(this);
         t.setText(s); t.setTextSize(size); t.setTextColor(color);
         return t;
     }
+    /** Text on the screen, in the chosen language whenever it changes. */
+    static final class Words extends TextView {
+        Words(Context c) { super(c); }
+        @Override public void setText(CharSequence t, BufferType b) { super.setText(t instanceof String ? Lang.tr((String) t) : t, b); }
+    }
+    /** A question in the chosen language. */
+    static final class Ask extends android.app.AlertDialog.Builder {
+        Ask(Context c) { super(c); }
+        @Override public Ask setTitle(CharSequence t) { super.setTitle(Lang.tr(t.toString())); return this; }
+        @Override public Ask setMessage(CharSequence t) { super.setMessage(Lang.tr(t.toString())); return this; }
+        @Override public Ask setItems(CharSequence[] t, DialogInterface.OnClickListener l) { super.setItems(t, l); return this; }
+        @Override public Ask setNegativeButton(CharSequence t, DialogInterface.OnClickListener l) { super.setNegativeButton(Lang.tr(t.toString()), l); return this; }
+        @Override public Ask setPositiveButton(CharSequence t, DialogInterface.OnClickListener l) { super.setPositiveButton(Lang.tr(t.toString()), l); return this; }
+    }
     /** A short label in the narrow capital style. */
     private TextView label(String s, int size, int color) {
-        TextView t = text(s.toUpperCase(), size, color);
+        TextView t = text(Lang.tr(s).toUpperCase(), size, color);
         t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         t.setLetterSpacing(0.04f);
         t.setSingleLine();
@@ -107,7 +121,7 @@ public class MainActivity extends Activity implements Worker.Screen {
 
     private Button button(String s, View.OnClickListener l) {
         Button b = new Button(this);
-        b.setText(s.toUpperCase()); b.setTextSize(13); b.setTextColor(TEXT);
+        b.setText(Lang.tr(s).toUpperCase()); b.setTextSize(13); b.setTextColor(TEXT);
         b.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         b.setBackground(box(RAISED, 0xFF33425A, 0));
         b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48)); b.setMinWidth(0); b.setMinimumWidth(0);
@@ -136,13 +150,13 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
     interface Number { void changed(int v); }
     private void style(EditText e, String hint, String about) {
-        e.setTextSize(15); e.setTextColor(TEXT); e.setHint(hint); e.setHintTextColor(DIM);
+        e.setTextSize(15); e.setTextColor(TEXT); e.setHint(Lang.tr(hint)); e.setHintTextColor(DIM);
         e.setBackground(box(BACK, LINE, 0));
         e.setPadding(dp(10), 0, dp(10), 0);
         e.setMinHeight(dp(48));
         e.setSingleLine();
         e.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        e.setContentDescription(about);
+        e.setContentDescription(Lang.tr(about));
     }
 
     private void row(LinearLayout parent, String name, View field) {
@@ -171,7 +185,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             TextView t = label(names[i], 13, DIM);
             t.setGravity(Gravity.CENTER);
             t.setMinHeight(dp(44));
-            t.setContentDescription((name == null ? "" : name + ": ") + names[i]);
+            t.setContentDescription(Lang.tr((name == null ? "" : name + ": ") + names[i]));
             t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
                 if (p.getInt(key, start) == value) return;
                 p.edit().putInt(key, value).apply();
@@ -200,7 +214,7 @@ public class MainActivity extends Activity implements Worker.Screen {
 
     private Spinner spinner(String[] items, int selected, final String key, final int[] values) {
         Spinner s = new Spinner(this);
-        ArrayAdapter<String> a = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items);
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, Lang.all(items));
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         s.setAdapter(a);
         s.setSelection(selected);
@@ -228,7 +242,29 @@ public class MainActivity extends Activity implements Worker.Screen {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         final SharedPreferences p = Scanner.prefs(this);
+        Scanner.language(p);
+        if (p.contains("outsider")) { again(); return; }
+        begin();
+    }
+
+    private void begin() {
+        SharedPreferences p = Scanner.prefs(this);
         Scanner.channel(this);
+        draw();
+        tab(SNIPES);
+
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        if (Scanner.any(this)) Scanner.backup(this);
+        Scanner.planLoads(this);
+        render(); // what is saved, at once
+        if (p.getString("userId", null) == null) askName(null);
+    }
+
+    /** Builds every tab. Done again when the language changes. */
+    void draw() {
+        SharedPreferences p = Scanner.prefs(this);
+        choices.clear();
         LinearLayout root = column();
         root.setBackgroundColor(BACK);
         root.setFocusableInTouchMode(true);
@@ -244,7 +280,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             tabs[i].setOnClickListener(new View.OnClickListener() { public void onClick(View v) { tab(n); } });
             LinearLayout.LayoutParams lp = share(TAB_WIDTH[i]);
             if (i > 0) lp.leftMargin = dp(3);
-            tabs[i].setContentDescription(i == SETTINGS ? "Settings" : i == ECONOMY ? "Economy" : TABS[i]);
+            tabs[i].setContentDescription(Lang.tr(i == SETTINGS ? "Settings" : i == ECONOMY ? "Economy" : TABS[i]));
             bar.addView(tabs[i], lp);
             pages[i] = column();
         }
@@ -267,10 +303,6 @@ public class MainActivity extends Activity implements Worker.Screen {
         scroll = new ScrollView(this);
         LinearLayout all = column();
         all.setPadding(dp(10), 0, dp(10), dp(28));
-        closed = panel(all, "Not for your country", RED);
-        note(closed, "Loot Alerts is only for War Era players of " + Core.HOME_NAMES + ".", TEXT);
-        note(closed, "The player chosen here plays for another country. If that is not you, choose yourself. If you change country in the game, press Refresh.", DIM);
-        closed.addView(button("Change player", new View.OnClickListener() { public void onClick(View v) { askName(null); } }), below(8));
         for (LinearLayout page : pages) all.addView(page);
         scroll.addView(all);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -288,14 +320,42 @@ public class MainActivity extends Activity implements Worker.Screen {
         pages[ECONOMY].addView(goods);
         buildSettings(p);
         setContentView(root);
-        tab(SNIPES);
+        drawn = 1;
+    }
 
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
-        if (Scanner.any(this)) Scanner.backup(this);
-        Scanner.planLoads(this);
-        render(); // what is saved, at once
-        if (p.getString("userId", null) == null) askName(null);
+    // ---- players of other countries ----
+    private boolean leaving;
+    /** Remembers on this device that a player of another country was tried, says that something went wrong, and closes the app. */
+    private void outsider(String id, String name, String country) {
+        if (leaving) return;
+        Scanner.outsider(this, id, name, country);
+        leave();
+    }
+    void leave() {
+        if (leaving) return;
+        leaving = true;
+        Worker.close(this, this);
+        clock.removeCallbacks(minute);
+        final Runnable end = new Runnable() { public void run() { finishAndRemoveTask(); } };
+        new Ask(this).setMessage("Unknown error, contact Capitaobanano")
+                .setPositiveButton("Close", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { end.run(); } }).setCancelable(false).show();
+        clock.postDelayed(end, 8000);
+    }
+    /** Opened after a player of another country was tried. It opens again only if they all play for an allowed country by now. */
+    private void again() {
+        LinearLayout root = column();
+        root.setBackgroundColor(BACK);
+        setContentView(root);
+        new Thread(new Runnable() { public void run() {
+            final boolean fine = Scanner.welcomeNow(MainActivity.this);
+            runOnUiThread(new Runnable() { public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                if (!fine) { leave(); return; }
+                Scanner.prefs(MainActivity.this).edit().remove("outsider").apply();
+                begin();
+                onResume();
+            } });
+        } }).start();
     }
 
     private void buildSnipes(final SharedPreferences p) {
@@ -343,7 +403,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         choose(l, null, new String[]{"Today", "24 h", "7 days", "30 days", "All"}, new int[]{-1, 1, 7, 30, 0}, "logDays", 7, new int[]{GOLD}, null);
         logBox = column();
         l.addView(logBox);
-        LinearLayout g = panel(pages[GROWTH], "Growth", GREEN);
+        LinearLayout g = panel(pages[GROWTH], "Growth over time", GREEN);
         choose(g, null, new String[]{"Income", "Worth", "Damage", "XP", "Works"}, new int[]{0, 1, 2, 3, 4}, "graph", 0, GRAPH_COLOR, null);
         choose(g, null, new String[]{"24 h", "7 days", "30 days", "All"}, new int[]{1, 7, 30, 0}, "graphDays", 7, new int[]{TEXT}, null);
         chart = new Chart(this);
@@ -357,6 +417,16 @@ public class MainActivity extends Activity implements Worker.Screen {
         playerName = text("", 16, TEXT);
         who.addView(playerName);
         who.addView(button("Change player", new View.OnClickListener() { public void onClick(View v) { askName(null); } }), below(8));
+
+        LinearLayout tongue = panel(page, "Language", GOLD);
+        choose(tongue, null, new String[]{"English", "Portugu\u00eas"}, new int[]{0, 1}, "language", Lang.pt ? 1 : 0, new int[]{GOLD}, new Runnable() { public void run() {
+            save();
+            Scanner.language(p);
+            draw();
+            tab(SETTINGS);
+            render();
+            Widget.update(MainActivity.this);
+        } });
 
         LinearLayout load = panel(page, "Load data while the app is closed", GREEN);
         choose(load, null, new String[]{"Off", "Wi-Fi only", "Wi-Fi and data"}, new int[]{Scanner.LOAD_OFF, Scanner.LOAD_WIFI, Scanner.LOAD_ANY}, "load", Scanner.LOAD_WIFI,
@@ -387,7 +457,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         test.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             Context c = MainActivity.this;
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(c, "Notifications are blocked. Allow them for Loot Alerts in the app settings.", Toast.LENGTH_LONG).show();
+                say("Notifications are blocked. Allow them for Loot Alerts in the app settings.");
                 open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
                 return;
             }
@@ -467,7 +537,7 @@ public class MainActivity extends Activity implements Worker.Screen {
 
         LinearLayout coffee = panel(page, "Buy the dev a coffee", GOLD);
         note(coffee, "Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing.", DIM);
-        coffee.addView(button("Open the tip page", opens("https://capitaobanano.github.io/loot-alerts/tip.html")), below(8));
+        coffee.addView(button("Open the tip page", opens("https://capitaobanano.github.io/loot-alerts/tip.html" + (Lang.pt ? "?pt" : ""))), below(8));
     }
 
     // ---- copies for another device ----
@@ -481,7 +551,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void ask(Intent i, int what) {
         try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), what); } catch (ActivityNotFoundException e) { say("This phone has no app for choosing files"); }
     }
-    private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+    private void say(String s) { Toast.makeText(this, Lang.tr(s), Toast.LENGTH_LONG).show(); }
 
     @Override protected void onActivityResult(int what, int how, Intent got) {
         super.onActivityResult(what, how, got);
@@ -512,8 +582,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         JSONArray growth = o.optJSONArray("growth");
         JSONObject fights = o.optJSONObject("fights");
         String mine = Scanner.prefs(this).getString("userId", ""), name = o.optString("name");
-        new android.app.AlertDialog.Builder(this).setTitle("Use this copy?")
-                .setMessage("From " + name + ", saved " + new java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH).format(new java.util.Date(o.optLong("at")))
+        new Ask(this).setTitle("Use this copy?")
+                .setMessage("From " + name + ", saved " + new java.text.SimpleDateFormat("d MMM HH:mm", Lang.locale()).format(new java.util.Date(o.optLong("at")))
                         + ", with " + (growth == null ? 0 : growth.length()) + " growth readings and " + (fights == null ? 0 : fights.length()) + " battles.\n\n"
                         + (mine.isEmpty() || mine.equals(o.optString("user")) ? "" : "The app will then follow " + name + " instead of " + Scanner.prefs(this).getString("name", "") + ".\n\n")
                         + "Its settings replace the ones here. Its history is added to what is already here.")
@@ -530,7 +600,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         final SharedPreferences p = Scanner.prefs(this);
         Switch sw = new Switch(this);
         sw.setMinHeight(dp(48));
-        sw.setContentDescription(about);
+        sw.setContentDescription(Lang.tr(about));
         sw.setChecked(p.getBoolean(key, start));
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
             p.edit().putBoolean(key, on).apply();
@@ -543,7 +613,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void appSettings() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
 
     private void open(Intent i) {
-        try { startActivity(i); } catch (ActivityNotFoundException e) { Toast.makeText(this, "No app can open this", Toast.LENGTH_LONG).show(); }
+        try { startActivity(i); } catch (ActivityNotFoundException e) { say("No app can open this"); }
     }
     private View.OnClickListener opens(final String link) {
         return new View.OnClickListener() { public void onClick(View v) { open(new Intent(Intent.ACTION_VIEW, Uri.parse(link))); } };
@@ -563,13 +633,13 @@ public class MainActivity extends Activity implements Worker.Screen {
         in.setSingleLine();
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         in.setText(Scanner.prefs(this).getString("name", ""));
-        in.setHint("Exactly as in the game");
+        in.setHint(Lang.tr("Exactly as in the game"));
         in.setSelection(in.length());
-        in.setContentDescription("Your name in the game");
+        in.setContentDescription(Lang.tr("Your name in the game"));
         FrameLayout box = new FrameLayout(this);
         box.setPadding(dp(20), dp(8), dp(20), 0);
         box.addView(in);
-        new android.app.AlertDialog.Builder(this).setTitle("Your name in the game")
+        new Ask(this).setTitle("Your name in the game")
                 .setMessage(problem == null ? "The app reads your public stats to work out how much damage and how many hits each prize needs." : problem)
                 .setView(box).setNegativeButton("Cancel", null)
                 .setPositiveButton("Find me", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
@@ -598,13 +668,14 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void choose(final java.util.List<String[]> found) {
         String[] names = new String[found.size()];
         for (int i = 0; i < names.length; i++) names[i] = found.get(i)[1];
-        new android.app.AlertDialog.Builder(this).setTitle("Which one is you?")
+        new Ask(this).setTitle("Which one is you?")
                 .setItems(names, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { use(found.get(i)); } })
                 .setNegativeButton("Try another name", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { askName(null); } })
                 .show();
     }
 
     private void use(String[] player) {
+        if (!player[2].isEmpty() && !Core.HOME.contains(player[2])) { outsider(player[0], player[1], player[2]); return; }
         Scanner.become(Scanner.prefs(this), player[0], player[1]);
         render();
         reread(false);
@@ -629,8 +700,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         } });
     }
 
-    @Override protected void onPause() { super.onPause(); clock.removeCallbacks(minute); save(); Worker.close(this, this); }
-    @Override protected void onResume() { super.onResume();
+    @Override protected void onPause() { super.onPause(); if (drawn == 0 || leaving) return; clock.removeCallbacks(minute); save(); Worker.close(this, this); }
+    @Override protected void onResume() { super.onResume(); if (drawn == 0 || leaving) return;
         clock.postDelayed(minute, 30000);
         render();
         Worker.open(this, this);
@@ -654,11 +725,6 @@ public class MainActivity extends Activity implements Worker.Screen {
     /** Draws only the tab on screen. */
     private void page() {
         SharedPreferences p = Scanner.prefs(this);
-        Core.Player me = Scanner.player(p);
-        boolean shut = current != SETTINGS && me != null && me.refused();
-        closed.setVisibility(shut ? View.VISIBLE : View.GONE);
-        pages[current].setVisibility(shut ? View.GONE : View.VISIBLE);
-        if (shut) return;
         if (current == SNIPES) renderSnipes(p, Scanner.player(p));
         else if (current == BATTLES) renderBattles(p);
         else if (current == LEAGUE) renderLeague(p);
@@ -669,15 +735,18 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     private void render() {
+        if (leaving || drawn == 0) return;
         drawn = System.currentTimeMillis();
         SharedPreferences p = Scanner.prefs(this);
+        Core.Player who = Scanner.player(p);
+        if (who != null && who.refused()) { outsider(who.id, who.name, who.country); return; }
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         battery.setVisibility(pm.isIgnoringBatteryOptimizations(getPackageName()) || p.getBoolean("batteryHidden", false) ? View.GONE : View.VISIBLE);
         for (Runnable r : choices) r.run();
         Core.Player me = Scanner.player(p);
         long now = System.currentTimeMillis();
         if (p.getString("userId", null) == null) strip.setText("Who are you in the game?");
-        else if (me == null || me.refused()) strip.setText(p.getString("name", ""));
+        else if (me == null) strip.setText(p.getString("name", ""));
         else {
             int n = me.hitsAt(now);
             android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
@@ -696,14 +765,13 @@ public class MainActivity extends Activity implements Worker.Screen {
         SharedPreferences p = Scanner.prefs(this);
         String doing = Worker.doing;
         long last = p.getLong("last", 0), next = p.getLong("next", 0);
-        Core.Player me = Scanner.player(p);
-        status.setText(!doing.isEmpty() ? doing : me != null && me.refused() ? "Only for players of " + Core.HOME_NAMES : last == 0 ? p.getString("status", "") : "Battles read at " + Scanner.time(last) + (!Scanner.any(this) ? ". Alerts are off"
+        status.setText(!doing.isEmpty() ? doing : last == 0 ? p.getString("status", "") : "Battles read at " + Scanner.time(last) + (!Scanner.any(this) ? ". Alerts are off"
                 : next > System.currentTimeMillis() ? ". Next alert check at " + Scanner.time(next) : ""));
     }
     private static void part(android.text.SpannableStringBuilder s, String text, int color) {
         if (s.length() > 0) s.append("   ");
         int from = s.length();
-        s.append(text);
+        s.append(Lang.tr(text));
         s.setSpan(new android.text.style.ForegroundColorSpan(color), from, s.length(), 0);
     }
 
@@ -1228,7 +1296,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             try {
                 stats.put(Integer.parseInt(addStat.getText().toString().trim()));
                 if (slot == 0) stats.put(Integer.parseInt(addCrit.getText().toString().trim()));
-            } catch (NumberFormatException e) { Toast.makeText(MainActivity.this, slot == 0 ? "Type its attack and crit first" : "Type its stat first", Toast.LENGTH_LONG).show(); return; }
+            } catch (NumberFormatException e) { say(slot == 0 ? "Type its attack and crit first" : "Type its stat first"); return; }
             Scanner.addGear(MainActivity.this, Core.pieces(p.getInt("addRarity", 3))[slot], 100, stats);
             addStat.setText(""); addCrit.setText("");
             render();
@@ -1252,7 +1320,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         TextView t = label(name + (now == by ? " \u25BC" : now == -by ? " \u25B2" : ""), 12, Math.abs(now) == by ? PURPLE : DIM);
         t.setMinHeight(dp(48));
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setContentDescription("Sort by " + name);
+        t.setContentDescription(Lang.tr("Sort by " + name));
         t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             p.edit().putInt("gearSort", now == by ? -by : now == -by ? 0 : by).apply();
             render();
@@ -1264,7 +1332,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     /** Whether each piece is worth more on the market or as scraps. */
     private void renderGear(final SharedPreferences p) {
         gearList.removeAllViews();
-        addStat.setHint(STAT_NAME[p.getInt("addPiece", 0)]);
+        addStat.setHint(Lang.tr(STAT_NAME[p.getInt("addPiece", 0)]));
         addCrit.setVisibility(p.getInt("addPiece", 0) == 0 ? View.VISIBLE : View.GONE);
         LinearLayout box = gearList;
         double scrap = Scanner.scrapNow(p);
@@ -1288,7 +1356,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             java.util.List<Core.Piece> rows = Core.sift(all, p.getInt("gearRarity", 0), p.getInt("gearDo", 0), p.getInt("gearSort", 0));
             LinearLayout h = across();
             h.addView(sorter(p, "Piece", Core.BY_RARITY), share(1));
-            sortCell(sorter(p, "Scraps", Core.BY_SCRAPS), h, 60); sortCell(sorter(p, "Market", Core.BY_MARKET), h, 66); sortCell(sorter(p, "Do", Core.BY_DO), h, 54);
+            sortCell(sorter(p, "Scraps", Core.BY_SCRAPS), h, 60); sortCell(sorter(p, "Market", Core.BY_MARKET), h, 70); sortCell(sorter(p, "Do", Core.BY_DO), h, 54);
             box.addView(h);
             if (rows.isEmpty()) note(box, "None of your " + all.size() + (all.size() == 1 ? " piece fits" : " pieces fit") + " these filters.", TEXT);
             boolean guessed = false;
@@ -1311,7 +1379,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 name.addView(text(from.equals("loot") ? "won" : from.equals("past") ? "in your bag" : "added", 12, DIM));
                 r.addView(name, share(1));
                 cell(number(close(scrapped), 12, TEXT), r, 60);
-                cell(number(sold[0] <= 0 ? "?" : (sold[1] == 0 ? "~" : "") + close(sold[0]), 12, TEXT), r, 66);
+                cell(number(sold[0] <= 0 ? "?" : (sold[1] == 0 ? "~" : "") + close(sold[0]), 12, TEXT), r, 70);
                 cell(label(VERDICT[v], 14, VERDICT_COLOR[v]), r, 54);
                 box.addView(r);
                 final LinearLayout more = column();
@@ -1387,7 +1455,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         box.addView(button("Open this piece in the market", new View.OnClickListener() { public void onClick(View v) {
             chosen.run();
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://app.warera.io/market/equipments?item=" + dealCode(p)))); }
-            catch (android.content.ActivityNotFoundException e) { Toast.makeText(MainActivity.this, "No app can open the game's site", Toast.LENGTH_LONG).show(); }
+            catch (android.content.ActivityNotFoundException e) { say("No app can open the game's site"); }
         } }), below(8));
         floorBox = column(); missedBox = column();
         panel(pages[GEAR], "Flip: buy below", GOLD).addView(floorBox);
@@ -1399,7 +1467,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void renderDeal(SharedPreferences p) {
         dealBox.removeAllViews();
         int slot = p.getInt("dealPiece", 4), rarity = p.getInt("dealRarity", 3);
-        dealStat.setHint(STAT_NAME[slot]);
+        dealStat.setHint(Lang.tr(STAT_NAME[slot]));
         dealCrit.setVisibility(slot == 0 ? View.VISIBLE : View.GONE);
         double scrap = Scanner.scrapNow(p), ask = typed(dealAsk);
         if (scrap <= 0) { note(dealBox, "Prices are still loading.", DIM); return; }
@@ -1613,7 +1681,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         good.setAdapter(a);
         good.setSelection(at);
         good.setMinimumHeight(dp(48));
-        good.setContentDescription("Good to watch");
+        good.setContentDescription(Lang.tr("Good to watch"));
         box.addView(good, below(8));
         choose(box, null, new String[]{"Goes above", "Goes below"}, new int[]{1, 0}, "alertUp", 1, new int[]{GREEN, RED}, null);
         LinearLayout r = across();
@@ -1625,7 +1693,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         r.addView(button("Add alert", new View.OnClickListener() { public void onClick(View v) {
             double d;
             try { d = Double.parseDouble(alertPrice.getText().toString().trim().replace(',', '.')); } catch (NumberFormatException e) { d = 0; }
-            if (!(d > 0)) { Toast.makeText(MainActivity.this, "Type a price first", Toast.LENGTH_LONG).show(); return; }
+            if (!(d > 0)) { say("Type a price first"); return; }
             synchronized (Scanner.ALERTS) { try {
                 p.edit().putString("priceAlerts", Scanner.list(p, "priceAlerts").put(new JSONObject().put("i", codes.get(good.getSelectedItemPosition())).put("up", p.getInt("alertUp", 1) == 1).put("v", d)).toString()).apply();
             } catch (org.json.JSONException ignored) { } }
@@ -1773,7 +1841,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             for (int i = n - 1; i >= 0; i--) { edges[i] = c.getTimeInMillis(); c.add(java.util.Calendar.DAY_OF_MONTH, -step); }
             format = "d MMM";
         }
-        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(format, java.util.Locale.ENGLISH);
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(format, Lang.locale());
         int n = line ? edges.length : edges.length - 1;
         double[] v = new double[n];
         String[] l = new String[n];
@@ -1788,7 +1856,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         String s = Double.isNaN(all) ? "No readings in this range yet." : (all > 0 ? "+" : "") + Chart.number(all) + unit + " in this range" + (span >= 1 ? ", about " + Chart.number(all / span) + " a day" : "") + ".";
         if (which <= 1) s += " Net worth counts money, factories, goods and gear, so spending on food or ammo and price changes move it too.";
         graphNote.setText(s + " Tap the graph to read a value.");
-        chart.setContentDescription(new String[]{"Income", "Net worth", "Damage", "XP", "Works"}[which] + " graph. " + s);
+        chart.setContentDescription(Lang.tr(new String[]{"Income", "Net worth", "Damage", "XP", "Works"}[which] + " graph. " + s));
     }
 
     // ---- Economy ----
@@ -1849,9 +1917,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         Core.Factory f = Core.Factory.parse(mine.optJSONObject(at), 0);
         Core.Good g = by.get(f.item);
         final String[] names = new String[mine.length()];
-        for (int i = 0; i < names.length; i++) { Core.Factory o = Core.Factory.parse(mine.optJSONObject(i), 0); names[i] = o.name + " (" + Core.goodName(o.item) + ", engine " + o.engine + ")"; }
+        for (int i = 0; i < names.length; i++) { Core.Factory o = Core.Factory.parse(mine.optJSONObject(i), 0); names[i] = o.name + " (" + Core.goodName(o.item) + ", engine " + o.engine + ")"; names[i] = Lang.tr(names[i]); }
         trainBox.addView(button(f.name, new View.OnClickListener() { public void onClick(View v) {
-            new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Where they will work").setItems(names, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { p.edit().putInt("trFactory", i).apply(); renderTrainer(p); } }).show();
+            new Ask(MainActivity.this).setTitle("Where they will work").setItems(names, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { p.edit().putInt("trFactory", i).apply(); renderTrainer(p); } }).show();
         } }), below(8));
         note(trainBox, Core.goodName(f.item) + ", engine " + f.engine + ", storage " + f.storage + ". Tap to change the factory.", DIM);
         if (g == null) { note(trainBox, "There is no price for this good yet.", RED); return; }
@@ -1895,7 +1963,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             l.addView(text(t.note + ".", 12, DIM));
             r.addView(l, share(1));
             cell(number(plus(t.worth), 14, t.worth > 0.005 ? GREEN : t.worth < -0.005 ? RED : DIM), r, 72);
-            r.setContentDescription(t.name + ", " + plus(t.worth) + " coins a day" + (on ? ", chosen" : ""));
+            r.setContentDescription(Lang.tr(t.name + ", " + plus(t.worth) + " coins a day" + (on ? ", chosen" : "")));
             r.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (!picked.remove(t.name)) picked.add(t.name); renderTrainer(p); } });
             trainBox.addView(r);
         }
@@ -1995,7 +2063,7 @@ public class MainActivity extends Activity implements Worker.Screen {
 
     private static String when(long t, long now) {
         if (t == Long.MAX_VALUE) return "never";
-        return (t - now < 20 * Core.HOUR ? "at " : new java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(new java.util.Date(t)) + " at ") + Scanner.time(t);
+        return (t - now < 20 * Core.HOUR ? "at " : new java.text.SimpleDateFormat("EEEE", Lang.locale()).format(new java.util.Date(t)) + " at ") + Scanner.time(t);
     }
 
     /** Every good, best first: what a point of work earns, its price, and how finished goods compare with their raw material. */

@@ -1,10 +1,18 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Buy the dev a coffee - Loot Alerts</title><link rel="icon" href="icon.png">
-<style>body{background:#06080c;color:#e8ecf2;font:17px/1.55 Roboto,"Segoe UI",system-ui,sans-serif;margin:0;padding:48px 20px}main{max-width:540px;margin:auto}h1{font-size:26px;line-height:1.25;margin:0 0 16px}p{margin:0 0 14px}.wait{color:#f0b64b}a{color:#5aa5f5}a.go{display:inline-block;background:#f0b64b;color:#06080c;font-weight:700;text-decoration:none;padding:13px 20px;margin:6px 0 14px}</style></head>
-<body><main><h1>Buy the dev a coffee</h1>
+<style>body{background:#06080c;color:#e8ecf2;font:17px/1.55 Roboto,"Segoe UI",system-ui,sans-serif;margin:0;padding:48px 20px}main{max-width:540px;margin:auto}h1{font-size:26px;line-height:1.25;margin:0 0 16px}p{margin:0 0 14px}.wait{color:#f0b64b}a{color:#5aa5f5}a.go{display:inline-block;background:#f0b64b;color:#06080c;font-weight:700;text-decoration:none;padding:13px 20px;margin:6px 0 14px}[hidden]{display:none}</style></head>
+<body><main id="en"><h1>Buy the dev a coffee</h1>
 <p>Loot Alerts is free, made by a player, <b>Capitaobanano</b>. If it helped you, you can tip its article in War Era with your in-game coins.</p>
 <p>Tips are gifts. They unlock nothing. Please send no real money.</p>
 <!-- ARTICLE: replace the next line with <p><a class="go" href="LINK">Open the article in War Era</a></p> -->
 <p class="wait">The article is not published yet. Please check back soon.</p>
-<p><a href="./">Back to Loot Alerts</a></p>
-<p>Loot Alerts is unofficial and is not made or endorsed by War Era.</p></main></body></html>
+<p><a href="./">Back to Loot Alerts</a> &nbsp; <a href="?pt">Português</a></p>
+<p>Loot Alerts is unofficial and is not made or endorsed by War Era.</p></main>
+<main id="pt" lang="pt" hidden><h1>Paga um café ao dev</h1>
+<p>O Loot Alerts é grátis, feito por um jogador, <b>Capitaobanano</b>. Se te ajudou, podes dar uma gorjeta ao artigo no War Era com as tuas moedas do jogo.</p>
+<p>As gorjetas são ofertas. Não desbloqueiam nada. Por favor, não envies dinheiro real.</p>
+<!-- ARTIGO: trocar a linha seguinte por <p><a class="go" href="LINK">Abrir o artigo no War Era</a></p> -->
+<p class="wait">O artigo ainda não foi publicado. Volta em breve.</p>
+<p><a href="./">Voltar ao Loot Alerts</a> &nbsp; <a href="?en">English</a></p>
+<p>O Loot Alerts não é oficial, nem foi feito ou aprovado pelo War Era.</p></main>
+<script>if (location.search === '?pt') { document.getElementById('en').hidden = true; document.getElementById('pt').hidden = false; document.documentElement.lang = 'pt'; document.title = 'Paga um café ao dev - Loot Alerts'; }</script></body></html>

@@ -50,34 +50,53 @@ const $can = () => typeof Notification === 'undefined' ? 'denied' : Notification
 Scanner.channel$1 = () => { };
 Scanner.show$8 = (c, channel, id, title, text, more, link, ttl) => {
   if ($can() !== 'granted') return;
-  let n; try { n = new Notification(title, { body: $J.words(text + (more ? '\n' + more : '')), tag: 'loot' + id, icon: 'icon.png' }); } catch (e) { return; }
+  Scanner.language$1(Scanner.prefs$1(c)); title = Lang.tr$1(title); text = Lang.tr$1(text); more = Lang.tr$1(more);
+  let n; try { n = new Notification(title, { body: text + (more ? '\n' + more : ''), tag: 'loot' + id, icon: 'icon.png' }); } catch (e) { return; }
   n.onclick = () => { n.close(); if (link && /^https:\/\/app\.warera\.io(\/|$)/.test(link)) window.open(link, '_blank', 'noopener'); else window.focus(); };
   setTimeout(() => n.close(), Math.min(ttl, 2147483647));
 };
-const $ask = async () => { const r = typeof Notification === 'undefined' ? 'denied' : await Notification.requestPermission(); if (r !== 'granted') $L.Toast.makeText$3(null, 'Your browser blocks alerts from this page. Allow notifications for it in the browser settings.').show$0(); $app.render$0(); return r === 'granted'; };
+const $ask = async () => { const r = typeof Notification === 'undefined' ? 'denied' : await Notification.requestPermission(); if (r !== 'granted') $tell('Your browser blocks alerts from this page. Allow notifications for it in the browser settings.'); $app.render$0(); return r === 'granted'; };
 
 // ---- timing: while this tab is open, shown or hidden ----
 let $next = 0;
 Scanner.schedule$2 = (c, at) => { Scanner.prefs$1(c).edit$0().putLong$2('next', at).apply$0(); clearTimeout($next); $next = setTimeout(() => Scanner.run$1(c).catch(e => console.error(e)), Math.max(1000, at - Date.now())); };
 Scanner.backup$1 = Scanner.planLoads$1 = () => { };
 Scanner.stop$1 = () => clearTimeout($next);
-const $load = c => { if (document.hidden) Worker.background$1(c).catch(e => console.error(e)); };
+const $load = c => { if (document.hidden && !$app._leaving) Worker.background$1(c).catch(e => console.error(e)); };
 Scanner.finishLater$1 = c => { setTimeout($load, 5000, c); };
 
 // ---- wording and the few parts that need a browser's own way ----
 const $said = [
-  ['Battery saving is on', 'Alerts are off'], ['BATTERY SAVING IS ON', 'ALERTS ARE OFF'], ["Your phone may hold back background loading and alerts. Set this app's battery use to Unrestricted.", 'Your browser can warn you when a prize is in reach, while this tab stays open.'],
-  ['OPEN SETTINGS', 'TURN ON'], ['BATTERY AND APP SETTINGS', 'ALLOW ALERTS'],
+  ['Battery saving is on', 'Alerts are off'], ["Your phone may hold back background loading and alerts. Set this app's battery use to Unrestricted.", 'Your browser can warn you when a prize is in reach, while this tab stays open.'],
+  ['Open settings', 'Turn on'], ['Battery and app settings', 'Allow alerts'],
   ['Your growth history is kept only on this phone, and removing the app deletes it.', "Your settings and growth history are kept only in this browser, and clearing the browser's data deletes them."],
   ['It stays on this phone and is sent only to War Era.', 'It stays in this browser and is sent only to War Era.'], [' because the phone stopped it', ' because the browser stopped it'],
-  ['Tap to open', 'Click to open'], ['Tap ', 'Click '], [' tap ', ' click '],
+  ['Tap ', 'Click '], [' tap ', ' click '],
 ];
-$J.words = s => { for (const [a, b] of $said) if (s.includes(a)) s = s.split(a).join(b); return s; };
+const $translate = Lang.tr$1;
+Lang.tr$1 = s => { if (typeof s === 'string') for (const [a, b] of $said) if (s.includes(a)) s = s.split(a).join(b); return $translate(s); };
+$J.words = s => Lang.tr$1(s);
+const $tell = s => $L.Toast.makeText$3(null, Lang.tr$1(s)).show$0();
 class WebApp extends MainActivity {
   getSystemService$1(name) { return name === 'power' ? new Proxy({}, { get: (t, k) => k === 'isIgnoringBatteryOptimizations$1' ? () => $can() === 'granted' : $nothing[k] }) : $nothing; }
   appSettings$0() { $ask(); }
   isFinishing$0() { return false; }
   recreate$0() { location.reload(); }
+  draw$0() {
+    super.draw$0();
+    this._pages.forEach(p => p.el.classList.add('page')); this._pages[1].el.classList.add('rows');
+    if (innerWidth >= 860) { this._tabs[5].setText$1('Economy'); this._tabs[6].setText$1('Settings'); for (const t of [this._tabs[5], this._tabs[6]]) t.in.textContent = t.in.textContent.toUpperCase(); }
+    document.querySelector('#app > .lin').classList.add('root'); document.documentElement.lang = Lang._pt ? 'pt' : 'en';
+    // Loading follows the tab here, so the phone's Wi-Fi choice has no use.
+    for (const p of this._pages[6].el.children) { const t = p.querySelector('.text'); if (t && t.textContent === Lang.tr$1('Load data while the app is closed').toUpperCase()) p.classList.add('gone'); }
+  }
+  leave$0() {
+    if (this._leaving) return;
+    this._leaving = true; Worker.close$2(this, this); clearTimeout($next); $line.ask = async () => $J.fail('IOException', 'Stopped');
+    document.querySelectorAll('dialog').forEach(d => d.remove());
+    const e = document.createElement('p'); e.className = 'gone-wrong'; e.textContent = Lang.tr$1('Unknown error, contact Capitaobanano'); document.getElementById('app').replaceChildren(e);
+    window.close(); // works only where the browser allows it
+  }
   saveCopy$0() {
     if (Scanner.prefs$1(this).getString$2('userId', null) == null) { this.askName$1(null); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([this.copyText$0()], { type: 'application/json' })); a.download = MainActivity.copyName$0(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -86,21 +105,15 @@ class WebApp extends MainActivity {
     const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,.txt,application/json';
     i.onchange = async () => { const f = i.files[0]; if (!f) return; if (f.size > 5e6) this.useCopy$1(''); else this.useCopy$1(await f.text()); }; i.click();
   }
-  async pasteLeague$0() { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { $L.Toast.makeText$3(null, 'The browser did not allow reading what you copied. Paste it into the names box instead.').show$0(); return; } this.fillLeague$1(s); }
+  async pasteLeague$0() { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { $tell('The browser did not allow reading what you copied. Paste it into the names box instead.'); return; } this.fillLeague$1(s); }
 }
 let $app;
 const $start = () => {
   $app = new WebApp().$c$0();
   $app.onCreate$1(null);
-  $app._pages.forEach(p => p.el.classList.add('page'));
-  $app._pages[1].el.classList.add('rows');
-  if (innerWidth >= 860) { $app._tabs[5].setText$1('ECONOMY'); $app._tabs[6].setText$1('SETTINGS'); }
-  document.querySelector('#app > .lin').classList.add('root');
-  // Loading follows the tab here, so the phone's Wi-Fi choice has no use.
-  for (const p of $app._pages[6].el.children) { const t = p.querySelector('.text'); if (t && /^LOAD DATA WHILE/i.test(t.textContent)) p.classList.add('gone'); }
-  const show = () => document.hidden ? $app.onPause$0() : $app.onResume$0();
+  const show = () => $app._leaving || (document.hidden ? $app.onPause$0() : $app.onResume$0());
   document.addEventListener('visibilitychange', show);
-  addEventListener('pagehide', () => $app.save$0());
+  addEventListener('pagehide', () => { if ($app._drawn && !$app._leaving) $app.save$0(); });
   if (!document.hidden) $app.onResume$0();
   if (Scanner.any$1($app)) Scanner.schedule$2($app, Date.now() + 5 * 60000);
   setInterval($load, 15 * 60000, $app);
@@ -108,7 +121,7 @@ const $start = () => {
 // Two open copies would spend the request limit twice and overwrite each other's records.
 if ($web) {
   if (navigator.locks) navigator.locks.request('loot-alerts', { ifAvailable: true }, l => {
-    if (!l) { document.getElementById('app').textContent = 'Loot Alerts is already open in another tab. Close that one, then reload this page.'; return; }
+    if (!l) { Scanner.language$1(new $L.Context().getSharedPreferences$2('loot', 0)); document.getElementById('app').textContent = Lang.tr$1('Loot Alerts is already open in another tab. Close that one, then reload this page.'); return; }
     $start(); return new Promise(() => { });
   }); else $start();
 }

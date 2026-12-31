@@ -2,6 +2,13 @@ package com.rog.lootalerts;
 import java.util.*;import org.json.*;
 public class T{static int bad=0;static Core[] CC={null};static void eq(Object a,Object b,String n){boolean ok=a.equals(b);if(!ok)bad++;System.out.println((ok?"ok   ":"FAIL ")+n+" "+a+(ok?"":" expected "+b));}
 static String item(int rank,int v,String u,String code){return "{\"user\":\""+u+"\",\"value\":"+v+",\"rank\":"+rank+(code==null?"":",\"lootItem\":{\"code\":\""+code+"\"}")+"}";}
+static void tongue()throws Exception{String[] w={"Iron","Ferro","RARE BOOTS","BOTAS RARAS","Uncommon gloves","Luvas incomuns","Epic helmet","Capacete \u00e9pico","unknown text","unknown text","No recent sale has exactly these stats. The closest: 13.218 (81 attack, 12% crit); 3.538 (8% dodge). Market is the middle one.","Nenhuma venda recente tem exatamente estes atributos. As mais pr\u00f3ximas: 13.218 (81 de ataque, 12% de cr\u00edtico); 3.538 (8% de esquiva). Mercado \u00e9 o valor do meio.",
+  "For you about 1,440 damage. One hit does about 288 on average: 135 on a miss, 269 normally, 651 with a crit.","Para ti, cerca de 1,440 de dano. Um hit d\u00e1 em m\u00e9dia cerca de 288: 135 se falhar, 269 normal, 651 com cr\u00edtico.",
+  "To pass 1st now: 55,583 damage (about 194 hits). You have the health and food for it now.","Para passares o 1.\u00ba agora: 55,583 de dano (cerca de 194 hits). Tens vida e comida para isso agora.",
+  "12 hits, 500 damage, rare rifle, uncommon boots, 2 cases, still open","12 hits, 500 de dano, espingarda rara, botas incomuns, 2 caixas, ainda aberta","Aland vs Dland, whole battle","Aland vs Dland, batalha inteira",
+  "Iron, engine 4. Storage 9 of 200, full Saturday at 12:00 or sooner","Ferro, motor 4. Armaz\u00e9m 9 de 200, cheio Saturday \u00e0s 12:00 ou antes","Health is full. After that you lose 0.4 an hour.\nHunger fills at 17:00.","Vida cheia. Depois disso perdes 0.4 por hora.\nFome enche \u00e0s 17:00."};
+ eq(Lang.tr("Iron"),"Iron","English stays English");Lang.pt=true;for(int i=0;i<w.length;i+=2)eq(Lang.tr(w[i]),w[i+1],"in Portuguese");
+ int lost=0;for(int i=0;i<Pt.TEXTS.length;i+=2){String t=Pt.TEXTS[i].replace("#","5").replace("*","Xyz");if(Lang.tr(t).equals(t)&&!Pt.TEXTS[i].equals(Pt.TEXTS[i+1])){lost++;System.out.println("LOST "+t);}}eq(lost,0,"every text in the dictionary is found");Lang.pt=false;eq(Lang.tr("Iron"),"Iron","and back to English");}
 static void copies()throws Exception{long N=1000000L*3600000,H=3600000;JSONArray a=new JSONArray(),b=new JSONArray();for(int i=1;i<=5;i++){a.put(new JSONArray().put(N-i*2*H).put(100-i).put(1));b.put(new JSONArray().put(N-i*2*H-H).put(50-i).put(2));}
   JSONArray m=Core.mergeReadings(a,b,N);boolean order=true;for(int i=1;i<m.length();i++)order&=m.getJSONArray(i).getLong(0)>m.getJSONArray(i-1).getLong(0);
   eq(m.length()+" "+order+" "+(long)m.getJSONArray(9).getDouble(1),"10 true 99","two histories become one, in order");eq(Core.mergeReadings(m,m,N).toString(),m.toString(),"the same copy twice adds nothing");
@@ -199,7 +206,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
  {String[][] who={{"6813b6d446e731854c7ac7aa","true false"},{"6873d0ea1758b40e712b5f28","true false"},{"6873d0ea1758b40e712b5f4c","false true"},{"","false false"}};for(String[] w:who){Core.Player q=new Core.Player();q.id="a";q.name="b";q.country=w[0];q=Core.Player.load(q.save().toString());eq(q.welcome()+" "+q.refused(),w[1],"country check, also after saving: "+w[0]);}}
- copies();
+ copies();tongue();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
  sv.createContext("/",new com.sun.net.httpserver.HttpHandler(){public void handle(com.sun.net.httpserver.HttpExchange x)throws java.io.IOException{String k=x.getRequestHeaders().getFirst("X-API-Key"),pth=x.getRequestURI().getPath();got.add(pth+" "+k);int code="bad-key-123".equals(k)?401:pth.equals("/api/move")?302:200;if(code==302)x.getResponseHeaders().add("Location","/other/x");x.sendResponseHeaders(code,2);x.getResponseBody().write("ok".getBytes());x.close();}});sv.start();
