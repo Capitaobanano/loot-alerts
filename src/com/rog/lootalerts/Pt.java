@@ -188,7 +188,7 @@ final class Pt {
         "Your name in the game", "O teu nome no jogo",
         "The app reads your public stats to work out how much damage and how many hits each prize needs", "A app lê as tuas estatísticas públicas para calcular quanto dano e quantos hits precisa cada prémio",
         "Find me", "Procurar",
-        "Type at least 3 letters", "Escreve pelo menos 3 letras",
+        "Type at least 2 letters", "Escreve pelo menos 2 letras",
         "Looking for *…", "À procura de *…",
         "Could not reach the game. Check your connection and try again", "Não foi possível contactar o jogo. Verifica a ligação e tenta de novo",
         "Could not reach the game", "Não foi possível contactar o jogo",

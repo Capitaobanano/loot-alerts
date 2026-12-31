@@ -1,5 +1,9 @@
 # Changes
 
+## 4.7 (31 December 2026)
+
+- Player names of 2 letters can now be searched for. Before, a name needed at least 3.
+
 ## 4.6 (31 December 2026)
 
 - Players of Brazil can now use the app too.

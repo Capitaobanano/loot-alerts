@@ -644,7 +644,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 .setView(box).setNegativeButton("Cancel", null)
                 .setPositiveButton("Find me", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
                     String name = in.getText().toString().trim();
-                    if (name.length() < 3) askName("Type at least 3 letters."); else find(name);
+                    if (name.length() < 2) askName("Type at least 2 letters."); else find(name);
                 } }).show();
     }
 
