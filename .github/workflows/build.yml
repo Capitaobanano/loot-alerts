@@ -56,6 +56,3 @@ jobs:
           awk -v v="## $VERSION " 'index($0, "## ") == 1 { on = index($0, v) == 1; next } on' CHANGELOG.md > notes.md
           printf '\nCode fingerprint (SHA-256 of classes.dex): `%s`\n' "$(sha256sum out/classes.dex | cut -d' ' -f1)" >> notes.md
           gh release create "v$VERSION" "Loot-Alerts-$VERSION.apk" --title "Loot Alerts $VERSION" --notes-file notes.md --target "$GITHUB_SHA"
-          # Only the current version can be downloaded. Older ones become drafts, which only the owner sees.
-          gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.draft == false and .tag_name != \"v$VERSION\") | .id" |
-            while read -r id; do gh api -X PATCH "repos/$GH_REPO/releases/$id" -F draft=true --silent; done
