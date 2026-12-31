@@ -571,27 +571,31 @@ final class Scanner {
     static List<Core.Aim> aims(SharedPreferences p, long now) {
         int rarity = p.getInt("filterRarity", 2), within = p.getInt("filterCloses", 60), most = p.getInt("filterDamage", 0);
         JSONArray a = list(p, "snipes");
-        List<JSONObject> open = new ArrayList<JSONObject>(), held = new ArrayList<JSONObject>();
+        JSONObject holds = json(p, "holds");
+        List<JSONObject> open = new ArrayList<JSONObject>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             long left = o.optLong("c") - now;
-            if (left <= 0 || within > 0 && left > within * MIN) continue;
-            if (o.optLong("d") == 0) held.add(o);
-            else if (Core.rarity(o.optString("i")) >= rarity && (most == 0 || o.optLong("d") <= most)) open.add(o);
+            if (left <= 0 || within > 0 && left > within * MIN || !Core.open(o, holds)) continue;
+            if (Core.rarity(o.optString("i")) >= rarity && (most == 0 || o.optLong("d") <= most)) open.add(o);
         }
-        return aims(p, open, held);
+        return aims(p, open, holds);
     }
-    static List<Core.Aim> aims(SharedPreferences p, List<JSONObject> open, List<JSONObject> held) {
-        Map<String, Double> have = new HashMap<String, Double>();
-        for (JSONObject o : held) have.put(o.optString("k"), worth(p, o.optString("i")));
+    static List<Core.Aim> aims(SharedPreferences p, List<JSONObject> open, JSONObject holds) {
         List<Core.Aim> aims = new ArrayList<Core.Aim>();
         for (JSONObject o : open) {
             Core.Aim a = new Core.Aim();
             a.battle = o.optString("l"); a.whole = o.optBoolean("w"); a.damage = o.optLong("d"); a.closes = o.optLong("c"); a.row = o;
-            a.worth = worth(p, o.optString("i")) - (have.containsKey(o.optString("k")) ? have.get(o.optString("k")) : 0); // the better prize replaces the one held
+            a.worth = gain(p, o, holds);
             aims.add(a);
         }
         return aims;
+    }
+
+    /** What winning a prize adds. It replaces the one the player holds in the same list. */
+    static double gain(SharedPreferences p, JSONObject row, JSONObject holds) {
+        String have = Core.heldBeside(row, holds);
+        return worth(p, row.optString("i")) - (have.isEmpty() ? 0 : worth(p, have));
     }
 
     static final Object ALERTS = new Object();

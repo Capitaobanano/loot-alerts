@@ -801,7 +801,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         final long now = System.currentTimeMillis();
         int rarity = p.getInt("filterRarity", 2), within = p.getInt("filterCloses", 60), most = p.getInt("filterDamage", 0);
         final int sort = p.getInt("filterSort", 0);
-        java.util.List<JSONObject> reach = new java.util.ArrayList<JSONObject>(), far = new java.util.ArrayList<JSONObject>(), held = new java.util.ArrayList<JSONObject>();
+        java.util.List<JSONObject> reach = new java.util.ArrayList<JSONObject>(), far = new java.util.ArrayList<JSONObject>();
+        final JSONObject holds = Scanner.json(p, "holds");
         JSONObject reads;
         int unread = 0;
         try {
@@ -816,9 +817,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 long left = o.getLong("c") - now;
-                if (left < -2 * Scanner.MIN || Core.rarity(o.getString("i")) < rarity || (within > 0 && left > within * Scanner.MIN)) continue;
-                if (o.getLong("d") == 0) held.add(o);
-                else if (most > 0 && o.getLong("d") > most) continue;
+                if (left < -2 * Scanner.MIN || Core.rarity(o.getString("i")) < rarity || (within > 0 && left > within * Scanner.MIN) || !Core.open(o, holds)) continue;
+                if (most > 0 && o.getLong("d") > most) continue;
                 else if (me.hitsFor(o.getLong("d")) <= me.hitsAt(o.getLong("c"))) reach.add(o);
                 else far.add(o);
             }
@@ -826,7 +826,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         java.util.Comparator<JSONObject> order = new java.util.Comparator<JSONObject>() { public int compare(JSONObject x, JSONObject y) {
             if (sort == 2) return Long.compare(x.optLong("c"), y.optLong("c"));
             if (sort == 0) {
-                int k = Double.compare(Scanner.worth(p, y.optString("i")) / me.hitsFor(y.optLong("d")), Scanner.worth(p, x.optString("i")) / me.hitsFor(x.optLong("d")));
+                int k = Double.compare(Scanner.gain(p, y, holds) / me.hitsFor(y.optLong("d")), Scanner.gain(p, x, holds) / me.hitsFor(x.optLong("d")));
                 if (k != 0) return k;
             }
             return Long.compare(x.optLong("d"), y.optLong("d"));
@@ -834,10 +834,10 @@ public class MainActivity extends Activity implements Worker.Screen {
         java.util.Collections.sort(reach, order); java.util.Collections.sort(far, order);
         java.util.List<JSONObject> open = new java.util.ArrayList<JSONObject>(reach);
         open.addAll(far);
-        renderPlan(p, me, open, held);
+        renderPlan(p, me, open, holds);
         if (unread > 0) note(snipes, unread + (unread == 1 ? " prize list is" : " prize lists are") + " not read yet" + ".", GOLD);
-        section(p, "Within your health", GREEN, "Your health covers no prize that fits these filters right now.", reach, me, now, reads);
-        section(p, "Needs more health or food", GOLD, null, far, me, now, reads);
+        section(p, "Within your health", GREEN, "Your health covers no prize that fits these filters right now.", reach, me, now, reads, holds);
+        section(p, "Needs more health or food", GOLD, null, far, me, now, reads, holds);
         note(snipes, "Prices with ~ come from Settings. The others are recent sales in the game.", DIM);
     }
 
@@ -901,9 +901,9 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     /** The best set of prizes for the health to spend, after ammo, gear wear and any prize given up. */
-    private void renderPlan(final SharedPreferences p, Core.Player me, java.util.List<JSONObject> open, java.util.List<JSONObject> held) {
+    private void renderPlan(final SharedPreferences p, Core.Player me, java.util.List<JSONObject> open, JSONObject holds) {
         double each = Scanner.hitCost(p, me);
-        java.util.List<Core.Aim> aims = Scanner.aims(p, open, held);
+        java.util.List<Core.Aim> aims = Scanner.aims(p, open, holds);
         int health = p.getInt("planHealth", 0);
         Core.Plan plan = Core.plan(aims, me, health, each);
         String cost = "Each hit costs about " + String.format("%.2f", each) + " coins in ammo and gear wear, or " + String.format("%.2f", each / Math.max(1, me.perHit()) * 1000) + " for each 1,000 damage. " + me.spread();
@@ -936,6 +936,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             TextView where = text(s.aims.get(0).row.optString("t"), 12, DIM);
             where.setSingleLine(); where.setEllipsize(TextUtils.TruncateAt.END);
             what.addView(where);
+            java.util.Set<String> said = new java.util.HashSet<String>();
+            for (Core.Aim a : s.aims) { String have = Core.heldBeside(a.row, holds); if (said.add(have)) holdNote(what, have); }
             r.addView(what, share(1));
             LinearLayout by = column();
             by.setGravity(Gravity.RIGHT);
@@ -961,7 +963,12 @@ public class MainActivity extends Activity implements Worker.Screen {
     private static final int HITS_W = 74, CLOSES_W = 62, COINS_W = 48;
     private TextView cell(TextView t, LinearLayout r, int width) { t.setGravity(Gravity.RIGHT); r.addView(t, new LinearLayout.LayoutParams(dp(width), -2)); return t; }
 
-    private void section(SharedPreferences p, String title, int color, String empty, java.util.List<JSONObject> rows, Core.Player me, long now, JSONObject reads) {
+    /** Says that a better prize would replace the one held in the same list. */
+    private void holdNote(LinearLayout box, String have) {
+        if (!have.isEmpty()) box.addView(text("Replaces the " + Core.RARITY[Core.rarity(have)].toLowerCase(java.util.Locale.ENGLISH) + " " + Core.itemName(have).toLowerCase(java.util.Locale.ENGLISH) + " you hold", 12, BLUE));
+    }
+
+    private void section(SharedPreferences p, String title, int color, String empty, java.util.List<JSONObject> rows, Core.Player me, long now, JSONObject reads, JSONObject holds) {
         if (rows.isEmpty() && empty == null) return;
         LinearLayout box = panel(snipes, title + (rows.isEmpty() ? "" : " (" + rows.size() + ")"), color);
         if (rows.isEmpty()) { note(box, empty, TEXT); return; }
@@ -987,9 +994,10 @@ public class MainActivity extends Activity implements Worker.Screen {
             TextView where = text(o.optString("t") + (o.optBoolean("w") ? ", whole battle" : ", this round") + (old >= 5 ? ", read " + old + "m ago" : ""), 12, DIM);
             where.setMaxLines(3); where.setEllipsize(TextUtils.TruncateAt.END);
             name.addView(where);
+            holdNote(name, Core.heldBeside(o, holds));
             r.addView(name, share(1));
             LinearLayout hits = column();
-            TextView a = number(d == 0 ? "held" : String.valueOf(d <= me.attack * 0.5 ? 1 : me.hitsFor(d)), 15, TEXT), b = text(d == 0 ? "" : Core.need(d) + " dmg", 12, DIM);
+            TextView a = number(String.valueOf(d <= me.attack * 0.5 ? 1 : me.hitsFor(d)), 15, TEXT), b = text(Core.need(d) + " dmg", 12, DIM);
             a.setGravity(Gravity.RIGHT); b.setGravity(Gravity.RIGHT); b.setSingleLine();
             hits.addView(a); hits.addView(b);
             r.addView(hits, new LinearLayout.LayoutParams(dp(HITS_W), -2));
@@ -1014,10 +1022,11 @@ public class MainActivity extends Activity implements Worker.Screen {
         LinearLayout box = panel(list, "Open battles, closing first", RED);
         try {
             JSONArray a = new JSONArray(p.getString("list", "[]")), rows = new JSONArray(p.getString("snipes", "[]"));
+            JSONObject holds = Scanner.json(p, "holds");
             java.util.Map<String, java.util.List<JSONObject>> prizes = new java.util.HashMap<String, java.util.List<JSONObject>>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject o = rows.getJSONObject(i);
-                if (o.optLong("d") == 0) continue;
+                if (!Core.open(o, holds)) continue;
                 if (!prizes.containsKey(o.optString("l"))) prizes.put(o.optString("l"), new java.util.ArrayList<JSONObject>());
                 prizes.get(o.optString("l")).add(o);
             }

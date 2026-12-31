@@ -1,5 +1,11 @@
 # Changes
 
+## 5.2 (31 December 2026)
+
+- Fixed: a prize you already hold could also appear as a suggested snipe, in the plan, on the widget or in the Battles tab. The app now checks your held prizes everywhere before it suggests one.
+- A better prize in a list where you already hold one is still suggested, and now says which prize it would replace.
+- Fixed: the plan's profit now always takes off the prize you would give up, also when your filters hide it, and sorting by value does the same.
+
 ## 5.1 (31 December 2026)
 
 - Fixed: switching away from the app or its browser tab and back no longer starts loading everything again. If the last update is less than 90 seconds old, the app only checks whether you fought in the game meanwhile, with one request at most every 20 seconds, and loads the battles again only if you did.

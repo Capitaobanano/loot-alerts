@@ -579,6 +579,14 @@ final class Core {
         return closesIn < 10 * min ? 2 * min : closesIn < 30 * min ? 8 * min : closesIn < 60 * min ? 16 * min : closesIn < 180 * min ? 30 * min : 60 * min;
     }
 
+    /** The prize the player holds in the list a saved prize comes from, or "". The holds are read more often than the lists. */
+    static String heldBeside(JSONObject row, JSONObject holds) {
+        JSONObject h = holds.optJSONObject(row.optString("k"));
+        return h == null ? "" : h.optString("i");
+    }
+    /** Whether a saved prize is still worth suggesting: not held, and rarer than what the player holds in the same list. */
+    static boolean open(JSONObject row, JSONObject holds) { return row.optLong("d") > 0 && rarity(row.optString("i")) > rarity(heldBeside(row, holds)); }
+
     /** The prize the player already holds in a ranking, or null. */
     static String held(List<Entry> ranking, String userId) {
         for (Entry e : ranking) if (e.user.equals(userId)) return rarity(e.code) >= 2 ? e.code : null;
@@ -1738,7 +1746,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.1 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.2 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
