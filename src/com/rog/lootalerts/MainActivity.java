@@ -234,7 +234,7 @@ public class MainActivity extends Activity implements Worker.Screen {
 
     /** New limits apply to rounds that were already judged under the old ones. */
     private void settingsChanged() {
-        Scanner.prefs(this).edit().remove("alerted").apply();
+        Scanner.prefs(this).edit().remove("alerted").remove("looked").apply();
         if (Scanner.any(this)) Scanner.schedule(this, System.currentTimeMillis() + 5000);
     }
 
@@ -906,7 +906,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         java.util.List<Core.Aim> aims = Scanner.aims(p, open, holds);
         int health = p.getInt("planHealth", 0);
         Core.Plan plan = Core.plan(aims, me, health, each);
-        String cost = "Each hit costs about " + String.format("%.2f", each) + " coins in ammo and gear wear, or " + String.format("%.2f", each / Math.max(1, me.perHit()) * 1000) + " for each 1,000 damage. " + me.spread();
+        String cost = "Each hit costs about " + String.format(java.util.Locale.ENGLISH, "%.2f", each) + " coins in ammo and gear wear, or " + String.format(java.util.Locale.ENGLISH, "%.2f", each / Math.max(1, me.perHit()) * 1000) + " for each 1,000 damage. " + me.spread();
         if (plan.steps.isEmpty()) {
             note(planBox, aims.isEmpty() ? "No prizes fit your filters yet." : health > 0 ? "No prize is worth it for that much health."
                     : "No prize pays with the health you will have in time. Type a higher number in Health to spend to plan with food.", TEXT);
@@ -914,7 +914,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             return;
         }
         LinearLayout sum = across();
-        fact(sum, "Profit", "+" + String.format("%.1f", plan.net), GREEN);
+        fact(sum, "Profit", "+" + String.format(java.util.Locale.ENGLISH, "%.1f", plan.net), GREEN);
         long damage = 0;
         for (Core.Step s : plan.steps) damage += s.damage;
         fact(sum, "Damage", Core.brief(damage), TEXT);
@@ -1008,7 +1008,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             r.addView(time, new LinearLayout.LayoutParams(dp(CLOSES_W), -2));
             double sold = Scanner.salePrice(p, code);
             int price = Scanner.gearPrice(p, k);
-            cell(number(sold > 0 ? String.format(sold < 100 ? "%.1f" : "%.0f", sold) : price > 0 ? "~" + price : "?", 13, GOLD), r, COINS_W);
+            cell(number(sold > 0 ? String.format(java.util.Locale.ENGLISH, sold < 100 ? "%.1f" : "%.0f", sold) : price > 0 ? "~" + price : "?", 13, GOLD), r, COINS_W);
             r.setOnClickListener(opens(o.optString("l")));
             box.addView(r);
         }
@@ -1322,9 +1322,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         pages[GEAR].addView(cases); pages[GEAR].addView(crafting);
     }
 
-    private static String amount(double v) { return String.format(v < 100 ? "%.1f" : "%.0f", v); }
+    private static String amount(double v) { return String.format(java.util.Locale.ENGLISH, v < 100 ? "%.1f" : "%.0f", v); }
     /** Three decimals, as in the game's market. */
-    private static String close(double v) { return String.format("%.3f", v); }
+    private static String close(double v) { return String.format(java.util.Locale.ENGLISH, "%.3f", v); }
     static final String[] STAT_NAME = {"Attack", "Crit dmg %", "Armor", "Precision %", "Armor", "Dodge %"};
     static final String[] VERDICT = {"?", "SELL", "SCRAP", "EITHER"};
     static final int[] VERDICT_COLOR = {DIM, GREEN, GOLD, BLUE};
@@ -1554,7 +1554,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 flipBox.addView(r);
             }
             line(flipBox, 3, 3);
-            note(flipBox, Core.need(Math.round(all.sold)) + " of " + Core.need(Math.round(all.scraps)) + " scraps sold" + (all.sold > 0 ? ", at " + String.format("%.3f", all.got / all.sold) + " each. The pieces they came from cost " + close(all.cost) : "") + ".", TEXT);
+            note(flipBox, Core.need(Math.round(all.sold)) + " of " + Core.need(Math.round(all.scraps)) + " scraps sold" + (all.sold > 0 ? ", at " + String.format(java.util.Locale.ENGLISH, "%.3f", all.got / all.sold) + " each. The pieces they came from cost " + close(all.cost) : "") + ".", TEXT);
             if (Math.round(all.left()) > 0 && scrap > 0) {
                 double more = all.left() * scrap - (all.paid - all.cost);
                 note(flipBox, Core.need(Math.round(all.left())) + " scraps are not sold yet. Now they would bring " + close(all.left() * scrap) + ", a profit of " + (more > 0 ? "+" : "") + close(more) + ".", GOLD);
@@ -1562,10 +1562,12 @@ public class MainActivity extends Activity implements Worker.Screen {
         }
         int open = o.optInt("open");
         if (open > 0) note(flipBox, open + (open == 1 ? " piece you bought is" : " pieces you bought are") + " neither scrapped nor resold. Paid: " + close(o.optDouble("openPaid")) + ".", DIM);
+        Core.Flips worn = Core.sum(o.optJSONArray("worn"), 0, since);
+        if (worn.n > 0) note(flipBox, worn.n + (worn.n == 1 ? " piece you bought was" : " pieces you bought were") + " worn when scrapped, so left out. Paid: " + close(worn.paid) + ". Scraps: about " + Core.need(Math.round(worn.scraps)) + ".", DIM);
         int other = o.optInt("other"), bare = o.optInt("bare");
         if (other > 0) note(flipBox, other + (other == 1 ? " other scrapped piece was" : " other scrapped pieces were") + " not found among your purchases, so left out.", DIM);
         if (bare > 0) note(flipBox, bare + (bare == 1 ? " scrapping record did" : " scrapping records did") + " not say which piece it was about.", GOLD);
-        note(flipBox, "Only counts pieces you bought, then scrapped, then sold as scraps. When you sell scraps, the ones from bought pieces count as sold first, never more than you had. Scraps you used for crafting still show as not sold.", DIM);
+        note(flipBox, "Only counts pieces you bought, then scrapped at 100% durability, then sold as scraps. When you sell scraps, the ones from bought pieces count as sold first, never more than you had. Scraps you used for crafting still show as not sold.", DIM);
         note(flipBox, "Read at " + Scanner.time(o.optLong("at")) + "." + (o.optBoolean("cut") ? " There are more records than the app reads, so old flips may be missing." : ""), DIM);
         flipBox.addView(button("Read my records again", new View.OnClickListener() { public void onClick(View v) { p.edit().putBoolean("pastWanted", true).apply(); reread(false); } }), below(8));
     }
@@ -1669,7 +1671,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             StringBuilder s = new StringBuilder();
             for (int k = 1; k <= 6; k++) {
                 int c = odds.optInt(Core.RARITY[k].toLowerCase());
-                if (c > 0) s.append(s.length() == 0 ? "" : ", ").append(Core.RARITY[k].toLowerCase()).append(" ").append(String.format("%.0f%%", 100.0 * c / n));
+                if (c > 0) s.append(s.length() == 0 ? "" : ", ").append(Core.RARITY[k].toLowerCase()).append(" ").append(String.format(java.util.Locale.ENGLISH, "%.0f%%", 100.0 * c / n));
             }
             note(box, "From " + (others ? n + " recent openings by all players" : "your own " + n + " openings") + ": " + s + ".", DIM);
         }
@@ -1694,11 +1696,11 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (l.battles == 0 && days == -1 && fights.length() > 0) { note(logBox, "No battles yet today.", TEXT); return; }
         if (l.battles == 0) { note(logBox, "Battles you fight in are logged here from now on. Prizes are added when a round or battle ends.", TEXT); return; }
         LinearLayout sum = across();
-        fact(sum, "Profit", String.format("%+.1f", l.net()), l.net() >= 0 ? GREEN : RED);
+        fact(sum, "Profit", String.format(java.util.Locale.ENGLISH, "%+.1f", l.net()), l.net() >= 0 ? GREEN : RED);
         fact(sum, "Won", amount(l.earned()), TEXT);
         fact(sum, "Spent", amount(l.spent), TEXT);
         logBox.addView(sum, below(8));
-        note(logBox, l.battles + (l.battles == 1 ? " battle, " : " battles, ") + l.hits + (l.hits == 1 ? " hit, " : " hits, ") + Core.need(Math.round(l.damage)) + " damage, " + Core.exact(l.health) + " health. " + (l.hits == 0 ? "" : String.format("%+.2f", l.net() / l.hits) + " coins a hit" + (l.damage < 1 ? "." : String.format(", %+.2f", l.net() / l.damage * 1000) + " for each 1,000 damage.")), TEXT);
+        note(logBox, l.battles + (l.battles == 1 ? " battle, " : " battles, ") + l.hits + (l.hits == 1 ? " hit, " : " hits, ") + Core.need(Math.round(l.damage)) + " damage, " + Core.exact(l.health) + " health. " + (l.hits == 0 ? "" : String.format(java.util.Locale.ENGLISH, "%+.2f", l.net() / l.hits) + " coins a hit" + (l.damage < 1 ? "." : String.format(java.util.Locale.ENGLISH, ", %+.2f", l.net() / l.damage * 1000) + " for each 1,000 damage.")), TEXT);
         for (int k = 6; k >= 1; k--) if (l.won[k] > 0) fromTo(l.won[k] + " " + Core.RARITY[k].toLowerCase(), l.coins[k], RARITY_COLOR[k]);
         if (l.caseCount > 0) fromTo(l.caseCount + (l.caseCount == 1 ? " case" : " cases"), l.cases, TEXT);
         if (l.money > 0.005) fromTo("Bounty and contract money", l.money, TEXT);
@@ -1722,7 +1724,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             if (!o.has("ended")) got.append(", still open");
             name.addView(text(got.toString(), 12, DIM));
             r.addView(name, share(1));
-            cell(number(String.format("%+.1f", b.net()), 13, b.net() >= 0 ? GREEN : RED), r, 70);
+            cell(number(String.format(java.util.Locale.ENGLISH, "%+.1f", b.net()), 13, b.net() >= 0 ? GREEN : RED), r, 70);
             logBox.addView(r);
         }
         note(logBox, "Spent is ammo and gear wear when you hit. Won is at today's prices. Health is not priced, because it refills.", DIM);
@@ -1730,7 +1732,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void fromTo(String name, double coins, int color) {
         LinearLayout r = across();
         r.addView(label(name, 13, color), share(1));
-        cell(number(String.format("%+.1f", coins), 13, TEXT), r, 80);
+        cell(number(String.format(java.util.Locale.ENGLISH, "%+.1f", coins), 13, TEXT), r, 80);
         logBox.addView(r, below(4));
     }
 
@@ -1819,10 +1821,10 @@ public class MainActivity extends Activity implements Worker.Screen {
         else {
             double[] g = me.grown;
             String[][] cells = {
-                    {"Net worth", String.format("%,.0f", g[Core.WORTH]), delta(h, Core.WORTH, now)}, {"Money", String.format("%,.0f", g[Core.MONEY]), delta(h, Core.MONEY, now)},
-                    {"Damage", Chart.number(g[Core.DAMAGE]), delta(h, Core.DAMAGE, now)}, {"XP", String.format("%,.0f", g[Core.XP]), delta(h, Core.XP, now)},
-                    {"Factories", String.format("%,.0f", g[Core.COMPANIES]), delta(h, Core.COMPANIES, now)}, {"Goods and gear", String.format("%,.0f", g[Core.ITEMS] + g[Core.GEAR]), null},
-                    {"Works", String.format("%,.0f", g[Core.WORKS]), delta(h, Core.WORKS, now)}, {"Cases opened", String.format("%,.0f", g[Core.CASES]), delta(h, Core.CASES, now)}};
+                    {"Net worth", String.format(java.util.Locale.ENGLISH, "%,.0f", g[Core.WORTH]), delta(h, Core.WORTH, now)}, {"Money", String.format(java.util.Locale.ENGLISH, "%,.0f", g[Core.MONEY]), delta(h, Core.MONEY, now)},
+                    {"Damage", Chart.number(g[Core.DAMAGE]), delta(h, Core.DAMAGE, now)}, {"XP", String.format(java.util.Locale.ENGLISH, "%,.0f", g[Core.XP]), delta(h, Core.XP, now)},
+                    {"Factories", String.format(java.util.Locale.ENGLISH, "%,.0f", g[Core.COMPANIES]), delta(h, Core.COMPANIES, now)}, {"Goods and gear", String.format(java.util.Locale.ENGLISH, "%,.0f", g[Core.ITEMS] + g[Core.GEAR]), null},
+                    {"Works", String.format(java.util.Locale.ENGLISH, "%,.0f", g[Core.WORKS]), delta(h, Core.WORKS, now)}, {"Cases opened", String.format(java.util.Locale.ENGLISH, "%,.0f", g[Core.CASES]), delta(h, Core.CASES, now)}};
             for (int i = 0; i < cells.length; i += 2) {
                 LinearLayout r = new LinearLayout(this);
                 for (int j = i; j < i + 2; j++) {
@@ -1840,7 +1842,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 box.addView(r, below(6));
             }
             String ranks = "";
-            for (int k : new int[]{Core.RANK_WORTH, Core.RANK_DAMAGE, Core.RANK_LEVEL}) if (g[k] > 0) ranks += (ranks.isEmpty() ? "" : "   ") + Core.GROWN[k] + " " + String.format("%,.0f", g[k]);
+            for (int k : new int[]{Core.RANK_WORTH, Core.RANK_DAMAGE, Core.RANK_LEVEL}) if (g[k] > 0) ranks += (ranks.isEmpty() ? "" : "   ") + Core.GROWN[k] + " " + String.format(java.util.Locale.ENGLISH, "%,.0f", g[k]);
             if (!ranks.isEmpty()) note(box, ranks, TEXT);
             double days = me.created > 0 ? (now - me.created) / (double) Core.DAY : 0;
             if (days >= 1) note(box, "Since you joined " + (int) days + (days < 2 ? " day" : " days") + " ago, on average " + Chart.number(g[Core.WORTH] / days) + " coins of worth, "
@@ -1932,7 +1934,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     // ---- Economy ----
-    private static String coins(double v) { return String.format(v < 1 ? "%.4f" : v < 10 ? "%.3f" : "%.2f", v); }
+    private static String coins(double v) { return String.format(java.util.Locale.ENGLISH, v < 1 ? "%.4f" : v < 10 ? "%.3f" : "%.2f", v); }
 
     private static java.util.List<Core.Good> allGoods(SharedPreferences p) {
         try { return Core.goods(new JSONObject(p.getString("recipes", "{}")), new JSONObject(p.getString("goods", "{}"))); }
@@ -2068,7 +2070,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 if (i > 0) line(box, 6, 6);
                 LinearLayout r = across();
                 r.addView(label(f.name, 14, TEXT), share(1));
-                r.addView(number(g == null ? "?" : String.format("%.1f", day) + " a day", 14, GREEN));
+                r.addView(number(g == null ? "?" : String.format(java.util.Locale.ENGLISH, "%.1f", day) + " a day", 14, GREEN));
                 box.addView(r);
                 long full = f.fullAt();
                 LinearLayout store = across();
@@ -2081,12 +2083,12 @@ public class MainActivity extends Activity implements Worker.Screen {
                 box.addView(text(Core.goodName(f.item) + ", engine " + f.engine + ". Storage " + Math.round(f.storedAt(now)) + " of " + Math.round(f.most())
                         + (full <= now ? ", full: the engine has stopped" : ", full " + when(full, now) + " or sooner"), 12, full <= now ? RED : DIM), below(4));
                 double cost = Core.CHANGE_CONCRETE * concrete, days = gain > 0 ? cost / gain : Double.MAX_VALUE;
-                if (g != null && g != best) box.addView(text(days <= 14 ? Core.goodName(best.code) + " earns " + String.format("%.1f", gain) + " more a day. Changing costs about " + String.format("%.0f", cost)
-                        + " coins and pays back in " + (int) Math.ceil(days) + (days <= 1 ? " day" : " days") : "Keep it. " + Core.goodName(best.code) + " earns only " + String.format("%.2f", gain) + " more a day", 12, days <= 14 ? GOLD : DIM));
+                if (g != null && g != best) box.addView(text(days <= 14 ? Core.goodName(best.code) + " earns " + String.format(java.util.Locale.ENGLISH, "%.1f", gain) + " more a day. Changing costs about " + String.format(java.util.Locale.ENGLISH, "%.0f", cost)
+                        + " coins and pays back in " + (int) Math.ceil(days) + (days <= 1 ? " day" : " days") : "Keep it. " + Core.goodName(best.code) + " earns only " + String.format(java.util.Locale.ENGLISH, "%.2f", gain) + " more a day", 12, days <= 14 ? GOLD : DIM));
             }
         } catch (org.json.JSONException e) { return; }
         line(box, 6, 4);
-        note(box, "All engines: about " + String.format("%.1f", total) + " coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses.", DIM);
+        note(box, "All engines: about " + String.format(java.util.Locale.ENGLISH, "%.1f", total) + " coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses.", DIM);
     }
 
     /** What a random craft costs and is worth, by rarity, with real sales if there is an API key. */
@@ -2112,9 +2114,9 @@ public class MainActivity extends Activity implements Worker.Screen {
             LinearLayout row = across();
             row.setMinimumHeight(dp(36));
             row.addView(label(Core.RARITY[r], 14, RARITY_COLOR[r]), share(1));
-            cell(number(String.format("%.1f", cost), 13, TEXT), row, 64);
-            cell(number((real == 6 ? "" : "~") + String.format("%.1f", value), 13, TEXT), row, 64);
-            cell(number(String.format("%+.1f", gain), 13, Math.abs(gain) < 0.02 * cost ? GOLD : gain > 0 ? GREEN : RED), row, 68);
+            cell(number(String.format(java.util.Locale.ENGLISH, "%.1f", cost), 13, TEXT), row, 64);
+            cell(number((real == 6 ? "" : "~") + String.format(java.util.Locale.ENGLISH, "%.1f", value), 13, TEXT), row, 64);
+            cell(number(String.format(java.util.Locale.ENGLISH, "%+.1f", gain), 13, Math.abs(gain) < 0.02 * cost ? GOLD : gain > 0 ? GREEN : RED), row, 68);
             box.addView(row);
             if (real == 6) {
                 int top = 0;
@@ -2122,11 +2124,11 @@ public class MainActivity extends Activity implements Worker.Screen {
                 for (int i = 0; i < 6; i++) {
                     if (worth[i] > worth[top]) top = i;
                     double d = Scanner.salesPerDay(p, codes[i]);
-                    s.append('\n').append(cap(Core.itemName(codes[i]))).append(": ").append(String.format(worth[i] < 100 ? "%.1f" : "%.0f", worth[i])).append(" coins")
-                            .append(d < 0 ? "" : ", " + (d >= 10 ? Math.round(d) + "" : String.format("%.1f", d)) + " sold a day");
+                    s.append('\n').append(cap(Core.itemName(codes[i]))).append(": ").append(String.format(java.util.Locale.ENGLISH, worth[i] < 100 ? "%.1f" : "%.0f", worth[i])).append(" coins")
+                            .append(d < 0 ? "" : ", " + (d >= 10 ? Math.round(d) + "" : String.format(java.util.Locale.ENGLISH, "%.1f", d)) + " sold a day");
                 }
                 double chosen = worth[top] - Core.craftCost(r, scrap, steel, true);
-                box.addView(text("Choosing the " + Core.itemName(codes[top]) + ": " + (chosen >= 0 ? "gains " : "loses ") + String.format("%.1f", Math.abs(chosen)) + s, 12, DIM));
+                box.addView(text("Choosing the " + Core.itemName(codes[top]) + ": " + (chosen >= 0 ? "gains " : "loses ") + String.format(java.util.Locale.ENGLISH, "%.1f", Math.abs(chosen)) + s, 12, DIM));
             }
         }
         note(box, "A random craft gives the weapon 30% of the time and each other piece 14%. " + (key ? "" : "Add an API key in Settings to see real prices and sales a day. ")
@@ -2158,12 +2160,12 @@ public class MainActivity extends Activity implements Worker.Screen {
             r.addView(label(Core.goodName(g.code), 14, TEXT), share(1));
             double k = g.perWork() / best;
             int color = k >= 0.95 ? GREEN : k >= 0.75 ? 0xFF2FA574 : GOLD;
-            TextView e = cell(number(String.format("%.4f", g.perWork()), 13, color), r, 70);
+            TextView e = cell(number(String.format(java.util.Locale.ENGLISH, "%.4f", g.perWork()), 13, color), r, 70);
             e.setBackgroundColor((color & 0xFFFFFF) | (k >= 0.95 ? 0x33000000 : 0x14000000));
             e.setPadding(0, dp(3), dp(4), dp(3));
             cell(number(coins(g.price), 13, TEXT), r, 66);
             double q = g.raw ? 1 : g.ratio();
-            cell(number(g.raw ? "raw" : String.format("%.3f", q), 13, g.raw ? DIM : Math.abs(q - 1) < 0.01 ? GOLD : q > 1 ? GREEN : RED), r, 58);
+            cell(number(g.raw ? "raw" : String.format(java.util.Locale.ENGLISH, "%.3f", q), 13, g.raw ? DIM : Math.abs(q - 1) < 0.01 ? GOLD : q > 1 ? GREEN : RED), r, 58);
             box.addView(r);
             if (g.raw) continue;
             String raw = g.recipe.substring(g.recipe.indexOf(' ') + 1);
@@ -2188,6 +2190,6 @@ public class MainActivity extends Activity implements Worker.Screen {
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ENGLISH).format(new java.util.Date());
         long used = today.equals(p.getString("usedDay", "")) ? p.getLong("used", 0) : 0;
         loadState.setText(Scanner.loading(p) == Scanner.LOAD_OFF ? "Off. Prizes and figures are read only while the app is open."
-                : p.getString("loadSaid", "Not loaded yet") + ". Data used in the background today: " + String.format("%.1f", used / 1048576.0) + " MB.");
+                : p.getString("loadSaid", "Not loaded yet") + ". Data used in the background today: " + String.format(java.util.Locale.ENGLISH, "%.1f", used / 1048576.0) + " MB.");
     }
 }

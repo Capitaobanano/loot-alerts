@@ -69,7 +69,7 @@ final class Copy {
         if (league != null && league.optLong("week") == Core.weekStart(now)) for (String k : LEAGUE) { int v = s.optInt(k); if (v > 0 && v < 100000) e.putInt(k, v).putLong(k + "At", Core.weekStart(now)); }
         JSONArray prices = Core.goodPrices(o.optJSONArray("prices"));
         if (prices.length() > 0) e.putString("priceAlerts", prices.toString());
-        e.remove("alerted").apply();
+        e.remove("alerted").remove("looked").apply();
         synchronized (Scanner.class) { h.edit().putString(user, Core.mergeReadings(Scanner.history(c), o.optJSONArray("growth"), now).toString()).apply(); }
         synchronized (Scanner.LOG) {
             JSONObject gone = Scanner.json(g, "gone:" + user), more = o.optJSONObject("gone");

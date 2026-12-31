@@ -1,5 +1,13 @@
 # Changes
 
+## 5.4 (31 December 2026)
+
+- Battle alerts no longer look at a round only once. From your chosen time before it could close, the app looks again about every 5 minutes and tells you once, when a prize first comes within your hits. During quiet hours it does not look.
+- The flip tracker counts only bought pieces scrapped at 100% durability. Gear you wore out is shown on its own line and stays out of your profit.
+- Numbers now look the same as in the game on every phone: 1.44 coins and 1,440 damage. On phones set to Portuguese both could show as 1,440.
+- Fixed: players with very short names could be missed in the search and when pasting the league.
+- Fixed: after you fight and come back within 90 seconds, the cost of a hit now follows your gear's wear at once.
+
 ## 5.3 (31 December 2026)
 
 - New in Gear: "Flip: bought and scrapped" tracks the gear you buy to scrap. It follows each piece through your own records: bought on the market, then scrapped, then the scraps sold, and shows what you paid, what the scraps brought and your profit, by rarity, for 24 hours, 7 days or all of them.

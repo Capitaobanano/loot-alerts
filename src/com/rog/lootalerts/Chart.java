@@ -23,7 +23,7 @@ final class Chart extends View {
 
     static String number(double v) {
         double a = Math.abs(v);
-        return a >= 1e6 ? String.format("%.2fM", v / 1e6) : a >= 1e4 ? String.format("%.1fK", v / 1e3) : a >= 100 || v == Math.rint(v) ? String.format("%,.0f", v) : String.format("%.1f", v);
+        return a >= 1e6 ? String.format(java.util.Locale.ENGLISH, "%.2fM", v / 1e6) : a >= 1e4 ? String.format(java.util.Locale.ENGLISH, "%.1fK", v / 1e3) : a >= 100 || v == Math.rint(v) ? String.format(java.util.Locale.ENGLISH, "%,.0f", v) : String.format(java.util.Locale.ENGLISH, "%.1f", v);
     }
 
     private float left() { return 4 * d; }

@@ -351,7 +351,7 @@ final class Scanner {
     /** Follows another player from now on. What was read for the last one goes. */
     static void become(SharedPreferences p, String id, String name) {
         p.edit().putString("userId", id).putString("name", name)
-                .remove("player").remove("alerted").remove("list").remove("snipes").remove("reads").remove("snipesAt").remove("factories").remove("factoriesAt").remove("own")
+                .remove("player").remove("alerted").remove("looked").remove("list").remove("snipes").remove("reads").remove("snipesAt").remove("factories").remove("factoriesAt").remove("own")
                 .remove("holds").remove("watched").remove("toldFull").remove("worn").remove("wornAt").remove("pools").putBoolean("pastWanted", true).apply();
     }
 
@@ -612,7 +612,7 @@ final class Scanner {
                 JSONObject o = a.getJSONObject(i);
                 String code = o.getString("i");
                 double v = prices.optDouble(code, 0);
-                if (Core.rings(o, v)) show(c, OTHER, ("price" + code + o.getBoolean("up")).hashCode(), Core.goodName(code) + " is at " + String.format("%.4f", v),
+                if (Core.rings(o, v)) show(c, OTHER, ("price" + code + o.getBoolean("up")).hashCode(), Core.goodName(code) + " is at " + String.format(java.util.Locale.ENGLISH, "%.4f", v),
                         "You asked to know when it goes " + (o.getBoolean("up") ? "above " : "below ") + number(o.getDouble("v")) + ".", "Read at " + time(p.getLong("goodsAt", now)) + ".", null, 12 * 60 * MIN);
             }
             p.edit().putString("priceAlerts", a.toString()).apply();
@@ -629,8 +629,8 @@ final class Scanner {
             if (before == 0 || side == before) continue;
             String a = Core.goodName(g.code), b = Core.goodName(g.from).toLowerCase();
             show(c, OTHER, ("side" + g.code).hashCode(), side > 0 ? a + " now beats " + b : Core.goodName(g.from) + " now beats " + a.toLowerCase(),
-                    "Per work: " + a.toLowerCase() + " " + String.format("%.4f", g.perWork()) + ", " + b + " " + String.format("%.4f", g.rawRate) + ".",
-                    "Changing a factory costs " + Core.CHANGE_CONCRETE + " concrete, about " + String.format("%.0f", Core.CHANGE_CONCRETE * prices.optDouble("concrete", 0)) + " coins.", null, 12 * 60 * MIN);
+                    "Per work: " + a.toLowerCase() + " " + String.format(java.util.Locale.ENGLISH, "%.4f", g.perWork()) + ", " + b + " " + String.format(java.util.Locale.ENGLISH, "%.4f", g.rawRate) + ".",
+                    "Changing a factory costs " + Core.CHANGE_CONCRETE + " concrete, about " + String.format(java.util.Locale.ENGLISH, "%.0f", Core.CHANGE_CONCRETE * prices.optDouble("concrete", 0)) + " coins.", null, 12 * 60 * MIN);
         }
         p.edit().putString("sides", was.toString()).apply();
     }
@@ -682,7 +682,7 @@ final class Scanner {
             }
             if (battles == null) { battles = core.battles(countries(c, core, now), now); saveBattles(p, battles, now); }
             Core.Own own = own(c, core, user);
-            JSONObject alerted = json(p, "alerted");
+            JSONObject alerted = json(p, "alerted"), looked = json(p, "looked"); // rounds that had their alert, and when the others were last read
             int minRarity = p.getInt("rarity", 2);
             long max = (long) (p.getInt("hits", 5) * me.perHit());
             boolean quiet = quiet(p, now);
@@ -691,7 +691,8 @@ final class Scanner {
                 if (!on(c)) break;
                 boolean due = b.closesAt - now <= lead;
                 List<Core.Prize> prizes = null;
-                boolean alert = due && !alerted.has(b.roundId);
+                boolean open = due && !quiet && !alerted.has(b.roundId), alert = open && Core.lookAgain(looked.optLong(b.roundId), now);
+                if (open) next = Math.min(next, now + Core.AGAIN); // until one is in reach or the round is over
                 if (alert && System.currentTimeMillis() - started < 30000) {
                     try {
                         prizes = Core.prizes(core.ranking(b, false, user, minRarity, own), user, minRarity, max, false);
@@ -700,14 +701,16 @@ final class Scanner {
                     } catch (Exception e) { failed++; next = Math.min(next, now + 3 * MIN); }
                 } else if (alert) next = Math.min(next, now + 2 * MIN);
                 if (prizes != null) {
-                    if (!prizes.isEmpty() && !quiet) { notifyBattle(c, b, prizes, me); found++; }
-                    alerted.put(b.roundId, now);
+                    if (!prizes.isEmpty()) { notifyBattle(c, b, prizes, me); found++; alerted.put(b.roundId, now); }
+                    looked.put(b.roundId, now);
                 }
                 if (!due) next = Math.min(next, b.closesAt - lead);
             }
             Iterator<String> it = alerted.keys();
             while (it.hasNext()) if (now - alerted.optLong(it.next()) > 24 * 60 * MIN) it.remove();
-            p.edit().putString("alerted", alerted.toString()).apply();
+            it = looked.keys();
+            while (it.hasNext()) if (now - looked.optLong(it.next()) > 60 * MIN) it.remove();
+            p.edit().putString("alerted", alerted.toString()).putString("looked", looked.toString()).apply();
             // The other alerts do not stop each other when one cannot be read.
             if (p.getBoolean("slip", true)) try { next = Math.min(next, watch(c, core, battles, user, now, started + 45000)); }
             catch (Exception e) { failed++; next = Math.min(next, now + 3 * MIN); }

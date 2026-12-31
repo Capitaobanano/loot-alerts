@@ -579,6 +579,10 @@ final class Core {
         return closesIn < 10 * min ? 2 * min : closesIn < 30 * min ? 8 * min : closesIn < 60 * min ? 16 * min : closesIn < 180 * min ? 30 * min : 60 * min;
     }
 
+    /** Whether a round close to its end is looked at again for prizes in reach. Its earliest end can move back many times. */
+    static boolean lookAgain(long looked, long now) { return now - looked >= AGAIN - 20000; }
+    static final long AGAIN = 5 * 60000L;
+
     /** The prize the player holds in the list a saved prize comes from, or "". The holds are read more often than the lists. */
     static String heldBeside(JSONObject row, JSONObject holds) {
         JSONObject h = holds.optJSONObject(row.optString("k"));
@@ -1144,7 +1148,8 @@ final class Core {
     /**
      * Follows gear that was bought, then scrapped, then sold as scraps, through the player's own records in the order they happened.
      * Only scraps from bought pieces count: a sale is taken from those first, oldest first, and never for more than there were at that time.
-     * {done: [[code, paid, when scrapped, scraps, scraps sold, coins for them]], open: pieces bought and still there, openPaid: what they cost}.
+     * Pieces that were worn when scrapped are kept apart: they were bought to be used, and the game scraps them by itself in the end.
+     * {done: [[code, paid, when scrapped, scraps, scraps sold, coins for them]], worn: the same for worn pieces, open: pieces bought and still there, openPaid: what they cost}.
      */
     static JSONObject flips(List<JSONObject> records, String userId) throws JSONException {
         List<JSONObject> order = new ArrayList<JSONObject>();
@@ -1155,7 +1160,7 @@ final class Core {
             return k != 0 ? k : Integer.compare(step(p), step(q));
         } });
         List<JSONObject> bought = new ArrayList<JSONObject>();
-        List<JSONArray> done = new ArrayList<JSONArray>();
+        List<JSONArray> done = new ArrayList<JSONArray>(), worn = new ArrayList<JSONArray>();
         int other = 0, bare = 0, from = 0; // everything before this in done is sold
         for (JSONObject t : order) {
             int step = step(t);
@@ -1179,15 +1184,16 @@ final class Core {
                 JSONObject b = same(bought, g);
                 if (b == null) { if (step == 1) other++; continue; } // won or crafted, so not a flip
                 bought.remove(b);
-                if (step == 1) done.add(new JSONArray().put(g.getString("i")).put(b.getDouble("paid")).put(parseTime(t.optString("createdAt")))
+                if (step == 1) (g.optInt("s") >= 100 ? done : worn).add(new JSONArray().put(g.getString("i")).put(b.getDouble("paid")).put(parseTime(t.optString("createdAt")))
                         .put(said > 0 ? said : Math.round(scrapsAt(rarity(g.getString("i")), g.optDouble("s")))).put(0.0).put(0.0));
             }
         }
-        JSONArray a = new JSONArray();
+        JSONArray a = new JSONArray(), old = new JSONArray();
         for (int i = Math.max(0, done.size() - 600); i < done.size(); i++) a.put(done.get(i));
+        for (int i = Math.max(0, worn.size() - 300); i < worn.size(); i++) old.put(worn.get(i));
         double paid = 0;
         for (JSONObject b : bought) paid += b.getDouble("paid");
-        return new JSONObject().put("done", a).put("open", bought.size()).put("openPaid", paid).put("other", other).put("bare", bare);
+        return new JSONObject().put("done", a).put("worn", old).put("open", bought.size()).put("openPaid", paid).put("other", other).put("bare", bare);
     }
     /** The bought piece itself. Without its id, one of the same kind, stats and condition. */
     private static JSONObject same(List<JSONObject> bought, JSONObject g) {
@@ -1505,15 +1511,16 @@ final class Core {
             String s = line.replaceFirst("^\\s*#\\s?[0-9]{1,2}(?=\\s|$)", "").trim();
             if (PAGE.contains(s.toLowerCase(Locale.ENGLISH)) || s.matches(DATE) || s.matches("(?i)level\\s*[0-9]+.*")) continue;
             StringBuilder name = new StringBuilder();
+            String small = ""; // a name of two letters, if nothing longer follows
             for (String w : s.split("\\s+")) {
                 w = w.replaceAll("^[^\\p{L}\\p{N}_.\\-]+|[^\\p{L}\\p{N}_.\\-]+$", "");
                 boolean first = name.length() == 0;
                 if (w.isEmpty() || w.matches(AMOUNT) && !(ranked && first && w.matches("[0-9]+"))) { if (!first) break; continue; }
-                if (first && w.length() < 3 && s.indexOf(' ') > 0) continue; // a flag or picture read as letters
+                if (first && w.length() < 3 && s.indexOf(' ') > 0) { if (small.isEmpty() && w.length() == 2) small = w; continue; } // a flag or picture read as letters
                 name.append(first ? "" : " ").append(w);
             }
-            String n = name.toString();
-            if (n.length() < 3 || n.equalsIgnoreCase(me) || PAGE.contains(n.toLowerCase(Locale.ENGLISH)) || out.contains(n) || out.size() >= 15) continue;
+            String n = name.length() == 0 && ranked ? small : name.toString();
+            if (n.length() < (ranked ? 2 : 3) || n.equalsIgnoreCase(me) || PAGE.contains(n.toLowerCase(Locale.ENGLISH)) || out.contains(n) || out.size() >= 15) continue;
             out.add(n);
         }
         return out;
@@ -1645,7 +1652,7 @@ final class Core {
         List<String[]> out = new ArrayList<String[]>();
         JSONObject d = (JSONObject) call("search.searchAnything", new JSONObject().put("searchText", text));
         JSONArray ids = d.optJSONArray("userIds");
-        for (int i = 0; ids != null && i < Math.min(8, ids.length()); i++) {
+        for (int i = 0; ids != null && i < Math.min(text.length() < 4 ? 20 : 8, ids.length()); i++) {
             String id = ids.getString(i);
             Object u = call("user.getUserLite", new JSONObject().put("userId", id));
             if (!(u instanceof JSONObject)) continue;
@@ -1827,7 +1834,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.3 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.4 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

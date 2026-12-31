@@ -94,7 +94,9 @@ final class Worker {
             double before = me.fought;
             me = Scanner.refreshPlayer(c, new Core(Core.NET), user, now);
             tell();
-            return me.fought != before;
+            if (me.fought == before) return false;
+            p.edit().remove("wornAt").apply(); // their gear wore down too
+            return true;
         } catch (Exception e) { return false; } // the next round reads it anyway
     }
 
@@ -290,7 +292,7 @@ final class Worker {
         SharedPreferences p = Scanner.prefs(c), g = Scanner.log(c);
         long now = System.currentTimeMillis();
         JSONObject past = Scanner.json(g, "past:" + user);
-        if (p.getBoolean("pastWanted", false) || past.optInt("tryVer") < 3 || now - past.optLong("at") > 3 * 60 * Scanner.MIN && now - past.optLong("tried") > 30 * Scanner.MIN) {
+        if (p.getBoolean("pastWanted", false) || past.optInt("tryVer") < 4 || now - past.optLong("at") > 3 * 60 * Scanner.MIN && now - past.optLong("tried") > 30 * Scanner.MIN) {
             p.edit().putBoolean("pastWanted", false).apply();
             doing = "Reading your gear records";
             tell();
@@ -306,7 +308,7 @@ final class Worker {
                 String flips = Core.flips(all, user).put("at", now).put("cut", !whole || !every).toString();
                 synchronized (Scanner.LOG) { g.edit().putString("flips:" + user, flips).apply(); }
             } catch (Exception e) { serious(e); o = past.put("bad", "Could not read your records: " + why(e)); }
-            synchronized (Scanner.LOG) { g.edit().putString("past:" + user, o.put("tried", now).put("tryVer", 3).toString()).apply(); }
+            synchronized (Scanner.LOG) { g.edit().putString("past:" + user, o.put("tried", now).put("tryVer", 4).toString()).apply(); }
             tell();
         }
         if (!enough(started) && now - p.getLong("caseOddsAt", 0) > 24 * 60 * Scanner.MIN) try {

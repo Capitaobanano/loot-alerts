@@ -270,8 +270,10 @@ Pieces|Peças
 # scraps are not sold yet. Now they would bring #, a profit of *.|# sucatas ainda não vendidas. Agora dariam #, um lucro de *.
 # piece you bought is neither scrapped nor resold. Paid: #.|# peça comprada ainda não foi desfeita nem revendida. Pago: #.
 # pieces you bought are neither scrapped nor resold. Paid: #.|# peças compradas ainda não foram desfeitas nem revendidas. Pago: #.
-Only counts pieces you bought, then scrapped, then sold as scraps. When you sell scraps, the ones from bought pieces count as sold first, never more than you had. Scraps you used for crafting still show as not sold.|Só conta peças que compraste, depois desfizeste e depois vendeste em sucata. Quando vendes sucata, a das peças compradas conta como vendida primeiro, nunca mais do que tinhas. A sucata que usaste para fabricar continua a aparecer como não vendida.
+Only counts pieces you bought, then scrapped at 100% durability, then sold as scraps. When you sell scraps, the ones from bought pieces count as sold first, never more than you had. Scraps you used for crafting still show as not sold.|Só conta peças que compraste, depois desfizeste com 100% de durabilidade e depois vendeste em sucata. Quando vendes sucata, a das peças compradas conta como vendida primeiro, nunca mais do que tinhas. A sucata que usaste para fabricar continua a aparecer como não vendida.
 There are more records than the app reads, so old flips may be missing.|Há mais registos do que a app lê, por isso podem faltar revendas antigas.
+# piece you bought was worn when scrapped, so left out. Paid: #. Scraps: about #.|# peça comprada estava gasta quando foi desfeita, por isso fica de fora. Pago: #. Sucata: cerca de #.
+# pieces you bought were worn when scrapped, so left out. Paid: #. Scraps: about #.|# peças compradas estavam gastas quando foram desfeitas, por isso ficam de fora. Pago: #. Sucata: cerca de #.
 # other scrapped piece was not found among your purchases, so left out.|# outra peça desfeita não está nas tuas compras, por isso fica de fora.
 # other scrapped pieces were not found among your purchases, so left out.|# outras peças desfeitas não estão nas tuas compras, por isso ficam de fora.
 # scrapping record did not say which piece it was about.|# registo de sucata não dizia de que peça se tratava.
