@@ -1,5 +1,9 @@
 # Changes
 
+## 4.6 (31 December 2026)
+
+- Players of Brazil can now use the app too.
+
 ## 4.5 (31 December 2026)
 
 - New: Portuguese. Switch between English and Portuguese at once with the Language buttons in Settings. At first the app follows the language of your phone or browser.

@@ -50,8 +50,8 @@ final class Core {
         String label() { return RARITY[rarity] + " " + itemName(code); }
     }
 
-    /** The countries whose players can use the app, by the game's own ids: Portugal and DR Congo. "Congo" is another country in the game. */
-    static final List<String> HOME = java.util.Arrays.asList("6813b6d446e731854c7ac7aa", "6873d0ea1758b40e712b5f28");
+    /** The countries whose players can use the app, by the game's own ids: Portugal, DR Congo and Brazil. "Congo" is another country in the game. */
+    static final List<String> HOME = java.util.Arrays.asList("6813b6d446e731854c7ac7aa", "6873d0ea1758b40e712b5f28", "6813b6d546e731854c7ac82f");
 
     /** A player's public combat stats, and what they mean in hits. */
     static final class Player {
@@ -1647,7 +1647,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/4.5 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.6 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

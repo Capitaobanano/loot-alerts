@@ -2,7 +2,7 @@
 
 [![Downloads](https://img.shields.io/github/downloads/Capitaobanano/loot-alerts/total?label=downloads&color=4cc38a)](https://github.com/Capitaobanano/loot-alerts/releases) [![Latest version](https://img.shields.io/github/v/release/Capitaobanano/loot-alerts?label=latest)](https://github.com/Capitaobanano/loot-alerts/releases/latest)
 
-An unofficial Android app for War Era players of **Portugal and DR Congo**. It does not work for players of other countries: if one is chosen, the app notes that on the device only, shows an error, closes and stays closed. It is in English and Portuguese. It reads the game's public API and shows:
+An unofficial Android app for War Era players of **Portugal, Brazil and DR Congo**. It does not work for players of other countries: if one is chosen, the app notes that on the device only, shows an error, closes and stays closed. It is in English and Portuguese. It reads the game's public API and shows:
 
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
