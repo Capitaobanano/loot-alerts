@@ -8,7 +8,7 @@ An unofficial Android app for War Era players, made in Portugal. It works for ev
 - **Battles**: open battles and the earliest time each round can close
 - **League**: your place in the weekly league, what each paying place takes, and whether the rivals you enter can pass you
 - **Gear**: whether each piece is worth more as scraps or on the market, whether to open or sell cases, and what crafting costs and sells for
-- **Economy**: what your factories earn, and whether a finished good is worth making compared with its raw material
+- **Economy**: whether to sell a good now or place an order, a diary of coins in and out (with an API key), what your factories earn, and whether a finished good is worth making compared with its raw material
 - **Trainer** (in Economy): which training card or trait earns most for an employee you describe
 - **Flipping** (in Gear): whether a piece you found in the market is worth buying, and which pieces have sold too cheaply
 - **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave
@@ -65,9 +65,9 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `inventory.fetchCurrentEquipment` | Your equipped gear and ammo, for the cost of a hit, and what league rivals wear |
 | `company.getCompanies`, `company.getById` | Your factories |
 | `itemTrading.getPrices` | Market prices |
-| `tradingOrder.getTopOrders` | The best offer for scraps |
+| `tradingOrder.getTopOrders` | The best offer for scraps, and the open orders for a good you want to sell |
 | `gameConfig.getGameConfig` | Recipes |
-| `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, recent case openings, and your own records of gear won, bought, crafted, sold and scrapped, and of scraps sold |
+| `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, recent case openings, and your own records of gear won, bought, crafted, sold and scrapped, and of scraps sold, your coins in and out by day, and the latest trades of a good you want to sell |
 
 All of them are in the [official API documentation](https://api2.warera.io/docs/). The app reads the limit the game reports with each answer. It sends up to four requests a second while most of the allowance is unused, slows down after that, and always leaves the last 20 for the game itself. It never asks for the same thing twice in one round. All of it is done by one worker, in `Worker.java`, and the screens only show what it saved. While the app is open it does a round every minute and a half, reading only what is due. About every 15 minutes, if you allow it in Settings, it also loads slowly while closed: one request every two seconds for at most eight minutes, leaving at least half the allowance unused. Tapping a battle, or the simulator button, opens a link in your browser.
 

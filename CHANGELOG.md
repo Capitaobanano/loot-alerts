@@ -1,5 +1,12 @@
 # Changes
 
+## 5.5 (31 December 2026)
+
+- New in Economy: "Sell now or wait". Pick a good and type how many you have. The app reads the open orders and shows what you would get now, what a sell order would bring instead, how much is already offered at that price, and which of the two it suggests. Works without an API key. With one, it also shows how much all players trade a day and the least time an order would take.
+- New in Economy: "Money diary" shows your coins in and out for today, yesterday, 7 days or 30 days: gear, each good, wages, donations and tips. Tap a good to see how many you sold and bought and the average price. It needs the optional API key. After the first time it reads only what is new.
+- The flip tracker now looks twice as far back, for players who trade a lot.
+- Long record lists are now read slowly, so they never hold up what you tap.
+
 ## 5.4 (31 December 2026)
 
 - Battle alerts no longer look at a round only once. From your chosen time before it could close, the app looks again about every 5 minutes and tells you once, when a prize first comes within your hits. During quiet hours it does not look.

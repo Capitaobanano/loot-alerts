@@ -291,6 +291,20 @@ final class Worker {
     private static void withKey(Context c, Core core, String user, long started) throws Exception {
         SharedPreferences p = Scanner.prefs(c), g = Scanner.log(c);
         long now = System.currentTimeMillis();
+        JSONObject money = Scanner.json(g, "diary:" + user);
+        if (p.getBoolean("moneyWanted", false) || now - money.optLong("tried") > (inFront() ? 10 : 60) * Scanner.MIN) {
+            p.edit().putBoolean("moneyWanted", false).apply();
+            doing = "Reading your money records";
+            tell();
+            JSONObject o;
+            try {
+                List<JSONObject> all = new ArrayList<JSONObject>();
+                boolean whole = core.moneyRecords(user, Core.diarySince(money), 30, all);
+                o = Core.addMoney(money, all, user, whole, now);
+            } catch (Exception e) { serious(e); o = money.put("bad", "Could not read your money records: " + why(e)); }
+            synchronized (Scanner.LOG) { g.edit().putString("diary:" + user, o.put("tried", now).toString()).apply(); }
+            tell();
+        }
         JSONObject past = Scanner.json(g, "past:" + user);
         if (p.getBoolean("pastWanted", false) || past.optInt("tryVer") < 4 || now - past.optLong("at") > 3 * 60 * Scanner.MIN && now - past.optLong("tried") > 30 * Scanner.MIN) {
             p.edit().putBoolean("pastWanted", false).apply();
@@ -301,7 +315,7 @@ final class Worker {
                 List<JSONObject> all = new ArrayList<JSONObject>();
                 boolean whole = true;
                 int bare = 0;
-                for (String type : Core.GEAR_RECORDS) whole &= core.records(user, type, 10, all);
+                for (String type : Core.GEAR_RECORDS) whole &= core.records(user, type, 20, all);
                 for (JSONObject t : all) if (t.optString("transactionType").matches("craftItem|dismantleItem") && Core.gearIn(t).isEmpty()) bare++;
                 o = new JSONObject().put("at", now).put("items", Core.stillOwned(all, user)).put("n", all.size()).put("bare", bare).put("cut", !whole);
                 boolean every = core.scrapSales(user, 5, all);
@@ -329,6 +343,27 @@ final class Worker {
             if (!sale(p, core, code, mine.contains(code), now)) return;
         }
     }
+    // ---- the order book, read at once when it is asked for, beside whatever round is running ----
+    static volatile boolean booking;
+    static volatile String badBook = "";
+    static void book(final Context c, final String code) {
+        if (booking) return;
+        booking = true; badBook = "";
+        final SharedPreferences p = Scanner.prefs(c);
+        new Thread(new Runnable() { public void run() {
+            try {
+                Scanner.useKey(p);
+                Core core = new Core(Core.patient(Core.NET, null));
+                long now = System.currentTimeMillis();
+                Core.Book b = core.book(code, now);
+                if (p.contains("apiKey") && !Core.keyRefused) try { core.pace(b, now); } catch (Exception e) { b.perDay = 0; } // only the waiting time is missing then
+                p.edit().putString("book", b.save().toString()).apply();
+            } catch (Exception e) { badBook = "Could not read the market: " + why(e); }
+            booking = false;
+            tell();
+        } }).start();
+    }
+
     /** Whether a piece was chosen in the deal checker during the last day. */
     private static boolean checking(SharedPreferences p, long now) { return Core.isGear(p.getString("dealCode", "")) && now - p.getLong("dealAt", 0) < Core.DAY; }
 

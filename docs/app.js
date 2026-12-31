@@ -1254,10 +1254,17 @@ best=i;
 if((best>=0)){have.remove$1(best);
 }return (best>=0);
 }
+static async breathe$0(){try{(await $L.Thread.sleep$1(Core._rest));
+}
+catch($e6){$e6=$J.ex($e6);if($e6 instanceof $L.InterruptedException){let e=$e6;{throw new $L.IOException().$c("Stopped");
+}
+}else throw $e6;}
+}
 async records$4(userId,type,pages,out){return (await this.records$5(userId,type,null,pages,out));
 }
 async records$5(userId,type,code,pages,out){let cur=null;
-for(let page=0;(page<pages);page++){let in$=new $L.JSONObject().$c().put$2("limit",100).put$2("transactionType",type);
+for(let page=0;(page<pages);page++){if((page>0)){(await Core.breathe$0());
+}let in$=new $L.JSONObject().$c().put$2("limit",100).put$2("transactionType",type);
 if((userId!==null)){in$.put$2("userId",userId);
 }if((code!==null)){in$=new $L.JSONObject().$c().put$2("limit",100).put$2("itemCode",code).put$2("transactionType",type);
 }if(((code!==null)&&(userId!==null))){in$.put$2("userId",userId);
@@ -1272,6 +1279,171 @@ if(!t.has$1("transactionType")){t.put$2("transactionType",type);
 if(((((cur===null)||$S.isEmpty$0(cur))||(items===null))||(items.length$0()===0))){return true;
 }}
 return false;
+}
+async book$2(code,now){let d=(await this.call$2("tradingOrder.getTopOrders",new $L.JSONObject().$c().put$2("itemCode",code).put$2("limit",100)));
+let b=new Core$Book().$c$0();
+b._code=code;
+b._at=now;
+b._moreBuy=Core.levels$3(d.optJSONArray$1("buyOrders"),b._buy,true);
+b._moreSell=Core.levels$3(d.optJSONArray$1("sellOrders"),b._sell,false);
+return b;
+}
+static levels$3(orders,out,highFirst){for(let i=0;((orders!==null)&&(i<orders.length$0()));i++){let o=orders.optJSONObject$1(i);
+let price=((o===null)?0:o.optDouble$2("price",0));
+let n=((o===null)?0:o.optDouble$2("quantity",0));
+if((!((price>0))||!((n>0)))){continue;
+}let at=null;
+for(let l of out){if(($L.Math.abs$1((l[0]-price))<(0.001/10))){at=l;
+}}if((at===null)){out.add$1([price,n]);
+}else {at[1]=(at[1]+n);
+}}
+$L.Collections.sort$2(out,new (class extends $L.Object {
+compare$2(p,q){return (highFirst?$L.Double.compare$2(q[0],p[0]):$L.Double.compare$2(p[0],q[0]));
+}
+})().$c());
+return ((orders!==null)&&(orders.length$0()>=100));
+}
+async pace$2(b,now){let items=((await this.call$2("transaction.getPaginatedTransactions",new $L.JSONObject().$c().put$2("limit",100).put$2("itemCode",b._code).put$2("transactionType","trading")))).optJSONArray$1("items");
+let n=0;
+let oldest=now;
+for(let i=0;((items!==null)&&(i<items.length$0()));i++){let o=items.optJSONObject$1(i);
+let t=((o===null)?0:Core.parseTime$1(o.optString$1("createdAt")));
+if((t<=0)){continue;
+}n=(n+o.optDouble$2("quantity",0));
+oldest=$L.Math.min$2(oldest,t);
+}
+if((n<=0)){return;
+}b._over=$L.Math.max$2((1/60),(((now-oldest))/3600000));
+b._perDay=((n/b._over)*24);
+}
+static sellNow$2(b,amount){let s=new Core$Sale().$c$0();
+for(let l of b._buy){let n=$L.Math.min$2((amount-s._sold),l[1]);
+if(!((n>0))){break;
+}s._sold=(s._sold+n);
+s._now=(s._now+(n*l[0]));
+s._last=l[0];
+}
+let bid=b.bid$0();
+let ask=b.ask$0();
+if((ask>0)){s._first=((ask-bid)>(1.5*0.001));
+s._price=(s._first?(ask-0.001):ask);
+s._ahead=(s._first?0:b._sell.get$1(0)[1]);
+s._order=(s._sold*s._price);
+if((b._perDay>0)){s._days=(((s._ahead+amount))/b._perDay);
+}}
+s._does=((s._sold<=0)?2:(((ask<=0)||(s.part$0()<(((s._days>1)?0.03:0.01))))?1:2));
+return s;
+}
+async moneyRecords$4(userId,since,pages,out){let cur=null;
+let types=new $L.JSONArray().$c();
+for(let t of Core._PAYS){types.put$1(t);
+}for(let page=0;(page<pages);page++){if((page>0)){(await Core.breathe$0());
+}let in$=new $L.JSONObject().$c().put$2("limit",100).put$2("userId",userId).put$2("transactionType",types);
+if((cur!==null)){in$.put$2("cursor",cur);
+}let d=(await this.call$2("transaction.getPaginatedTransactions",in$));
+let items=d.optJSONArray$1("items");
+let there=false;
+for(let i=0;((items!==null)&&(i<items.length$0()));i++){let t=items.optJSONObject$1(i);
+if((t===null)){continue;
+}if((Core.parseTime$1(t.optString$1("createdAt"))<since)){there=true;
+}else {out.add$1(t);
+}}
+cur=(d.isNull$1("nextCursor")?null:d.optString$2("nextCursor",null));
+if(((((there||(cur===null))||$S.isEmpty$0(cur))||(items===null))||(items.length$0()===0))){return true;
+}}
+return false;
+}
+static diarySince$1(diary){return ((diary.optLong$1("last")<=0)?0:(diary.optLong$1("last")-600000));
+}
+static ours$2(t,side){return ((!t.isNull$1((side+"MuId"))||!t.isNull$1((side+"CountryId")))||!t.isNull$1((side+"PartyId")));
+}
+static moneyKind$1(t){let type=t.optString$1("transactionType");
+return ($S.equals$1(type,"trading")?t.optString$2("itemCode","other"):($S.equals$1(type,"itemMarket")?"gear":($S.isEmpty$0(type)?"other":type)));
+}
+static dayOf$1(t){return new $L.SimpleDateFormat().$c("yyyy-MM-dd",$L.Locale.ENGLISH).format$1(new $L.Date().$c(t));
+}
+static addMoney$5(diary,records,userId,whole,now){let days=((diary.optJSONObject$1("days")===null)?new $L.JSONObject().$c():diary.getJSONObject$1("days"));
+let seen=new $L.HashSet().$c();
+let times=new $L.HashMap().$c();
+let ids=diary.optJSONArray$1("ids");
+let last=diary.optLong$1("last");
+let since=Core.diarySince$1(diary);
+let from=diary.optLong$1("from");
+let oldest=now;
+for(let i=0;((ids!==null)&&(i<ids.length$0()));i++){seen.add$1(ids.getJSONArray$1(i).getString$1(0));
+}let fresh=new $L.ArrayList().$c();
+for(let t of records){let at=Core.parseTime$1(t.optString$1("createdAt"));
+if(((at<=0)||(at<since))){continue;
+}oldest=$L.Math.min$2(oldest,at);
+let id=t.optString$1("_id");
+if(($S.isEmpty$0(id)||seen.add$1(id))){fresh.add$1(t);
+}}
+if(!whole){from=oldest;
+if((last>0)){let day=Core.dayOf$1(oldest);
+let old=new $L.ArrayList().$c();
+let it=days.keys$0();
+while(it.hasNext$0()){let k=it.next$0();
+if(($S.compareTo$1(k,day)<0)){old.add$1(k);
+}}
+for(let k of old){days.remove$1(k);
+}}
+}
+let odd=diary.optInt$1("odd");
+let near=new $L.JSONArray().$c();
+for(let t of fresh){last=$L.Math.max$2(last,Core.parseTime$1(t.optString$1("createdAt")));
+}for(let t of fresh){let at=Core.parseTime$1(t.optString$1("createdAt"));
+if(((at>=(last-600000))&&!$S.isEmpty$0(t.optString$1("_id")))){near.put$1(new $L.JSONArray().$c().put$1(t.optString$1("_id")).put$1(at));
+}let in$=$S.equals$1(userId,t.optString$1("sellerId"));
+let paid=$S.equals$1(userId,t.optString$1("buyerId"));
+if(((in$&&Core.ours$2(t,"seller"))||(paid&&Core.ours$2(t,"buyer")))){continue;
+}let money=t.optDouble$2("money",0);
+let n=t.optDouble$2("quantity",1);
+if(((in$&&paid)||(t.has$1("money")&&(money===0)))){continue;
+}if(((!in$&&!paid)||!((money>0)))){odd++;
+continue;
+}
+let day=Core.dayOf$1(at);
+let kind=Core.moneyKind$1(t);
+if(!days.has$1(day)){days.put$2(day,new $L.JSONObject().$c());
+}let d=days.getJSONObject$1(day);
+let a=((d.optJSONArray$1(kind)===null)?new $L.JSONArray().$c("[0,0,0,0]"):d.getJSONArray$1(kind));
+d.put$2(kind,a.put$2((in$?0:1),(a.getDouble$1((in$?0:1))+money)).put$2((in$?2:3),(a.getDouble$1((in$?2:3))+n)));
+}
+for(let i=0;((ids!==null)&&(i<ids.length$0()));i++){if((ids.getJSONArray$1(i).getLong$1(1)>=(last-600000))){near.put$1(ids.getJSONArray$1(i));
+}}let end=Core.dayOf$1((now-(62*86400000)));
+let gone=new $L.ArrayList().$c();
+let it=days.keys$0();
+while(it.hasNext$0()){let k=it.next$0();
+if(($S.compareTo$1(k,end)<0)){gone.add$1(k);
+}}
+for(let k of gone){days.remove$1(k);
+}return new $L.JSONObject().$c().put$2("days",days).put$2("last",last).put$2("ids",near).put$2("from",from).put$2("odd",odd).put$2("at",now);
+}
+static flows$4(diary,skip,days,noon){let all=new $L.HashMap().$c();
+let out=new $L.ArrayList().$c();
+let o=diary.optJSONObject$1("days");
+for(let i=skip;((o!==null)&&(i<(skip+days)));i++){let d=o.optJSONObject$1(Core.dayOf$1((noon-(i*86400000))));
+if((d===null)){continue;
+}let it=d.keys$0();
+while(it.hasNext$0()){let k=it.next$0();
+let a=d.optJSONArray$1(k);
+let f=all.get$1(k);
+if((f===null)){f=new Core$Flow().$c$0();
+f._kind=k;
+all.put$2(k,f);
+out.add$1(f);
+}
+f._in=(f._in+a.optDouble$1(0));
+f._out=(f._out+a.optDouble$1(1));
+f._sold=(f._sold+a.optDouble$1(2));
+f._bought=(f._bought+a.optDouble$1(3));
+}
+}
+$L.Collections.sort$2(out,new (class extends $L.Object {
+compare$2(p,q){return $L.Double.compare$2($L.Math.abs$1(q.net$0()),$L.Math.abs$1(p.net$0()));
+}
+})().$c());
+return out;
 }
 static caseOdds$1(records){let out=new $L.JSONObject().$c();
 for(let t of records){let text=t.toString$0();
@@ -1765,9 +1937,9 @@ if((b!==null)){p._bars[i]=[b.getDouble$1(0),b.getDouble$1(1),b.getDouble$1(2)];
 }}
 return p;
 }
-catch($e6){$e6=$J.ex($e6);if($e6 instanceof $L.Exception){let e=$e6;{return null;
+catch($e7){$e7=$J.ex($e7);if($e7 instanceof $L.Exception){let e=$e7;{return null;
 }
-}else throw $e6;}
+}else throw $e7;}
 }
 }
 class Core$Progress extends $L.Object {
@@ -1878,6 +2050,51 @@ return this;}
 gain$0(){return ((this._does===0)?0:$L.Math.abs$1((this._sold-this._scrapped)));
 }
 }
+class Core$Book extends $L.Object {
+constructor(){super();this._code="";this._at=0;this._perDay=0;this._over=0;this._buy=new $L.ArrayList().$c();this._sell=new $L.ArrayList().$c();this._moreBuy=false;this._moreSell=false;}
+$c$0(){super.$c();
+return this;}
+bid$0(){return (this._buy.isEmpty$0()?0:this._buy.get$1(0)[0]);
+}
+ask$0(){return (this._sell.isEmpty$0()?0:this._sell.get$1(0)[0]);
+}
+save$0(){let o=new $L.JSONObject().$c().put$2("i",this._code).put$2("at",this._at).put$2("day",this._perDay).put$2("over",this._over).put$2("mb",this._moreBuy).put$2("ms",this._moreSell);
+return o.put$2("b",Core$Book.rows$1(this._buy)).put$2("s",Core$Book.rows$1(this._sell));
+}
+static rows$1(l){let a=new $L.JSONArray().$c();
+for(let r of l){a.put$1(new $L.JSONArray().$c().put$1(r[0]).put$1(r[1]));
+}return a;
+}
+static load$1(o){let b=new Core$Book().$c$0();
+b._code=o.optString$1("i");
+b._at=o.optLong$1("at");
+b._perDay=o.optDouble$2("day",0);
+b._over=o.optDouble$2("over",0);
+b._moreBuy=o.optBoolean$1("mb");
+b._moreSell=o.optBoolean$1("ms");
+Core$Book.fill$2(b._buy,o.optJSONArray$1("b"));
+Core$Book.fill$2(b._sell,o.optJSONArray$1("s"));
+return b;
+}
+static fill$2(l,a){for(let i=0;((a!==null)&&(i<a.length$0()));i++){l.add$1([a.optJSONArray$1(i).optDouble$1(0),a.optJSONArray$1(i).optDouble$1(1)]);
+}}
+}
+class Core$Sale extends $L.Object {
+constructor(){super();this._sold=0;this._now=0;this._last=0;this._price=0;this._order=0;this._ahead=0;this._first=false;this._days=0;this._does=0;}
+$c$0(){super.$c();
+return this;}
+gain$0(){return (this._order-this._now);
+}
+part$0(){return ((this._now<=0)?0:(this.gain$0()/this._now));
+}
+}
+class Core$Flow extends $L.Object {
+constructor(){super();this._kind=null;this._in=0;this._out=0;this._sold=0;this._bought=0;}
+$c$0(){super.$c();
+return this;}
+net$0(){return (this._in-this._out);
+}
+}
 class Core$Rival extends $L.Object {
 constructor(){super();this._id=null;this._name=null;this._p=null;this._week=0;this._pace=0;this._at=0;this._gear=null;this._me=false;}
 $c$0(){super.$c();
@@ -1893,9 +2110,9 @@ $c$0(){super.$c();
 return this;}
 header$2(c,name$){try{return $L.Long.parseLong$1($S.trim$0(c.getHeaderField$1(name$)));
 }
-catch($e7){$e7=$J.ex($e7);if($e7 instanceof $L.Exception){let e=$e7;{return (-1);
+catch($e8){$e8=$J.ex($e8);if($e8 instanceof $L.Exception){let e=$e8;{return (-1);
 }
-}else throw $e7;}
+}else throw $e8;}
 }
 async gently$1(url){return (await this.get$2(url,true));
 }
@@ -2041,9 +2258,9 @@ static sales$1(p){if(!p.contains$1("apiKey")){return new $L.JSONObject().$c();
 let r=Scanner._salesRead;
 if(((r===null)||!$S.equals$1(r._text,text))){try{r=new Scanner$Read().$c$2(text,new $L.JSONObject().$c(text));
 }
-catch($e8){$e8=$J.ex($e8);if($e8 instanceof $L.JSONException){let e=$e8;{return new $L.JSONObject().$c();
+catch($e9){$e9=$J.ex($e9);if($e9 instanceof $L.JSONException){let e=$e9;{return new $L.JSONObject().$c();
 }
-}else throw $e8;}
+}else throw $e9;}
 Scanner._salesRead=r;
 }
 return r._json;
@@ -2082,15 +2299,15 @@ of$1(code){return Scanner.worth$2(p,code);
 }
 static json$2(p,key){try{return new $L.JSONObject().$c(p.getString$2(key,"{}"));
 }
-catch($e9){$e9=$J.ex($e9);if($e9 instanceof $L.JSONException){let e=$e9;{return new $L.JSONObject().$c();
+catch($e10){$e10=$J.ex($e10);if($e10 instanceof $L.JSONException){let e=$e10;{return new $L.JSONObject().$c();
 }
-}else throw $e9;}
+}else throw $e10;}
 }
 static list$2(p,key){try{return new $L.JSONArray().$c(p.getString$2(key,"[]"));
 }
-catch($e10){$e10=$J.ex($e10);if($e10 instanceof $L.JSONException){let e=$e10;{return new $L.JSONArray().$c();
+catch($e11){$e11=$J.ex($e11);if($e11 instanceof $L.JSONException){let e=$e11;{return new $L.JSONArray().$c();
 }
-}else throw $e10;}
+}else throw $e11;}
 }
 static price$2(p,code){return Scanner.json$2(p,"goods").optDouble$2(code,0);
 }
@@ -2129,7 +2346,7 @@ for(let b of battles){list.put$1(new $L.JSONObject().$c().put$2("t",((b._attacke
 static own$3(c,core,user){let p=Scanner.prefs$1(c);
 let fought=Scanner.fought$1(p);
 return new (class extends $L.Object {
-async damage$1(battleId){{const $o11=Scanner._OWN,$k11=await $J.enter($o11);try{let now=$L.System.currentTimeMillis$0();
+async damage$1(battleId){{const $o12=Scanner._OWN,$k12=await $J.enter($o12);try{let now=$L.System.currentTimeMillis$0();
 let o=Scanner.json$2(p,"own");
 if(((!$S.equals$1(user,o.optString$1("user"))||(o.optDouble$2("fought",(-2))!==fought))||((now-o.optLong$1("at"))>(60*60000)))){o=new $L.JSONObject().$c().put$2("user",user).put$2("fought",fought).put$2("at",now).put$2("b",new $L.JSONObject().$c());
 }let b=o.getJSONObject$1("b");
@@ -2141,7 +2358,7 @@ p.edit$0().putString$2("own",o.toString$0()).apply$0();
 if((v>0)){Scanner.noteFight$4(c,user,battleId,f);
 }return v;
 }
-finally{$J.exit($o11,$k11);}}
+finally{$J.exit($o12,$k12);}}
 }
 })().$c();
 }
@@ -2231,8 +2448,8 @@ let mine=Scanner.list$2(g,("items:"+user));
 for(let i=(mine.length$0()-1);(i>=0);i--){out.add$1(mine.getJSONObject$1(i).put$2("from","added"));
 }for(let o of found){if(!gone.has$1(o.getString$1("k"))){out.add$1(o);
 }}}
-catch($e12){$e12=$J.ex($e12);if($e12 instanceof $L.JSONException){let ignored=$e12;{}
-}else throw $e12;}
+catch($e13){$e13=$J.ex($e13);if($e13 instanceof $L.JSONException){let ignored=$e13;{}
+}else throw $e13;}
 return out;
 }
 static addGear$4(c,code,condition,stats){let key=("items:"+Scanner.prefs$1(c).getString$2("userId",""));
@@ -2240,8 +2457,8 @@ static addGear$4(c,code,condition,stats){let key=("items:"+Scanner.prefs$1(c).ge
 a.put$1(new $L.JSONObject().$c().put$2("k",((("m"+$L.System.currentTimeMillis$0())+"/")+a.length$0())).put$2("i",code).put$2("s",condition).put$2("st",stats));
 Scanner.log$1(c).edit$0().putString$2(key,a.toString$0()).apply$0();
 }
-catch($e13){$e13=$J.ex($e13);if($e13 instanceof $L.JSONException){let ignored=$e13;{}
-}else throw $e13;}
+catch($e14){$e14=$J.ex($e14);if($e14 instanceof $L.JSONException){let ignored=$e14;{}
+}else throw $e14;}
 }
 }
 static dropGear$2(c,item){let user=Scanner.prefs$1(c).getString$2("userId","");
@@ -2252,8 +2469,8 @@ for(let i=0;(i<a.length$0());i++){if(!$S.equals$1(a.getJSONObject$1(i).getString
 }
 else {Scanner.log$1(c).edit$0().putString$2(("gone:"+user),Scanner.json$2(Scanner.log$1(c),("gone:"+user)).put$2(item.getString$1("k"),1).toString$0()).apply$0();
 }}
-catch($e14){$e14=$J.ex($e14);if($e14 instanceof $L.JSONException){let ignored=$e14;{}
-}else throw $e14;}
+catch($e15){$e15=$J.ex($e15);if($e15 instanceof $L.JSONException){let ignored=$e15;{}
+}else throw $e15;}
 }
 }
 static language$1(p){Lang._pt=(p.getInt$2("language",($S.equals$1("pt",$L.Locale.getDefault$0().getLanguage$0())?1:0))===1);
@@ -2280,9 +2497,9 @@ static async readFoes$4(p,core,now,always){if(((always||!p.contains$1("foes"))||
 let bad=Core.foes$1(lands);
 p.edit$0().putString$2("foes",bad.toString$0()).putLong$2("foesAt",now).putString$2("countries",new $L.JSONObject().$c(Core.names$1$JSONArray(lands)).toString$0()).putLong$2("countriesAt",now).apply$0();
 }
-catch($e15){$e15=$J.ex($e15);if($e15 instanceof $L.Exception){let e=$e15;{if((always||!p.contains$1("foes"))){throw e;
+catch($e16){$e16=$J.ex($e16);if($e16 instanceof $L.Exception){let e=$e16;{if((always||!p.contains$1("foes"))){throw e;
 }}
-}else throw $e15;}
+}else throw $e16;}
 }Scanner.foes$1(p);
 }
 static async readHitters$4(p,core,now,always){if(((Core._enemies!==null)&&((always||((now-p.getLong$2("hittersAt",0))>43200000))))){p.edit$0().putString$2("hitters",(await core.hitters$2(Core._enemies,Scanner.json$2(p,"hitters"))).toString$0()).putLong$2("hittersAt",now).apply$0();
@@ -2294,8 +2511,8 @@ let now=new $L.JSONArray().$c();
 for(let i=$L.Math.max$2(0,(was.length$0()-19));(i<was.length$0());i++){if(!$S.equals$1(id,was.getJSONObject$1(i).optString$1("id"))){now.put$1(was.getJSONObject$1(i));
 }}p.edit$0().putString$2("outsider",now.put$1(new $L.JSONObject().$c().put$2("id",id).put$2("name",name$).put$2("country",country).put$2("at",$L.System.currentTimeMillis$0())).toString$0()).apply$0();
 }
-catch($e16){$e16=$J.ex($e16);if($e16 instanceof $L.JSONException){let ignored=$e16;{}
-}else throw $e16;}
+catch($e17){$e17=$J.ex($e17);if($e17 instanceof $L.JSONException){let ignored=$e17;{}
+}else throw $e17;}
 }
 static async welcomeNow$1(c){try{let a=Scanner.list$2(Scanner.prefs$1(c),"outsider");
 let core=new Core().$c$1(Core._NET);
@@ -2306,9 +2523,9 @@ let fresh=((now-Scanner.prefs$1(c).getLong$2("foesAt",0))>(10*60000));
 for(let i=0;(i<a.length$0());i++){if(!(await core.player$2(a.getJSONObject$1(i).getString$1("id"),$L.System.currentTimeMillis$0())).welcome$0()){return false;
 }}return true;
 }
-catch($e17){$e17=$J.ex($e17);if($e17 instanceof $L.Exception){let e=$e17;{return false;
+catch($e18){$e18=$J.ex($e18);if($e18 instanceof $L.Exception){let e=$e18;{return false;
 }
-}else throw $e17;}
+}else throw $e18;}
 }
 static become$3(p,id,name$){p.edit$0().putString$2("userId",id).putString$2("name",name$).remove$1("player").remove$1("alerted").remove$1("looked").remove$1("list").remove$1("snipes").remove$1("reads").remove$1("snipesAt").remove$1("factories").remove$1("factoriesAt").remove$1("own").remove$1("holds").remove$1("watched").remove$1("toldFull").remove$1("worn").remove$1("wornAt").remove$1("pools").putBoolean$2("pastWanted",true).apply$0();
 }
@@ -2330,8 +2547,8 @@ known=true;
 o.remove$1("lost");
 Scanner.saveLeague$2(c,o.put$2("rivals",keep).put$2("ask",ask));
 }
-catch($e18){$e18=$J.ex($e18);if($e18 instanceof $L.JSONException){let ignored=$e18;{}
-}else throw $e18;}
+catch($e19){$e19=$J.ex($e19);if($e19 instanceof $L.JSONException){let ignored=$e19;{}
+}else throw $e19;}
 }
 }
 static group$3(c,me,now){let out=new $L.ArrayList().$c();
@@ -2393,8 +2610,8 @@ static key$1(pool){return (pool._whole?("b"+pool._battle._id):("r"+pool._battle.
 static async seen$5(c,pool,user,depth,own){let p=Scanner.prefs$1(c);
 for(let e of pool._ranking){if($S.equals$1(e._user,user)){try{(await own.damage$1(pool._battle._id));
 }
-catch($e19){$e19=$J.ex($e19);if($e19 instanceof $L.IOException){let ignored=$e19;{}
-}else throw $e19;}
+catch($e20){$e20=$J.ex($e20);if($e20 instanceof $L.IOException){let ignored=$e20;{}
+}else throw $e20;}
 break;
 }
 }let k=Scanner.key$1(pool);
@@ -2588,9 +2805,9 @@ finally{if(wl.isHeld$0()){wl.release$0();
 static any$1(c){let p=Scanner.prefs$1(c);
 return (((((Scanner.on$1(c)||p.getBoolean$2("slip",true))||(p.getBoolean$2("league",true)&&(Scanner.league$1(c).optJSONArray$1("rivals")!==null)))||p.getBoolean$2("barsFull",true))||p.getBoolean$2("storageFull",true))||Scanner.watchesPrices$1(p));
 }
-static async scan$4(c,core,battles,now){{const $o20=Scanner._LOCK,$k20=await $J.enter($o20);try{(await Scanner.scanNow$4(c,core,battles,now));
+static async scan$4(c,core,battles,now){{const $o21=Scanner._LOCK,$k21=await $J.enter($o21);try{(await Scanner.scanNow$4(c,core,battles,now));
 }
-finally{$J.exit($o20,$k20);}}
+finally{$J.exit($o21,$k21);}}
 }
 static async scanNow$4(c,core,battles,now){let p=Scanner.prefs$1(c);
 if(p.contains$1("outsider")){return;
@@ -2607,9 +2824,9 @@ if(Scanner.any$1(c)){Scanner.schedule$2(c,(now+(5*60000)));
 let me=Scanner.player$1(p);
 if(((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())||((now-me._at)>60000))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
 }
-catch($e21){$e21=$J.ex($e21);if($e21 instanceof $L.Exception){let e=$e21;{if((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())){throw e;
+catch($e22){$e22=$J.ex($e22);if($e22 instanceof $L.Exception){let e=$e22;{if((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())){throw e;
 }}
-}else throw $e21;}
+}else throw $e22;}
 }if(!me.welcome$0()){if(Scanner.any$1(c)){Scanner.schedule$2(c,(now+(60*60000)));
 }return;
 }
@@ -2633,10 +2850,10 @@ if(open$){next=$L.Math.min$2(next,(now+300000));
 }if((alert&&(($L.System.currentTimeMillis$0()-started)<30000))){try{prizes=Core.prizes$5((await core.ranking$5(b,false,user,minRarity,own)),user,minRarity,max,false);
 if(b._battleMayEnd){prizes.addAll$1(Core.prizes$5((await core.ranking$5(b,true,user,minRarity,own)),user,minRarity,max,true));
 }}
-catch($e22){$e22=$J.ex($e22);if($e22 instanceof $L.Exception){let e=$e22;{failed++;
+catch($e23){$e23=$J.ex($e23);if($e23 instanceof $L.Exception){let e=$e23;{failed++;
 next=$L.Math.min$2(next,(now+(3*60000)));
 }
-}else throw $e22;}
+}else throw $e23;}
 }
 else if(alert){next=$L.Math.min$2(next,(now+(2*60000)));
 }if((prizes!==null)){if(!prizes.isEmpty$0()){Scanner.notifyBattle$4(c,b,prizes,me);
@@ -2654,27 +2871,27 @@ while(it.hasNext$0()){if(((now-looked.optLong$1(it.next$0()))>(60*60000))){it.re
 }}p.edit$0().putString$2("alerted",alerted.toString$0()).putString$2("looked",looked.toString$0()).apply$0();
 if(p.getBoolean$2("slip",true)){try{next=$L.Math.min$2(next,(await Scanner.watch$6(c,core,battles,user,now,(started+45000))));
 }
-catch($e23){$e23=$J.ex($e23);if($e23 instanceof $L.Exception){let e=$e23;{failed++;
+catch($e24){$e24=$J.ex($e24);if($e24 instanceof $L.Exception){let e=$e24;{failed++;
 next=$L.Math.min$2(next,(now+(3*60000)));
 }
-}else throw $e23;}
-}try{next=$L.Math.min$2(next,(await Scanner.fullSoon$4(c,core,user,now)));
-}
-catch($e24){$e24=$J.ex($e24);if($e24 instanceof $L.Exception){let e=$e24;{failed++;
-}
 }else throw $e24;}
-if(Scanner.watchesPrices$1(p)){try{if(((now-p.getLong$2("goodsAt",0))>(15*60000))){p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).apply$0();
-}Scanner.priceAlerts$2(c,now);
+}try{next=$L.Math.min$2(next,(await Scanner.fullSoon$4(c,core,user,now)));
 }
 catch($e25){$e25=$J.ex($e25);if($e25 instanceof $L.Exception){let e=$e25;{failed++;
 }
 }else throw $e25;}
-}status$=((((battles.size$0()+" battles checked at ")+Scanner.time$1(now))+(((failed>0)?((". "+failed)+" could not be read, retrying soon"):"")))+(((found>0)?((". "+found)+(((found===1)?" alert sent":" alerts sent"))):"")));
+if(Scanner.watchesPrices$1(p)){try{if(((now-p.getLong$2("goodsAt",0))>(15*60000))){p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).apply$0();
+}Scanner.priceAlerts$2(c,now);
 }
-catch($e26){$e26=$J.ex($e26);if($e26 instanceof $L.Exception){let e=$e26;{next=(now+(5*60000));
-status$=((("Check failed at "+Scanner.time$1(now))+": ")+(((e.getMessage$0()===null)?"no connection":e.getMessage$0())));
+catch($e26){$e26=$J.ex($e26);if($e26 instanceof $L.Exception){let e=$e26;{failed++;
 }
 }else throw $e26;}
+}status$=((((battles.size$0()+" battles checked at ")+Scanner.time$1(now))+(((failed>0)?((". "+failed)+" could not be read, retrying soon"):"")))+(((found>0)?((". "+found)+(((found===1)?" alert sent":" alerts sent"))):"")));
+}
+catch($e27){$e27=$J.ex($e27);if($e27 instanceof $L.Exception){let e=$e27;{next=(now+(5*60000));
+status$=((("Check failed at "+Scanner.time$1(now))+": ")+(((e.getMessage$0()===null)?"no connection":e.getMessage$0())));
+}
+}else throw $e27;}
 p.edit$0().putString$2("status",status$).apply$0();
 if(Scanner.any$1(c)){Scanner.schedule$2(c,$L.Math.max$2(next,($L.System.currentTimeMillis$0()+60000)));
 }}
@@ -2682,9 +2899,9 @@ static growth$1(c){return c.getSharedPreferences$2("growth",0);
 }
 static history$1(c){try{return new $L.JSONArray().$c(Scanner.growth$1(c).getString$2(Scanner.prefs$1(c).getString$2("userId",""),"[]"));
 }
-catch($e27){$e27=$J.ex($e27);if($e27 instanceof $L.JSONException){let e=$e27;{return new $L.JSONArray().$c();
+catch($e28){$e28=$J.ex($e28);if($e28 instanceof $L.JSONException){let e=$e28;{return new $L.JSONArray().$c();
 }
-}else throw $e27;}
+}else throw $e28;}
 }
 static player$1(p){Scanner.foes$1(p);
 return Core$Player.load$1(p.getString$2("player",""));
@@ -2736,17 +2953,17 @@ let add=$L.NotificationManager.getMethod$2("createNotificationChannel",[k]);
 add.invoke$2(Scanner.manager$1(c),[ch]);
 add.invoke$2(Scanner.manager$1(c),[k.getConstructor$1([$L.String,$L.CharSequence,$L.int]).newInstance$1(["other",Lang.tr$1("Bars, storage and prices"),3])]);
 }
-catch($e28){$e28=$J.ex($e28);if($e28 instanceof $L.Exception){let e=$e28;{throw new $L.IllegalStateException().$c(e);
+catch($e29){$e29=$J.ex($e29);if($e29 instanceof $L.Exception){let e=$e29;{throw new $L.IllegalStateException().$c(e);
 }
-}else throw $e28;}
+}else throw $e29;}
 }
 static manager$1(c){return c.getSystemService$1("notification");
 }
 static builder$2(c,channel){try{return $L.Notification$Builder.getConstructor$1([$L.Context,$L.String]).newInstance$1([c,channel]);
 }
-catch($e29){$e29=$J.ex($e29);if($e29 instanceof $L.Exception){let e=$e29;{throw new $L.IllegalStateException().$c(e);
+catch($e30){$e30=$J.ex($e30);if($e30 instanceof $L.Exception){let e=$e30;{throw new $L.IllegalStateException().$c(e);
 }
-}else throw $e29;}
+}else throw $e30;}
 }
 static notifyBattle$4(c,b,prizes,me){let first=prizes.get$1(0);
 let mins=$L.Math.max$2(1,$J.div(((b._closesAt-$L.System.currentTimeMillis$0())),60000));
@@ -2765,8 +2982,8 @@ let pi=$L.PendingIntent.getActivity$4(c,id,open$,(134217728|67108864));
 let n=Scanner.builder$2(c,channel).setSmallIcon$1(2130837505).setColor$1((-1001909)).setContentTitle$1(title).setContentText$1(text).setStyle$1(new $L.Notification$BigTextStyle().$c().bigText$1(((text+"\n")+more))).setContentIntent$1(pi).setAutoCancel$1(true).setCategory$1("reminder");
 try{$L.Notification$Builder.getMethod$2("setTimeoutAfter",[$L.long]).invoke$2(n,[ttl]);
 }
-catch($e30){$e30=$J.ex($e30);if($e30 instanceof $L.Exception){let ignored=$e30;{}
-}else throw $e30;}
+catch($e31){$e31=$J.ex($e31);if($e31 instanceof $L.Exception){let ignored=$e31;{}
+}else throw $e31;}
 Scanner.manager$1(c).notify$2(id,n.build$0());
 }
 static alarm$1(c){return $L.PendingIntent.getBroadcast$4(c,1,new $L.Intent().$c(c,$L.AlarmReceiver),(134217728|67108864));
@@ -2775,9 +2992,9 @@ static schedule$2(c,at){Scanner.prefs$1(c).edit$0().putLong$2("next",at).apply$0
 let am=c.getSystemService$1("alarm");
 try{am.setExactAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
 }
-catch($e31){$e31=$J.ex($e31);if($e31 instanceof $L.SecurityException){let e=$e31;{am.setAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
+catch($e32){$e32=$J.ex($e32);if($e32 instanceof $L.SecurityException){let e=$e32;{am.setAndAllowWhileIdle$3(0,at,Scanner.alarm$1(c));
 }
-}else throw $e31;}
+}else throw $e32;}
 }
 static start$1(c){Scanner.backup$1(c);
 Scanner.schedule$2(c,($L.System.currentTimeMillis$0()+5000));
@@ -3046,7 +3263,7 @@ static wake$1(hard){{if(hard){Worker._strict=true;
 }
 static async rounds$1(c){while(true){let look=false;
 let rest=false;
-{const $o32=Worker._BELL,$k32=await $J.enter($o32);try{if(!Worker.inFront$0()){Worker._front=null;
+{const $o33=Worker._BELL,$k33=await $J.enter($o33);try{if(!Worker.inFront$0()){Worker._front=null;
 return;
 }
 if((Worker._again||(Worker.restLeft$0()===0))){Worker._again=false;
@@ -3054,24 +3271,24 @@ if((Worker._again||(Worker.restLeft$0()===0))){Worker._again=false;
 }else {rest=true;
 try{(await $J.wait(Worker._BELL,(Worker.restLeft$0()+1)));
 }
-catch($e33){$e33=$J.ex($e33);if($e33 instanceof $L.InterruptedException){let e=$e33;{Worker._front=null;
+catch($e34){$e34=$J.ex($e34);if($e34 instanceof $L.InterruptedException){let e=$e34;{Worker._front=null;
 return;
 }
-}else throw $e33;}
+}else throw $e34;}
 }
 Worker._back=false;
 }
-finally{$J.exit($o32,$k32);}}
+finally{$J.exit($o33,$k33);}}
 if((rest||(look&&!(await Worker.fought$1(c))))){continue;
 }Worker._done=$L.System.currentTimeMillis$0();
-try{{const $o34=Worker._ROUND,$k34=await $J.enter($o34);try{(await Worker.round$1(c));
+try{{const $o35=Worker._ROUND,$k35=await $J.enter($o35);try{(await Worker.round$1(c));
 }
-finally{$J.exit($o34,$k34);}}
+finally{$J.exit($o35,$k35);}}
 }
-catch($e35){$e35=$J.ex($e35);if($e35 instanceof $L.RuntimeException){let e=$e35;{Worker._doing="";
+catch($e36){$e36=$J.ex($e36);if($e36 instanceof $L.RuntimeException){let e=$e36;{Worker._doing="";
 Worker._done=$L.System.currentTimeMillis$0();
 }
-}else throw $e35;}
+}else throw $e36;}
 }
 }
 static async fought$1(c){let p=Scanner.prefs$1(c);
@@ -3087,16 +3304,16 @@ if((me._fought===before)){return false;
 }p.edit$0().remove$1("wornAt").apply$0();
 return true;
 }
-catch($e36){$e36=$J.ex($e36);if($e36 instanceof $L.Exception){let e=$e36;{return false;
+catch($e37){$e37=$J.ex($e37);if($e37 instanceof $L.Exception){let e=$e37;{return false;
 }
-}else throw $e36;}
+}else throw $e37;}
 }
 static async background$1(c){Worker._stop=false;
-{const $o37=Worker._ROUND,$k37=await $J.enter($o37);try{if((((Worker._stop||Worker.inFront$0())||(Scanner.loading$1(Scanner.prefs$1(c))===0))||(Worker.restLeft$0()>0))){return;
+{const $o38=Worker._ROUND,$k38=await $J.enter($o38);try{if((((Worker._stop||Worker.inFront$0())||(Scanner.loading$1(Scanner.prefs$1(c))===0))||(Worker.restLeft$0()>0))){return;
 }Worker._again=false;
 (await Worker.round$1(c));
 }
-finally{$J.exit($o37,$k37);}}
+finally{$J.exit($o38,$k38);}}
 }
 static stopBackground$0(){Worker._stop=true;
 }
@@ -3108,9 +3325,9 @@ async get$1(url){while(true){if(Worker.inFront$0()){return (await quick.get$1(ur
 }if(Worker._stop){throw new Worker$Stopped().$c$0();
 }try{return (await Core._NET.gently$1(url));
 }
-catch($e38){$e38=$J.ex($e38);if($e38 instanceof Core$LimitReached){let e=$e38;{if(!Worker.inFront$0()){throw e;
+catch($e39){$e39=$J.ex($e39);if($e39 instanceof Core$LimitReached){let e=$e39;{if(!Worker.inFront$0()){throw e;
 }}
-}else throw $e38;}
+}else throw $e39;}
 }
 }
 })().$c());
@@ -3150,35 +3367,35 @@ try{if((Core._enemies===null)){(await Scanner.readFoes$4(p,core,now,false));
 let fought=((me===null)?(-1):me._fought);
 if(((((me===null)||!$S.equals$1(user,me._id))||!me.welcome$0())||Worker.due$5(me._at,now,hard,45,60))){try{me=(await Scanner.refreshPlayer$4(c,core,user,now));
 }
-catch($e39){$e39=$J.ex($e39);if($e39 instanceof $L.Exception){let e=$e39;{Worker.serious$1(e);
+catch($e40){$e40=$J.ex($e40);if($e40 instanceof $L.Exception){let e=$e40;{Worker.serious$1(e);
 }
-}else throw $e39;}
+}else throw $e40;}
 }if(((me!==null)&&!me.welcome$0())){Worker.shut$1(c);
 return;
 }
 if(Worker.due$5(p.getLong$2("goodsAt",0),now,hard,300,900)){try{p.edit$0().putString$2("goods",(await core.prices$0()).toString$0()).putLong$2("goodsAt",now).remove$1("badGoods").apply$0();
 }
-catch($e40){$e40=$J.ex($e40);if($e40 instanceof $L.Exception){let e=$e40;{Worker.serious$1(e);
+catch($e41){$e41=$J.ex($e41);if($e41 instanceof $L.Exception){let e=$e41;{Worker.serious$1(e);
 p.edit$0().putString$2("badGoods",("Could not load prices: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e40;}
-}if(Worker.due$5(p.getLong$2("scrapBidAt",0),now,hard,300,3600)){try{p.edit$0().putFloat$2("scrapBid",(await core.bid$1("scraps"))).putLong$2("scrapBidAt",now).apply$0();
-}
-catch($e41){$e41=$J.ex($e41);if($e41 instanceof $L.Exception){let e=$e41;{Worker.serious$1(e);
-}
 }else throw $e41;}
-}if((((me!==null)&&(me._fought!==fought))||Worker.due$5(p.getLong$2("wornAt",0),now,hard,180,1800))){try{p.edit$0().putString$2("worn",(await core.worn$1(user)).toString$0()).putLong$2("wornAt",now).apply$0();
+}if(Worker.due$5(p.getLong$2("scrapBidAt",0),now,hard,300,3600)){try{p.edit$0().putFloat$2("scrapBid",(await core.bid$1("scraps"))).putLong$2("scrapBidAt",now).apply$0();
 }
 catch($e42){$e42=$J.ex($e42);if($e42 instanceof $L.Exception){let e=$e42;{Worker.serious$1(e);
 }
 }else throw $e42;}
-}Worker.tell$0();
-try{(await Scanner.readFoes$4(p,core,now,false));
-(await Scanner.readHitters$4(p,core,now,false));
+}if((((me!==null)&&(me._fought!==fought))||Worker.due$5(p.getLong$2("wornAt",0),now,hard,180,1800))){try{p.edit$0().putString$2("worn",(await core.worn$1(user)).toString$0()).putLong$2("wornAt",now).apply$0();
 }
 catch($e43){$e43=$J.ex($e43);if($e43 instanceof $L.Exception){let e=$e43;{Worker.serious$1(e);
 }
 }else throw $e43;}
+}Worker.tell$0();
+try{(await Scanner.readFoes$4(p,core,now,false));
+(await Scanner.readHitters$4(p,core,now,false));
+}
+catch($e44){$e44=$J.ex($e44);if($e44 instanceof $L.Exception){let e=$e44;{Worker.serious$1(e);
+}
+}else throw $e44;}
 if(((me!==null)&&me.refused$0())){Worker.shut$1(c);
 return;
 }
@@ -3198,32 +3415,32 @@ let within=p.getInt$2("filterCloses",60);
 let bad=(await lists.read$8(c,core,user,read,(((within===0)||Worker.inFront$0())?within:$L.Math.max$2(within,90)),hard,started,progress));
 p.edit$0().putString$2("badSnipes",bad).apply$0();
 }
-catch($e44){$e44=$J.ex($e44);if($e44 instanceof $L.Exception){let e=$e44;{Worker.serious$1(e);
+catch($e45){$e45=$J.ex($e45);if($e45 instanceof $L.Exception){let e=$e45;{Worker.serious$1(e);
 p.edit$0().putString$2("badSnipes",("Could not load the prizes: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e44;}
+}else throw $e45;}
 Worker._doing="Updating";
 Worker.tell$0();
 now=$L.System.currentTimeMillis$0();
 if((!Worker.enough$1(started)&&Worker.due$5(p.getLong$2("recipesAt",0),now,false,86400,86400))){try{p.edit$0().putString$2("recipes",(await core.recipes$0()).toString$0()).putLong$2("recipesAt",now).apply$0();
 }
-catch($e45){$e45=$J.ex($e45);if($e45 instanceof $L.Exception){let e=$e45;{Worker.serious$1(e);
+catch($e46){$e46=$J.ex($e46);if($e46 instanceof $L.Exception){let e=$e46;{Worker.serious$1(e);
 p.edit$0().putString$2("badGoods",("Could not load recipes: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e45;}
+}else throw $e46;}
 }if((!Worker.enough$1(started)&&Worker.due$5(p.getLong$2("factoriesAt",0),now,hard,600,3600))){try{p.edit$0().putString$2("factories",(await core.factories$2(user,now)).toString$0()).putLong$2("factoriesAt",now).remove$1("badFactories").apply$0();
 }
-catch($e46){$e46=$J.ex($e46);if($e46 instanceof $L.Exception){let e=$e46;{Worker.serious$1(e);
+catch($e47){$e47=$J.ex($e47);if($e47 instanceof $L.Exception){let e=$e47;{Worker.serious$1(e);
 p.edit$0().putString$2("badFactories",("Could not load your factories: "+Worker.why$1(e))).apply$0();
 }
-}else throw $e46;}
+}else throw $e47;}
 }Worker.tell$0();
 if(((battles!==null)&&!Worker.enough$1(started))){(await Scanner.scan$4(c,core,battles,read));
 try{(await Scanner.followFights$5(c,core,user,battles,$L.System.currentTimeMillis$0()));
 }
-catch($e47){$e47=$J.ex($e47);if($e47 instanceof $L.Exception){let e=$e47;{Worker.serious$1(e);
+catch($e48){$e48=$J.ex($e48);if($e48 instanceof $L.Exception){let e=$e48;{Worker.serious$1(e);
 }
-}else throw $e47;}
+}else throw $e48;}
 Worker.tell$0();
 }
 if((!first&&!Worker.enough$1(started))){(await Worker.league$4(c,core,me,hard));
@@ -3231,13 +3448,13 @@ if((!first&&!Worker.enough$1(started))){(await Worker.league$4(c,core,me,hard));
 }Worker._cut=Worker.enough$1(started);
 said=("Last loaded at "+Scanner.time$1($L.System.currentTimeMillis$0()));
 }
-catch($e48){$e48=$J.ex($e48);if($e48 instanceof Worker$Stopped){let e=$e48;{Worker._cut=true;
+catch($e49){$e49=$J.ex($e49);if($e49 instanceof Worker$Stopped){let e=$e49;{Worker._cut=true;
 said=(("Paused at "+Scanner.time$1($L.System.currentTimeMillis$0()))+" because the phone stopped it");
 }
-}else if($e48 instanceof $L.Exception){let e=$e48;{Worker._cut=!Worker.inFront$0();
+}else if($e49 instanceof $L.Exception){let e=$e49;{Worker._cut=!Worker.inFront$0();
 said=((("Stopped at "+Scanner.time$1($L.System.currentTimeMillis$0()))+": ")+Worker.why$1(e));
 }
-}else throw $e48;}
+}else throw $e49;}
 Worker._done=(Worker._cut?0:$L.System.currentTimeMillis$0());
 Worker._doing="";
 if(!opened){let today=new $L.SimpleDateFormat().$c("yyyy-MM-dd",$L.Locale.ENGLISH).format$1(new $L.Date().$c(started));
@@ -3267,12 +3484,12 @@ for(let i=0;(i<ask.length$0());i++){let r=null;
 try{r=(await core.rival$1(ask.getString$1(i)));
 if((r===null)){lost.put$1(ask.getString$1(i));
 }}
-catch($e49){$e49=$J.ex($e49);if($e49 instanceof Core$NotFound){let e=$e49;{lost.put$1(ask.getString$1(i));
+catch($e50){$e50=$J.ex($e50);if($e50 instanceof Core$NotFound){let e=$e50;{lost.put$1(ask.getString$1(i));
 }
-}else if($e49 instanceof $L.Exception){let e=$e49;{Worker.serious$1(e);
+}else if($e50 instanceof $L.Exception){let e=$e50;{Worker.serious$1(e);
 later.put$1(ask.getString$1(i));
 }
-}else throw $e49;}
+}else throw $e50;}
 let twice=((r!==null)&&$S.equals$1(r[0],me._id));
 for(let j=0;((r!==null)&&(j<rivals.length$0()));j++){twice=!!(twice|$S.equals$1(rivals.getJSONObject$1(j).getString$1("id"),r[0]));
 }if(((r!==null)&&!twice)){rivals.put$1(new $L.JSONObject().$c().put$2("id",r[0]).put$2("name",r[1]));
@@ -3295,9 +3512,9 @@ try{let r=(await core.player$2(id,now));
 d.put$2("p",r.save$0()).put$2("week",r._week).put$2("at",now).put$2("r",Core.addWeekReading$3(d.optJSONArray$1("r"),r._week,now));
 if((gear||!d.has$1("gear"))){d.put$2("gear",(await core.worn$1(id)));
 }}
-catch($e50){$e50=$J.ex($e50);if($e50 instanceof $L.Exception){let e=$e50;{Worker.serious$1(e);
+catch($e51){$e51=$J.ex($e51);if($e51 instanceof $L.Exception){let e=$e51;{Worker.serious$1(e);
 }
-}else throw $e50;}
+}else throw $e51;}
 next.put$2(id,d);
 }
 {let a=Scanner.league$1(c);
@@ -3310,6 +3527,23 @@ Worker.tell$0();
 static async withKey$4(c,core,user,started){let p=Scanner.prefs$1(c);
 let g=Scanner.log$1(c);
 let now=$L.System.currentTimeMillis$0();
+let money=Scanner.json$2(g,("diary:"+user));
+if((p.getBoolean$2("moneyWanted",false)||((now-money.optLong$1("tried"))>(((Worker.inFront$0()?10:60))*60000)))){p.edit$0().putBoolean$2("moneyWanted",false).apply$0();
+Worker._doing="Reading your money records";
+Worker.tell$0();
+let o;
+try{let all=new $L.ArrayList().$c();
+let whole=(await core.moneyRecords$4(user,Core.diarySince$1(money),30,all));
+o=Core.addMoney$5(money,all,user,whole,now);
+}
+catch($e52){$e52=$J.ex($e52);if($e52 instanceof $L.Exception){let e=$e52;{Worker.serious$1(e);
+o=money.put$2("bad",("Could not read your money records: "+Worker.why$1(e)));
+}
+}else throw $e52;}
+{g.edit$0().putString$2(("diary:"+user),o.put$2("tried",now).toString$0()).apply$0();
+}
+Worker.tell$0();
+}
 let past=Scanner.json$2(g,("past:"+user));
 if(((p.getBoolean$2("pastWanted",false)||(past.optInt$1("tryVer")<4))||(((now-past.optLong$1("at"))>(Math.imul(3,60)*60000))&&((now-past.optLong$1("tried"))>(30*60000))))){p.edit$0().putBoolean$2("pastWanted",false).apply$0();
 Worker._doing="Reading your gear records";
@@ -3318,7 +3552,7 @@ let o;
 try{let all=new $L.ArrayList().$c();
 let whole=true;
 let bare=0;
-for(let type of Core._GEAR_RECORDS){whole=!!(whole&(await core.records$4(user,type,10,all)));
+for(let type of Core._GEAR_RECORDS){whole=!!(whole&(await core.records$4(user,type,20,all)));
 }for(let t of all){if(($S.matches$1(t.optString$1("transactionType"),"craftItem|dismantleItem")&&Core.gearIn$1(t).isEmpty$0())){bare++;
 }}o=new $L.JSONObject().$c().put$2("at",now).put$2("items",Core.stillOwned$2(all,user)).put$2("n",all.size$0()).put$2("bare",bare).put$2("cut",!whole);
 let every=(await core.scrapSales$3(user,5,all));
@@ -3326,10 +3560,10 @@ let flips=Core.flips$2(all,user).put$2("at",now).put$2("cut",(!whole||!every)).t
 {g.edit$0().putString$2(("flips:"+user),flips).apply$0();
 }
 }
-catch($e51){$e51=$J.ex($e51);if($e51 instanceof $L.Exception){let e=$e51;{Worker.serious$1(e);
+catch($e53){$e53=$J.ex($e53);if($e53 instanceof $L.Exception){let e=$e53;{Worker.serious$1(e);
 o=past.put$2("bad",("Could not read your records: "+Worker.why$1(e)));
 }
-}else throw $e51;}
+}else throw $e53;}
 {g.edit$0().putString$2(("past:"+user),o.put$2("tried",now).put$2("tryVer",4).toString$0()).apply$0();
 }
 Worker.tell$0();
@@ -3338,9 +3572,9 @@ if((!Worker.enough$1(started)&&((now-p.getLong$2("caseOddsAt",0))>(Math.imul(24,
 (await core.records$4(null,"openCase",3,some));
 p.edit$0().putString$2("caseOdds",Core.caseOdds$1(some).toString$0()).putLong$2("caseOddsAt",now).apply$0();
 }
-catch($e52){$e52=$J.ex($e52);if($e52 instanceof $L.Exception){let e=$e52;{Worker.serious$1(e);
+catch($e54){$e54=$J.ex($e54);if($e54 instanceof $L.Exception){let e=$e54;{Worker.serious$1(e);
 }
-}else throw $e52;}
+}else throw $e54;}
 }let codes=new $L.LinkedHashSet().$c();
 if(Worker.checking$2(p,now)){codes.add$1(p.getString$2("dealCode",""));
 }for(let o of Scanner.gear$1(c)){if(Core.comparable$1(o)){codes.add$1(o.optString$1("i"));
@@ -3352,6 +3586,30 @@ for(let i=0;(i<rows.length$0());i++){codes.add$1(rows.optJSONObject$1(i).optStri
 }if(!(await Worker.sale$5(p,core,code,mine.contains$1(code),now))){return;
 }}
 }
+static book$2(c,code){if(Worker._booking){return;
+}Worker._booking=true;
+Worker._badBook="";
+let p=Scanner.prefs$1(c);
+new $L.Thread().$c(new (class extends $L.Object {
+async run$0(){try{Scanner.useKey$1(p);
+let core=new Core().$c$1(Core.patient$2(Core._NET,null));
+let now=$L.System.currentTimeMillis$0();
+let b=(await core.book$2(code,now));
+if((p.contains$1("apiKey")&&!Core._keyRefused)){try{(await core.pace$2(b,now));
+}
+catch($e55){$e55=$J.ex($e55);if($e55 instanceof $L.Exception){let e=$e55;{b._perDay=0;
+}
+}else throw $e55;}
+}p.edit$0().putString$2("book",b.save$0().toString$0()).apply$0();
+}
+catch($e56){$e56=$J.ex($e56);if($e56 instanceof $L.Exception){let e=$e56;{Worker._badBook=("Could not read the market: "+Worker.why$1(e));
+}
+}else throw $e56;}
+Worker._booking=false;
+Worker.tell$0();
+}
+})().$c()).start$0();
+}
 static checking$2(p,now){return (Core.isGear$1(p.getString$2("dealCode",""))&&((now-p.getLong$2("dealAt",0))<86400000));
 }
 static async sale$5(p,core,code,deep,now){let saved=Scanner.json$2(p,"sales");
@@ -3361,10 +3619,10 @@ if(((((one!==null)&&(one.optInt$1("ver")>=3))&&((!deep||one.optBoolean$1("deep")
 let v;
 try{v=(await core.sales$3(code,(deep?((Core.slot$1(code)===0)?4:2):1),now));
 }
-catch($e53){$e53=$J.ex($e53);if($e53 instanceof $L.Exception){let e=$e53;{Worker.serious$1(e);
+catch($e57){$e57=$J.ex($e57);if($e57 instanceof $L.Exception){let e=$e57;{Worker.serious$1(e);
 return false;
 }
-}else throw $e53;}
+}else throw $e57;}
 p.edit$0().putString$2("sales",saved.put$2(code,new $L.JSONObject().$c().put$2("v",v._price).put$2("d",v._perDay).put$2("p",v._points).put$2("at",now).put$2("ver",3).put$2("deep",deep).put$2("b",Core.bargains$5(code,v._points,v._times,Scanner.scrapNow$1(p),now))).toString$0()).apply$0();
 Worker.tell$0();
 return true;
@@ -3427,11 +3685,11 @@ continue;
 }
 try{if(!(await this.sameDamage$3(pool,fought,own))){need.add$1(pool);
 }}
-catch($e54){$e54=$J.ex($e54);if($e54 instanceof Worker$Stopped){let e=$e54;{throw e;
+catch($e58){$e58=$J.ex($e58);if($e58 instanceof Worker$Stopped){let e=$e58;{throw e;
 }
-}else if($e54 instanceof $L.IOException){let e=$e54;{need.add$1(pool);
+}else if($e58 instanceof $L.IOException){let e=$e58;{need.add$1(pool);
 }
-}else throw $e54;}
+}else throw $e58;}
 }
 let failed=0;
 let shown=$L.System.currentTimeMillis$0();
@@ -3439,16 +3697,16 @@ try{for(let i=0;(i<need.size$0());i++){if(Worker.enough$1(started)){return "";
 }let pool=need.get$1(i);
 try{pool._ranking=(await core.ranking$5(pool._battle,pool._whole,user,rarity,own));
 }
-catch($e55){$e55=$J.ex($e55);if($e55 instanceof Worker$Stopped){let e=$e55;{throw e;
+catch($e59){$e59=$J.ex($e59);if($e59 instanceof Worker$Stopped){let e=$e59;{throw e;
 }
-}else if($e55 instanceof Core$LimitReached){let e=$e55;{if(!Worker.inFront$0()){throw e;
+}else if($e59 instanceof Core$LimitReached){let e=$e59;{if(!Worker.inFront$0()){throw e;
 }failed++;
 pool._failed=true;
 }
-}else if($e55 instanceof $L.IOException){let e=$e55;{failed++;
+}else if($e59 instanceof $L.IOException){let e=$e59;{failed++;
 pool._failed=true;
 }
-}else throw $e55;}
+}else throw $e59;}
 if(!pool._failed){(await Scanner.seen$5(c,pool,user,rarity,own));
 let l=new $L.ArrayList().$c();
 Worker.addRows$4(l,pool,user,rarity);
@@ -3657,7 +3915,7 @@ constructor(){super();const self$1=this;this._clock=new $L.Handler().$c();this._
 run$0(){self$1.render$0();
 self$1._clock.postDelayed$2(this,30000);
 }
-})().$c();this._pages=$J.arr([MainActivity._TABS.length],null);this._tabs=$J.arr([MainActivity._TABS.length],null);this._choices=new $L.ArrayList().$c();this._opened=new $L.HashSet().$c();this._list=null;this._battery=null;this._snipes=null;this._goods=null;this._planBox=null;this._factories=null;this._crafting=null;this._tiles=null;this._gearList=null;this._cases=null;this._priceList=null;this._logBox=null;this._holding=null;this._leagueBox=null;this._leagueNote=null;this._trainBox=null;this._flipBox=null;this._dealBox=null;this._floorBox=null;this._missedBox=null;this._scroll=null;this._chart=null;this._current=0;this._drawn=0;this._waiting=false;this._status=null;this._strip=null;this._keyState=null;this._graphNote=null;this._loadState=null;this._playerName=null;this._maxNote=null;this._max=null;this._alertPrice=null;this._addStat=null;this._addCrit=null;this._rivals=null;this._leagueLevel=null;this._dealStat=null;this._dealCrit=null;this._dealAsk=null;this._pastedNote="";this._check=null;this._leaving=false;this._picked=new $L.HashSet().$c();}
+})().$c();this._pages=$J.arr([MainActivity._TABS.length],null);this._tabs=$J.arr([MainActivity._TABS.length],null);this._choices=new $L.ArrayList().$c();this._opened=new $L.HashSet().$c();this._list=null;this._battery=null;this._snipes=null;this._goods=null;this._planBox=null;this._factories=null;this._crafting=null;this._tiles=null;this._gearList=null;this._cases=null;this._priceList=null;this._logBox=null;this._holding=null;this._leagueBox=null;this._leagueNote=null;this._trainBox=null;this._sellBox=null;this._diaryBox=null;this._flipBox=null;this._dealBox=null;this._floorBox=null;this._missedBox=null;this._scroll=null;this._chart=null;this._current=0;this._drawn=0;this._waiting=false;this._status=null;this._strip=null;this._keyState=null;this._graphNote=null;this._loadState=null;this._playerName=null;this._maxNote=null;this._max=null;this._alertPrice=null;this._addStat=null;this._addCrit=null;this._rivals=null;this._leagueLevel=null;this._dealStat=null;this._dealCrit=null;this._dealAsk=null;this._pastedNote="";this._check=null;this._leaving=false;this._sellAmount=null;this._asked=0;this._picked=new $L.HashSet().$c();}
 $c$0(){super.$c();
 return this;}
 dp$1(v){return $L.Math.round$1((v*this.getResources$0().getDisplayMetrics$0().density));
@@ -3747,8 +4005,8 @@ onTextChanged$4(s,a,b,c){}
 afterTextChanged$1(s){let v=0;
 try{v=$L.Integer.parseInt$1($S.trim$0(s.toString$0()));
 }
-catch($e56){$e56=$J.ex($e56);if($e56 instanceof $L.NumberFormatException){let ignored=$e56;{}
-}else throw $e56;}
+catch($e60){$e60=$J.ex($e60);if($e60 instanceof $L.NumberFormatException){let ignored=$e60;{}
+}else throw $e60;}
 got.changed$1(v);
 }
 })().$c());
@@ -3901,6 +4159,8 @@ this._pages[1].addView$1(this._list);
 this.buildLeague$1(p);
 this.buildGear$1(p);
 this.buildGrowth$0();
+this.buildSell$1(p);
+this.buildDiary$1(p);
 this._factories=this.column$0();
 this._goods=this.column$0();
 this._pages[5].addView$1(this._factories);
@@ -4066,8 +4326,8 @@ return;
 let link="https://app.warera.io";
 try{link=new $L.JSONArray().$c(p.getString$2("list","[]")).getJSONObject$1(0).getString$1("l");
 }
-catch($e57){$e57=$J.ex($e57);if($e57 instanceof $L.JSONException){let ignored=$e57;{}
-}else throw $e57;}
+catch($e61){$e61=$J.ex($e61);if($e61 instanceof $L.JSONException){let ignored=$e61;{}
+}else throw $e61;}
 Scanner.show$8(c,"closing",7,"Test alert","Tap to open the battle that closes next","Real alerts name the prize and the damage needed.",link,(10*60000));
 }
 })().$c());
@@ -4112,11 +4372,11 @@ if(Core._keyRefused){throw new Core$KeyNeeded().$c$0();
 }p.edit$0().putString$2("apiKey",k).putBoolean$2("pastWanted",true).apply$0();
 said=null;
 }
-catch($e58){$e58=$J.ex($e58);if($e58 instanceof Core$KeyNeeded){let e=$e58;{said="The game refused this key, so it was not saved.";
+catch($e62){$e62=$J.ex($e62);if($e62 instanceof Core$KeyNeeded){let e=$e62;{said="The game refused this key, so it was not saved.";
 }
-}else if($e58 instanceof $L.Exception){let e=$e58;{said="Could not test the key, so it was not saved. Check your connection and try again.";
+}else if($e62 instanceof $L.Exception){let e=$e62;{said="Could not test the key, so it was not saved. Check your connection and try again.";
 }
-}else throw $e58;}
+}else throw $e62;}
 Scanner.useKey$1(p);
 let message=said;
 self$1.runOnUiThread$1(new (class extends $L.Object {
@@ -4181,9 +4441,9 @@ openCopy$0(){this.ask$2(new $L.Intent().$c("android.intent.action.OPEN_DOCUMENT"
 }
 ask$2(i,what){try{this.startActivityForResult$2(i.addCategory$1("android.intent.category.OPENABLE"),what);
 }
-catch($e59){$e59=$J.ex($e59);if($e59 instanceof $L.ActivityNotFoundException){let e=$e59;{this.say$1("This phone has no app for choosing files");
+catch($e63){$e63=$J.ex($e63);if($e63 instanceof $L.ActivityNotFoundException){let e=$e63;{this.say$1("This phone has no app for choosing files");
 }
-}else throw $e59;}
+}else throw $e63;}
 }
 say$1(s){$L.Toast.makeText$3(this,Lang.tr$1(s),1).show$0();
 }
@@ -4207,19 +4467,19 @@ finally{in$.close$0();
 this.useCopy$1(all.toString$1("UTF-8"));
 }
 }
-catch($e60){$e60=$J.ex($e60);if($e60 instanceof $L.Exception){let e=$e60;{this.say$1(((what===21)?"The copy could not be saved there. Try another folder.":"That file could not be read."));
+catch($e64){$e64=$J.ex($e64);if($e64 instanceof $L.Exception){let e=$e64;{this.say$1(((what===21)?"The copy could not be saved there. Try another folder.":"That file could not be read."));
 }
-}else throw $e60;}
+}else throw $e64;}
 }
 copyText$0(){return Copy.make$2(this,$L.System.currentTimeMillis$0()).toString$0();
 }
 useCopy$1(text){const self$1=this;let o;
 try{o=Copy.read$1(text);
 }
-catch($e61){$e61=$J.ex($e61);if($e61 instanceof $L.JSONException){let e=$e61;{this.say$1("That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json.");
+catch($e65){$e65=$J.ex($e65);if($e65 instanceof $L.JSONException){let e=$e65;{this.say$1("That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json.");
 return;
 }
-}else throw $e61;}
+}else throw $e65;}
 let growth=o.optJSONArray$1("growth");
 let fights=o.optJSONObject$1("fights");
 let mine=Scanner.prefs$1(this).getString$2("userId","");
@@ -4231,9 +4491,9 @@ onClick$2(d,w){self$1.takeCopy$1(o);
 }
 takeCopy$1(o){try{Copy.use$3(this,o,$L.System.currentTimeMillis$0());
 }
-catch($e62){$e62=$J.ex($e62);if($e62 instanceof $L.JSONException){let e=$e62;{this.say$1("Part of that copy is damaged, so not all of it was taken.");
+catch($e66){$e66=$J.ex($e66);if($e66 instanceof $L.JSONException){let e=$e66;{this.say$1("Part of that copy is damaged, so not all of it was taken.");
 }
-}else throw $e62;}
+}else throw $e66;}
 this._max.setText$1($L.String.valueOf$1(Scanner.prefs$1(this).getInt$2("hits",5)));
 this.recreate$0();
 }
@@ -4255,9 +4515,9 @@ appSettings$0(){this.open$1(new $L.Intent().$c("android.settings.APPLICATION_DET
 }
 open$1(i){try{this.startActivity$1(i);
 }
-catch($e63){$e63=$J.ex($e63);if($e63 instanceof $L.ActivityNotFoundException){let e=$e63;{this.say$1("No app can open this");
+catch($e67){$e67=$J.ex($e67);if($e67 instanceof $L.ActivityNotFoundException){let e=$e67;{this.say$1("No app can open this");
 }
-}else throw $e63;}
+}else throw $e67;}
 }
 opens$1(link){const self$1=this;return new (class extends $L.Object {
 onClick$1(v){self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(link)));
@@ -4268,9 +4528,9 @@ save$0(){let p=Scanner.prefs$1(this);
 let m;
 try{m=$L.Math.max$2(1,$L.Math.min$2(999,$L.Integer.parseInt$1($S.trim$0(this._max.getText$0().toString$0()))));
 }
-catch($e64){$e64=$J.ex($e64);if($e64 instanceof $L.NumberFormatException){let e=$e64;{m=5;
+catch($e68){$e68=$J.ex($e68);if($e68 instanceof $L.NumberFormatException){let e=$e68;{m=5;
 }
-}else throw $e64;}
+}else throw $e68;}
 if((m!==p.getInt$2("hits",5))){p.edit$0().putInt$2("hits",m).apply$0();
 this.settingsChanged$0();
 }
@@ -4300,8 +4560,8 @@ try{let core=new Core().$c$1(Core._NET);
 (await Scanner.readFoes$4(Scanner.prefs$1(self$1),core,$L.System.currentTimeMillis$0(),false));
 got=(await core.findPlayers$1(name$));
 }
-catch($e65){$e65=$J.ex($e65);if($e65 instanceof $L.Exception){let ignored=$e65;{}
-}else throw $e65;}
+catch($e69){$e69=$J.ex($e69);if($e69 instanceof $L.Exception){let ignored=$e69;{}
+}else throw $e69;}
 let found=got;
 self$1.runOnUiThread$1(new (class extends $L.Object {
 run$0(){if((self$1.isFinishing$0()||self$1.isDestroyed$0())){return;
@@ -4396,7 +4656,9 @@ this.renderCrafting$1(p);
 else if((this._current===4)){this.renderGrowth$1(p);
 this.renderLog$1(p);
 }
-else if((this._current===5)){this.renderFactories$1(p);
+else if((this._current===5)){this.renderSell$1(p);
+this.renderDiary$1(p);
+this.renderFactories$1(p);
 this.renderTrainer$1(p);
 this.renderPriceAlerts$1(p);
 this.renderGoods$1(p);
@@ -4481,9 +4743,9 @@ if(((((left<((-2)*60000))||(Core.rarity$1(o.getString$1("i"))<rarity))||(((withi
 }else {far.add$1(o);
 }}
 }
-catch($e66){$e66=$J.ex($e66);if($e66 instanceof $L.JSONException){let e=$e66;{return;
+catch($e70){$e70=$J.ex($e70);if($e70 instanceof $L.JSONException){let e=$e70;{return;
 }
-}else throw $e66;}
+}else throw $e70;}
 let order=new (class extends $L.Object {
 compare$2(x,y){if((sort===2)){return $L.Long.compare$2(x.optLong$1("c"),y.optLong$1("c"));
 }if((sort===0)){let k=$L.Double.compare$2((Scanner.gain$3(p,y,holds)/me.hitsFor$1(y.optLong$1("d"))),(Scanner.gain$3(p,x,holds)/me.hitsFor$1(x.optLong$1("d"))));
@@ -4510,9 +4772,9 @@ for(let i=0;(i<pools.length$0());i++){let h=holds.optJSONObject$1(pools.optJSONO
 if(((h===null)||!h.has$1("t"))){continue;
 }try{h.put$2("c",pools.optJSONObject$1(i).optLong$1("c"));
 }
-catch($e67){$e67=$J.ex($e67);if($e67 instanceof $L.JSONException){let e=$e67;{continue;
+catch($e71){$e71=$J.ex($e71);if($e71 instanceof $L.JSONException){let e=$e71;{continue;
 }
-}else throw $e67;}
+}else throw $e71;}
 if((h.optLong$1("c")>(now-(10*60000)))){all.add$1(h);
 }}
 if(all.isEmpty$0()){return;
@@ -4746,8 +5008,8 @@ box.addView$1(r);
 }
 if(first){this.note$3(box,"Battles appear here once they are loaded.",(-7102284));
 }}
-catch($e68){$e68=$J.ex($e68);if($e68 instanceof $L.JSONException){let ignored=$e68;{}
-}else throw $e68;}
+catch($e72){$e72=$J.ex($e72);if($e72 instanceof $L.JSONException){let ignored=$e72;{}
+}else throw $e72;}
 this.note$3(this._list,"The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.",(-7102284));
 }
 buildLeague$1(p){const self$1=this;this._leagueBox=this.column$0();
@@ -4992,10 +5254,10 @@ let stats=new $L.JSONArray().$c();
 try{stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addStat.getText$0().toString$0())));
 if((slot===0)){stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addCrit.getText$0().toString$0())));
 }}
-catch($e69){$e69=$J.ex($e69);if($e69 instanceof $L.NumberFormatException){let e=$e69;{self$1.say$1(((slot===0)?"Type its attack and crit first":"Type its stat first"));
+catch($e73){$e73=$J.ex($e73);if($e73 instanceof $L.NumberFormatException){let e=$e73;{self$1.say$1(((slot===0)?"Type its attack and crit first":"Type its stat first"));
 return;
 }
-}else throw $e69;}
+}else throw $e73;}
 Scanner.addGear$4(self$1,Core.pieces$1(p.getInt$2("addRarity",3))[slot],100,stats);
 self$1._addStat.setText$1("");
 self$1._addCrit.setText$1("");
@@ -5163,9 +5425,9 @@ box.addView$2(this.button$2("Open this piece in the market",new (class extends $
 onClick$1(v){chosen.run$0();
 try{self$1.startActivity$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(("https://app.warera.io/market/equipments?item="+MainActivity.dealCode$1(p)))));
 }
-catch($e70){$e70=$J.ex($e70);if($e70 instanceof $L.ActivityNotFoundException){let e=$e70;{self$1.say$1("No app can open the game's site");
+catch($e74){$e74=$J.ex($e74);if($e74 instanceof $L.ActivityNotFoundException){let e=$e74;{self$1.say$1("No app can open the game's site");
 }
-}else throw $e70;}
+}else throw $e74;}
 }
 })().$c()),this.below$1(8));
 this._floorBox=this.column$0();
@@ -5184,9 +5446,9 @@ static dealCode$1(p){return Core.pieces$1(p.getInt$2("dealRarity",3))[p.getInt$2
 }
 static typed$1(e){try{return $L.Double.parseDouble$1($S.replace$2($S.trim$0(e.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e71){$e71=$J.ex($e71);if($e71 instanceof $L.NumberFormatException){let x=$e71;{return 0;
+catch($e75){$e75=$J.ex($e75);if($e75 instanceof $L.NumberFormatException){let x=$e75;{return 0;
 }
-}else throw $e71;}
+}else throw $e75;}
 }
 renderDeal$1(p){this._dealBox.removeAllViews$0();
 let slot=p.getInt$2("dealPiece",4);
@@ -5441,9 +5703,9 @@ for(let i=0;(i<$L.Math.min$2(8,last.size$0()));i++){let o=last.get$1(i);
 let one=new $L.JSONObject().$c();
 try{one.put$2("x",o);
 }
-catch($e72){$e72=$J.ex($e72);if($e72 instanceof $L.JSONException){let e=$e72;{continue;
+catch($e76){$e76=$J.ex($e76);if($e76 instanceof $L.JSONException){let e=$e76;{continue;
 }
-}else throw $e72;}
+}else throw $e76;}
 let b=Core.log$5$JSONObject$long$Priced$double$double(one,0,Scanner.priced$1(p),Scanner.price$2(p,"case1"),Scanner.price$2(p,"case2"));
 this.line$3(this._logBox,3,3);
 let r=this.across$0();
@@ -5468,10 +5730,9 @@ r.addView$2(this.label$3(name$,13,color),MainActivity.share$1(1));
 this.cell$3(this.number$3($L.String.format$3($L.Locale.ENGLISH,"%+.1f",[coins]),13,(-1643534)),r,80);
 this._logBox.addView$2(r,this.below$1(4));
 }
-buildPriceAlerts$1(p){const self$1=this;let box=this.panel$3(this._pages[5],"Price alerts",(-887189));
-this._priceList=this.column$0();
-box.addView$1(this._priceList);
-let codes=new $L.ArrayList().$c();
+static sellCode$1(p){return p.getString$2("bookCode","scraps");
+}
+goodCodes$1(p){const self$1=this;let codes=new $L.ArrayList().$c();
 let it=Scanner.json$2(p,"goods").keys$0();
 while(it.hasNext$0()){codes.add$1(it.next$0());
 }if(codes.isEmpty$0()){codes.addAll$1($L.Arrays.asList$1(["iron","steel","limestone","concrete","lead","lightAmmo","scraps","case1","case2"]));
@@ -5479,6 +5740,188 @@ while(it.hasNext$0()){codes.add$1(it.next$0());
 compare$2(x,y){return $S.compareTo$1(Core.goodName$1(x),Core.goodName$1(y));
 }
 })().$c());
+return codes;
+}
+buildSell$1(p){const self$1=this;let box=this.panel$3(this._pages[5],"Sell now or wait",(-12723049));
+let codes=this.goodCodes$1(p);
+if(!codes.contains$1(MainActivity.sellCode$1(p))){codes.add$1(MainActivity.sellCode$1(p));
+}let names=$J.arr([codes.size$0()],null);
+for(let i=0;(i<names.length);i++){names[i]=Core.goodName$1(codes.get$1(i));
+}let r=this.across$0();
+let good=new $L.Spinner().$c(this);
+let a=new $L.ArrayAdapter().$c(this,17367048,Lang.all$1(names));
+a.setDropDownViewResource$1(17367049);
+good.setAdapter$1(a);
+good.setSelection$1(codes.indexOf$1(MainActivity.sellCode$1(p)));
+good.setMinimumHeight$1(this.dp$1(48));
+good.setContentDescription$1(Lang.tr$1("Good to sell"));
+good.setOnItemSelectedListener$1(new (class extends $L.Object {
+onItemSelected$4(q,v,pos,id){if($S.equals$1(codes.get$1(pos),MainActivity.sellCode$1(p))){return;
+}p.edit$0().putString$2("bookCode",codes.get$1(pos)).apply$0();
+self$1.market$1(p);
+}
+onNothingSelected$1(q){}
+})().$c());
+r.addView$2(good,MainActivity.share$1(1));
+this._sellAmount=new $L.EditText().$c(this);
+this._sellAmount.setInputType$1(2);
+this.style$3(this._sellAmount,"How many","How many you want to sell");
+this._sellAmount.addTextChangedListener$1(new (class extends $L.Object {
+beforeTextChanged$4(s,x,y,z){}
+onTextChanged$4(s,x,y,z){}
+afterTextChanged$1(s){if((self$1._current!==5)){return;
+}let now=$L.System.currentTimeMillis$0();
+let b=Core$Book.load$1(Scanner.json$2(p,"book"));
+if((((MainActivity.typed$1(self$1._sellAmount)>0)&&((!$S.equals$1(b._code,MainActivity.sellCode$1(p))||((now-b._at)>60000))))&&((now-self$1._asked)>15000))){self$1._asked=now;
+self$1.market$1(p);
+}
+else {self$1.renderSell$1(p);
+}}
+})().$c());
+let right=MainActivity.share$1(1);
+right.leftMargin=this.dp$1(8);
+r.addView$2(this._sellAmount,right);
+box.addView$2(r,this.below$1(8));
+this._sellBox=this.column$0();
+box.addView$1(this._sellBox);
+box.addView$2(this.button$2("Read the market now",new (class extends $L.Object {
+onClick$1(v){self$1.market$1(p);
+}
+})().$c()),this.below$1(8));
+}
+market$1(p){Worker.book$2(this,MainActivity.sellCode$1(p));
+this.renderSell$1(p);
+}
+renderSell$1(p){this._sellBox.removeAllViews$0();
+let b=Core$Book.load$1(Scanner.json$2(p,"book"));
+let n=MainActivity.typed$1(this._sellAmount);
+if(Worker._booking){this.note$3(this._sellBox,"Reading the market\u2026",(-1001909));
+}else if(!$S.isEmpty$0(Worker._badBook)){this.note$3(this._sellBox,Worker._badBook,(-887189));
+}if(!$S.equals$1(b._code,MainActivity.sellCode$1(p))){if(!Worker._booking){this.note$3(this._sellBox,"Type how many you have. The app then reads who is buying now, and tells you whether a sell order is worth the wait.",(-7102284));
+}return;
+}
+if((n>0)){let s=Core.sellNow$2(b,n);
+if((s._sold<=0)){this.note$3(this._sellBox,"Nobody is buying this now, so only a sell order can work.",(-1643534));
+}else {let top$=this.across$0();
+top$.addView$2(this.label$3(((s._does===1)?"SELL NOW":"PLACE AN ORDER"),20,((s._does===1)?(-12723049):(-1001909))),MainActivity.share$1(1));
+this._sellBox.addView$2(top$,this.below$1(8));
+let sum=this.across$0();
+this.fact$4(sum,"Now",MainActivity.much$1(s._now),((s._does===1)?(-12723049):(-1643534)));
+this.fact$4(sum,"With an order",((s._price>0)?MainActivity.much$1(s._order):"?"),((s._does===2)?(-1001909):(-1643534)));
+this.fact$4(sum,"Difference",((s._price>0)?((((s.gain$0()>0)?"+":""))+MainActivity.much$1(s.gain$0())):"?"),(-7102284));
+this._sellBox.addView$2(sum,this.below$1(8));
+if((s._sold<n)){this.note$3(this._sellBox,(((((("Buyers want only "+Core.need$1($J.toLong(s._sold)))+" of your ")+Core.need$1($J.toLong(n)))+" now")+((b._moreBuy?", in the 100 best orders the game lists":"")))+". Both totals are for that many."),(-1001909));
+}this.note$3(this._sellBox,((s._last<(b.bid$0()-(0.001/2)))?(((((("Now: from "+MainActivity.close$1(b.bid$0()))+" down to ")+MainActivity.close$1(s._last))+", on average ")+MainActivity.close$1((s._now/s._sold)))+" each."):(("Now: "+MainActivity.close$1(b.bid$0()))+" each.")),(-1643534));
+}
+if((s._price>0)){this.note$3(this._sellBox,(s._first?(("Order: "+MainActivity.close$1(s._price))+" each. That would be the cheapest offer, so it sells first until someone goes lower."):((((("Order: "+MainActivity.close$1(s._price))+" each, beside ")+((((b._sell.size$0()===1)&&b._moreSell)?"at least ":"")))+Core.need$1($J.toLong(s._ahead)))+" already offered at that price.")),(-1643534));
+if((s._days>0)){this.note$3(this._sellBox,(("At the latest pace, that takes at least "+MainActivity.lasting$1(s._days))+"."),(-1643534));
+}if((s._sold>0)){this.note$3(this._sellBox,((s._does===1)?(("Waiting would bring only "+MainActivity.percent$1(s.part$0()))+" more, and the price can fall meanwhile."):(("Waiting would bring "+MainActivity.percent$1(s.part$0()))+" more, if the price holds.")),(-7102284));
+}}
+this.line$3(this._sellBox,8,4);
+}
+let h=this.across$0();
+h.addView$2(this.label$3("Buyers",12,(-12723049)),MainActivity.share$1(1));
+h.addView$2(this.label$3("Sellers",12,(-887189)),MainActivity.share$1(1));
+this._sellBox.addView$2(h,this.below$1(8));
+if((b._buy.isEmpty$0()&&b._sell.isEmpty$0())){this.note$3(this._sellBox,"There are no orders for this good now.",(-7102284));
+}for(let i=0;((i<4)&&(((i<b._buy.size$0())||(i<b._sell.size$0()))));i++){let r=this.across$0();
+r.addView$2(this.number$3(((i<b._buy.size$0())?((MainActivity.close$1(b._buy.get$1(i)[0])+"  x ")+Core.need$1($J.toLong(b._buy.get$1(i)[1]))):""),13,(-1643534)),MainActivity.share$1(1));
+r.addView$2(this.number$3(((i<b._sell.size$0())?((MainActivity.close$1(b._sell.get$1(i)[0])+"  x ")+Core.need$1($J.toLong(b._sell.get$1(i)[1]))):""),13,(-1643534)),MainActivity.share$1(1));
+this._sellBox.addView$2(r,this.below$1(3));
+}
+if((b._perDay>0)){this.note$3(this._sellBox,(((("All players trade about "+Core.need$1($L.Math.round$1(b._perDay)))+" a day, judged from the last ")+MainActivity.lasting$1((b._over/24)))+"."),(-7102284));
+}else if(!p.contains$1("apiKey")){this.note$3(this._sellBox,"With an API key the app can also say how long an order may take.",(-7102284));
+}this.note$3(this._sellBox,(("Read at "+Scanner.time$1(b._at))+". Orders change all the time, so check the price in the game before you sell. Market tax is not counted."),((($L.System.currentTimeMillis$0()-b._at)>(5*60000))?(-1001909):(-7102284)));
+}
+static much$1(v){return (($L.Math.abs$1(v)<10000)?$L.String.format$3($L.Locale.ENGLISH,"%,.2f",[v]):$L.String.format$3($L.Locale.ENGLISH,"%,.0f",[v]));
+}
+static percent$1(v){return $L.String.format$3($L.Locale.ENGLISH,"%.1f%%",[(v*100)]);
+}
+static lasting$1(days){let min=$L.Math.max$2(1,$L.Math.round$1((days*1440)));
+let hours=$L.Math.round$1((days*24));
+return ((min<90)?(min+(((min===1)?" minute":" minutes"))):((hours<48)?(hours+" hours"):($L.Math.round$1(days)+" days")));
+}
+buildDiary$1(p){let box=this.panel$3(this._pages[5],"Money diary",(-1001909));
+this.choose$8(box,null,["Today","Yesterday","7 days","30 days"],[0,1,7,30],"diaryDays",0,[(-1643534)],null);
+this._diaryBox=this.column$0();
+box.addView$1(this._diaryBox);
+}
+static flowName$1(kind){return ($S.equals$1(kind,"gear")?"Gear":($S.equals$1(kind,"wage")?"Wages":($S.equals$1(kind,"donation")?"Donations":($S.equals$1(kind,"articleTip")?"Article tips":($S.equals$1(kind,"applicationFee")?"Application fees":($S.equals$1(kind,"other")?"Other":Core.goodName$1(kind)))))));
+}
+static signed$1(v){return ((((v>0)?"+":""))+MainActivity.much$1(v));
+}
+renderDiary$1(p){const self$1=this;this._diaryBox.removeAllViews$0();
+if(!p.contains$1("apiKey")){this.note$3(this._diaryBox,"Coins in and out, day by day, from your own records. This needs an API key, which you can add in Settings.",(-7102284));
+return;
+}
+let o=Scanner.json$2(Scanner.log$1(this),("diary:"+p.getString$2("userId","")));
+if(o.has$1("bad")){this.note$3(this._diaryBox,o.optString$1("bad"),(-887189));
+}if(!o.has$1("days")){if(!o.has$1("bad")){this.note$3(this._diaryBox,(Core._keyRefused?"The game refuses your API key. Add it again in Settings.":"Reading your money records"),(-1001909));
+}return;
+}
+let pick=p.getInt$2("diaryDays",0);
+let skip=((pick===1)?1:0);
+let days=$L.Math.max$2(1,pick);
+let noon=$L.Calendar.getInstance$0();
+noon.set$2(11,12);
+let rows=Core.flows$4(o,skip,days,noon.getTimeInMillis$0());
+let in$=0;
+let out=0;
+for(let f of rows){in$=(in$+f._in);
+out=(out+f._out);
+}
+let sum=this.across$0();
+this.fact$4(sum,"In",MainActivity.much$1(in$),(-12723049));
+this.fact$4(sum,"Out",MainActivity.much$1(out),(-887189));
+this.fact$4(sum,"Left",MainActivity.signed$1((in$-out)),((in$>=out)?(-12723049):(-887189)));
+this._diaryBox.addView$2(sum,this.below$1(8));
+if(rows.isEmpty$0()){this.note$3(this._diaryBox,"No coins came in or went out in this time.",(-1643534));
+}else {this.line$3(this._diaryBox,8,6);
+let h=this.across$0();
+h.addView$2(this.label$3("From",12,(-7102284)),MainActivity.share$1(1));
+this.cell$3(this.label$3("In",12,(-7102284)),h,72);
+this.cell$3(this.label$3("Out",12,(-7102284)),h,72);
+this.cell$3(this.label$3("Left",12,(-7102284)),h,78);
+this._diaryBox.addView$1(h);
+}
+for(let f of rows){this.line$3(this._diaryBox,3,3);
+let r=this.across$0();
+r.setMinimumHeight$1(this.dp$1(40));
+r.addView$2(this.label$3(MainActivity.flowName$1(f._kind),14,(-1643534)),MainActivity.share$1(1));
+this.cell$3(this.number$3(((f._in>0)?MainActivity.much$1(f._in):"-"),13,((f._in>0)?(-1643534):(-7102284))),r,72);
+this.cell$3(this.number$3(((f._out>0)?MainActivity.much$1(f._out):"-"),13,((f._out>0)?(-1643534):(-7102284))),r,72);
+this.cell$3(this.number$3(MainActivity.signed$1(f.net$0()),13,((f.net$0()>=0)?(-12723049):(-887189))),r,78);
+this._diaryBox.addView$1(r);
+if($S.matches$1(f._kind,"wage|donation|articleTip|applicationFee|other")){continue;
+}let key=("diary "+f._kind);
+let more=this.column$0();
+if((f._sold>0)){more.addView$1(this.text$3((((("Sold "+Core.need$1($L.Math.round$1(f._sold)))+", on average for ")+MainActivity.close$1((f._in/f._sold)))+" each"),12,(-7102284)));
+}if((f._bought>0)){more.addView$1(this.text$3((((("Bought "+Core.need$1($L.Math.round$1(f._bought)))+", on average for ")+MainActivity.close$1((f._out/f._bought)))+" each"),12,(-7102284)));
+}more.setVisibility$1((this._opened.contains$1(key)?0:8));
+this._diaryBox.addView$1(more);
+r.setOnClickListener$1(new (class extends $L.Object {
+onClick$1(x){let show=self$1._opened.add$1(key);
+if(!show){self$1._opened.remove$1(key);
+}more.setVisibility$1((show?0:8));
+}
+})().$c());
+}
+let from=o.optLong$1("from");
+let start=((noon.getTimeInMillis$0()-((((skip+days)-1))*86400000))-(12*3600000));
+if((from>start)){this.note$3(this._diaryBox,(("The app has your records only since "+new $L.SimpleDateFormat().$c("d MMMM",Lang.locale$0()).format$1(new $L.Date().$c(from)))+", so earlier coins are missing here."),(-1001909));
+}if((o.optInt$1("odd")>0)){this.note$3(this._diaryBox,(o.optInt$1("odd")+(((o.optInt$1("odd")===1)?" record could not be read and is left out.":" records could not be read and are left out."))),(-1001909));
+}this.note$3(this._diaryBox,"Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records. What you paid for gear and scraps you still have counts as out, so a single day can look worse than it was.",(-7102284));
+this.note$3(this._diaryBox,(("Read at "+Scanner.time$1(o.optLong$1("at")))+"."),(-7102284));
+this._diaryBox.addView$2(this.button$2("Read my money records again",new (class extends $L.Object {
+onClick$1(v){p.edit$0().putBoolean$2("moneyWanted",true).apply$0();
+self$1.reread$1(false);
+}
+})().$c()),this.below$1(8));
+}
+buildPriceAlerts$1(p){const self$1=this;let box=this.panel$3(this._pages[5],"Price alerts",(-887189));
+this._priceList=this.column$0();
+box.addView$1(this._priceList);
+let codes=this.goodCodes$1(p);
 let names=$J.arr([codes.size$0()],null);
 let at=0;
 for(let i=0;(i<names.length);i++){names[i]=Core.goodName$1(codes.get$1(i));
@@ -5504,16 +5947,16 @@ r.addView$2(this.button$2("Add alert",new (class extends $L.Object {
 onClick$1(v){let d;
 try{d=$L.Double.parseDouble$1($S.replace$2($S.trim$0(self$1._alertPrice.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e73){$e73=$J.ex($e73);if($e73 instanceof $L.NumberFormatException){let e=$e73;{d=0;
+catch($e77){$e77=$J.ex($e77);if($e77 instanceof $L.NumberFormatException){let e=$e77;{d=0;
 }
-}else throw $e73;}
+}else throw $e77;}
 if(!((d>0))){self$1.say$1("Type a price first");
 return;
 }
 {try{p.edit$0().putString$2("priceAlerts",Scanner.list$2(p,"priceAlerts").put$1(new $L.JSONObject().$c().put$2("i",codes.get$1(good.getSelectedItemPosition$0())).put$2("up",(p.getInt$2("alertUp",1)===1)).put$2("v",d)).toString$0()).apply$0();
 }
-catch($e74){$e74=$J.ex($e74);if($e74 instanceof $L.JSONException){let ignored=$e74;{}
-}else throw $e74;}
+catch($e78){$e78=$J.ex($e78);if($e78 instanceof $L.JSONException){let ignored=$e78;{}
+}else throw $e78;}
 }
 self$1._alertPrice.setText$1("");
 Scanner.start$1(self$1);
@@ -5669,9 +6112,9 @@ static coins$1(v){return $L.String.format$3($L.Locale.ENGLISH,((v<1)?"%.4f":((v<
 }
 static allGoods$1(p){try{return Core.goods$2(new $L.JSONObject().$c(p.getString$2("recipes","{}")),new $L.JSONObject().$c(p.getString$2("goods","{}")));
 }
-catch($e75){$e75=$J.ex($e75);if($e75 instanceof $L.JSONException){let e=$e75;{return new $L.ArrayList().$c();
+catch($e79){$e79=$J.ex($e79);if($e79 instanceof $L.JSONException){let e=$e79;{return new $L.ArrayList().$c();
 }
-}else throw $e75;}
+}else throw $e79;}
 }
 decimal$4(p,key,start,about){const self$1=this;let e=this.field$5(0,"0",about,6,null);
 e.setInputType$1((2|8192));
@@ -5683,8 +6126,8 @@ onTextChanged$4(s,a,b,c){}
 afterTextChanged$1(s){let v=0;
 try{v=$L.Float.parseFloat$1($S.replace$2($S.trim$0(s.toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e76){$e76=$J.ex($e76);if($e76 instanceof $L.NumberFormatException){let ignored=$e76;{}
-}else throw $e76;}
+catch($e80){$e80=$J.ex($e80);if($e80 instanceof $L.NumberFormatException){let ignored=$e80;{}
+}else throw $e80;}
 p.edit$0().putFloat$2(key,v).apply$0();
 if((self$1._current===5)){self$1.renderTrainer$1(p);
 }}
@@ -5846,9 +6289,9 @@ let days=((gain>0)?(cost/gain):1.7976931348623157E308);
 if(((g!==null)&&(g!==best))){box.addView$1(this.text$3(((days<=14)?(((((((Core.goodName$1(best._code)+" earns ")+$L.String.format$3($L.Locale.ENGLISH,"%.1f",[gain]))+" more a day. Changing costs about ")+$L.String.format$3($L.Locale.ENGLISH,"%.0f",[cost]))+" coins and pays back in ")+$J.toInt($L.Math.ceil$1(days)))+(((days<=1)?" day":" days"))):(((("Keep it. "+Core.goodName$1(best._code))+" earns only ")+$L.String.format$3($L.Locale.ENGLISH,"%.2f",[gain]))+" more a day")),12,((days<=14)?(-1001909):(-7102284))));
 }}
 }
-catch($e77){$e77=$J.ex($e77);if($e77 instanceof $L.JSONException){let e=$e77;{return;
+catch($e81){$e81=$J.ex($e81);if($e81 instanceof $L.JSONException){let e=$e81;{return;
 }
-}else throw $e77;}
+}else throw $e81;}
 this.line$3(box,6,4);
 this.note$3(box,(("All engines: about "+$L.String.format$3($L.Locale.ENGLISH,"%.1f",[total]))+" coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses."),(-7102284));
 }
@@ -5860,9 +6303,9 @@ try{let g=new $L.JSONObject().$c(p.getString$2("goods","{}"));
 scrap=g.optDouble$2("scraps",0);
 steel=g.optDouble$2("steel",0);
 }
-catch($e78){$e78=$J.ex($e78);if($e78 instanceof $L.JSONException){let e=$e78;{return;
+catch($e82){$e82=$J.ex($e82);if($e82 instanceof $L.JSONException){let e=$e82;{return;
 }
-}else throw $e78;}
+}else throw $e82;}
 if((!((scrap>0))||!((steel>0)))){this.note$3(box,"Crafting costs appear here once they are loaded.",(-7102284));
 return;
 }
@@ -6024,6 +6467,13 @@ Core._BY_SCRAPS=0;
 Core._BY_MARKET=0;
 Core._BY_DO=0;
 Core._GEAR_RECORDS=null;
+Core._rest=0;
+Core._ORDERS=0;
+Core._TICK=0;
+Core._AT_ONCE=0;
+Core._ORDER=0;
+Core._PAYS=null;
+Core._OVERLAP=0;
 Core._LEAGUE_COINS=null;
 Core._LEAGUE_CASES=null;
 Core._LEAGUE_ELITE=null;
@@ -6096,6 +6546,8 @@ Worker._stop=false;
 Worker._front=null;
 Worker._doing=null;
 Worker._leagueFirst=false;
+Worker._booking=false;
+Worker._badBook=null;
 MainActivity._BACK=0;
 MainActivity._PANEL=0;
 MainActivity._RAISED=0;
@@ -6153,7 +6605,7 @@ Core$Deal._BUY=1;
 Core$Deal._MAYBE=2;
 Trainer$Man._POINTS=(24/4);
 Copy._SWITCHES=["on","slip","league","barsFull","storageFull","flip"];
-Copy._NUMBERS=[["hits",1,999],["lead",10,60],["quiet",0,3],["rarity",2,6],["filterRarity",2,6],["filterCloses",0,60],["filterSort",0,2],["filterDamage",0,999999999],["planHealth",0,9999],["gear2",0,999999],["gear3",0,999999],["gear4",0,999999],["gear5",0,999999],["gear6",0,999999],["logDays",(-1),30],["graph",0,4],["graphDays",0,30],["trTier",0,4]];
+Copy._NUMBERS=[["hits",1,999],["lead",10,60],["quiet",0,3],["rarity",2,6],["filterRarity",2,6],["filterCloses",0,60],["filterSort",0,2],["filterDamage",0,999999999],["planHealth",0,9999],["gear2",0,999999],["gear3",0,999999],["gear4",0,999999],["gear5",0,999999],["gear6",0,999999],["logDays",(-1),30],["diaryDays",0,30],["graph",0,4],["graphDays",0,30],["trTier",0,4]];
 Copy._TRAINER=["trProd","trBonus","trPay","trHappy","trLuck","trAge","trWith","trLeft"];
 Copy._LEAGUE=["leagueLevel","leagueFirst"];
 Core._API="https://api2.warera.io/trpc/";
@@ -6203,6 +6655,13 @@ Core._BY_SCRAPS=2;
 Core._BY_MARKET=3;
 Core._BY_DO=4;
 Core._GEAR_RECORDS=["battleLoot","openCase","craftItem","itemMarket","dismantleItem"];
+Core._rest=2000;
+Core._ORDERS=100;
+Core._TICK=0.001;
+Core._AT_ONCE=1;
+Core._ORDER=2;
+Core._PAYS=["trading","itemMarket","wage","donation","articleTip","applicationFee"];
+Core._OVERLAP=600000;
 Core._LEAGUE_COINS=[1,0.7,0.5,0.36,0.28,0.2,0.14,0.1];
 Core._LEAGUE_CASES=[1,0.75,0.5];
 Core._LEAGUE_ELITE=[1,0.5];
@@ -6230,7 +6689,7 @@ Lang._LOOSE=new $L.HashMap().$c();
 Lang._FORMS=new $L.ArrayList().$c();
 Lang._KNOWN=new $L.HashMap().$c();
 Lang._BETWEEN=["; ",", ",": "," + "];
-Pt._TEXTS=["Snipes","Snipes","Battles","Batalhas","League","Liga","Gear","Equip","Growth","Perfil","Growth over time","Evolu\u00e7\u00e3o","Eco","Eco","Set","Def","Settings","Defini\u00e7\u00f5es","Economy","Economia","Refresh","Atualizar","Change player","Mudar jogador","Battery saving is on","Poupan\u00e7a de bateria ligada","Your phone may hold back background loading and alerts. Set this app's battery use to Unrestricted","O telem\u00f3vel pode travar o carregamento em segundo plano e os alertas. Define o uso de bateria desta app como Sem restri\u00e7\u00f5es","Your phone may hold back background loading and alerts","O telem\u00f3vel pode travar o carregamento em segundo plano e os alertas","Set this app's battery use to Unrestricted","Define o uso de bateria desta app como Sem restri\u00e7\u00f5es","Alerts are off","Os alertas est\u00e3o desligados","Your browser can warn you when a prize is in reach, while this tab stays open","O browser pode avisar-te quando um pr\u00e9mio est\u00e1 ao teu alcance, enquanto este separador estiver aberto","Turn on","Ligar","Open settings","Abrir defini\u00e7\u00f5es","Not now","Agora n\u00e3o","Allow alerts","Permitir alertas","Your browser blocks alerts from this page. Allow notifications for it in the browser settings","O browser bloqueia os alertas desta p\u00e1gina. Permite as notifica\u00e7\u00f5es nas defini\u00e7\u00f5es do browser","Your browser blocks alerts from this page","O browser bloqueia os alertas desta p\u00e1gina","Allow notifications for it in the browser settings","Permite as notifica\u00e7\u00f5es nas defini\u00e7\u00f5es do browser","The browser did not allow reading what you copied. Paste it into the names box instead","O browser n\u00e3o deixou ler o que copiaste. Cola na caixa dos nomes","The browser did not allow reading what you copied","O browser n\u00e3o deixou ler o que copiaste","Paste it into the names box instead","Cola na caixa dos nomes","Loot Alerts is already open in another tab. Close that one, then reload this page","O Loot Alerts j\u00e1 est\u00e1 aberto noutro separador. Fecha-o e recarrega esta p\u00e1gina","Loot Alerts is already open in another tab","O Loot Alerts j\u00e1 est\u00e1 aberto noutro separador","Close that one, then reload this page","Fecha-o e recarrega esta p\u00e1gina","Prizes","Pr\u00e9mios","Closes","Fecha","Sort","Ordem","Any","Todos","Rare+","Raro+","Epic+","\u00c9pico+","Leg+","Lend+","Myth","M\u00edt","Com","Com","Unc","Inc","Rare","Raro","Epic","\u00c9pico","Leg","Lend","Common","Comum","Uncommon","Incomum","Legendary","Lend\u00e1rio","Mythic","M\u00edtico","Value","Valor","Least dmg","Menos dano","Soonest","Mais cedo","Most damage","Dano m\u00e1ximo","No limit","Sem limite","Most damage needed","Dano m\u00e1ximo necess\u00e1rio","Health to spend","Vida a gastar","What I have","A que tenho","Best plan for your health","Melhor plano para a tua vida","Snipe profit","Lucro dos snipes","Today","Hoje","24 h","24 h","# days","# dias","All","Tudo","Income","Ganhos","Worth","Valor","Damage","Dano","Works","Trab.","Player","Jogador","Language","Idioma","Load data while the app is closed","Carregar dados com a app fechada","Off","Desligado","Wi-Fi only","S\u00f3 Wi-Fi","Wi-Fi and data","Wi-Fi e dados","About every 15 minutes the app slowly reads what needs it: prizes, your battles, factories and figures. Android decides the exact times and waits longer while the phone sleeps","Mais ou menos a cada 15 minutos, a app l\u00ea devagar o que precisa: pr\u00e9mios, as tuas batalhas, f\u00e1bricas e n\u00fameros. O Android decide a hora exata e espera mais enquanto o telem\u00f3vel dorme","About every 15 minutes the app slowly reads what needs it: prizes, your battles, factories and figures","Mais ou menos a cada 15 minutos, a app l\u00ea devagar o que precisa: pr\u00e9mios, as tuas batalhas, f\u00e1bricas e n\u00fameros","Android decides the exact times and waits longer while the phone sleeps","O Android decide a hora exata e espera mais enquanto o telem\u00f3vel dorme","Alerts","Alertas","Before battles close","Antes de as batalhas fecharem","Tell me before battles close","Avisar-me antes de as batalhas fecharem","When a prize I hold is in danger or lost","Quando um pr\u00e9mio meu est\u00e1 em perigo ou perdido","Tell me when a prize I hold is in danger or lost","Avisar-me quando um pr\u00e9mio meu est\u00e1 em perigo ou perdido","When I may lose, or lose, my league place","Quando posso perder, ou perco, o meu lugar na liga","Tell me when I may lose or lose my league place","Avisar-me quando posso perder, ou perco, o meu lugar na liga","When a bar is about to fill","Quando uma barra est\u00e1 quase cheia","Tell me when health, energy or hunger is about to fill","Avisar-me quando a vida, a energia ou a fome est\u00e1 quase cheia","When factory storage fills","Quando o armaz\u00e9m de uma f\u00e1brica enche","Tell me two hours before factory storage is full","Avisar-me duas horas antes de o armaz\u00e9m encher","When steel or another good starts to beat its raw material","Quando o a\u00e7o ou outro produto passa a render mais do que a mat\u00e9ria-prima","Tell me when a finished good starts or stops beating its raw material","Avisar-me quando um produto passa ou deixa de render mais do que a mat\u00e9ria-prima","How long before closing","Quanto tempo antes de fechar","# min","# min","Most hits I will spend","M\u00e1ximo de hits que gasto","Lowest prize","Pr\u00e9mio m\u00ednimo","Quiet hours","Horas de sil\u00eancio","23:00 to 07:00","23:00 \u00e0s 07:00","00:00 to 08:00","00:00 \u00e0s 08:00","01:00 to 09:00","01:00 \u00e0s 09:00","Send a test alert","Enviar alerta de teste","Notifications are blocked. Allow them for Loot Alerts in the app settings","As notifica\u00e7\u00f5es est\u00e3o bloqueadas. Permite-as para o Loot Alerts nas defini\u00e7\u00f5es de apps","Notifications are blocked","As notifica\u00e7\u00f5es est\u00e3o bloqueadas","Allow them for Loot Alerts in the app settings","Permite-as para o Loot Alerts nas defini\u00e7\u00f5es de apps","Test alert","Alerta de teste","Tap to open the battle that closes next","Toca para abrir a pr\u00f3xima batalha a fechar","Click to open the battle that closes next","Clica para abrir a pr\u00f3xima batalha a fechar","Real alerts name the prize and the damage needed","Os alertas reais dizem o pr\u00e9mio e o dano necess\u00e1rio","API key (optional)","Chave API (opcional)","API key","Chave API","Reads real gear sales, and your own records of gear won, bought, crafted, sold and scrapped. It may also raise the request limit. It stays on this phone and is sent only to War Era","L\u00ea vendas reais de equipamento e os teus registos de pe\u00e7as ganhas, compradas, fabricadas, vendidas e desmanchadas. Tamb\u00e9m pode aumentar o limite de pedidos. Fica neste telem\u00f3vel e s\u00f3 \u00e9 enviada ao War Era","Reads real gear sales, and your own records of gear won, bought, crafted, sold and scrapped","L\u00ea vendas reais de equipamento e os teus registos de pe\u00e7as ganhas, compradas, fabricadas, vendidas e desmanchadas","It may also raise the request limit","Tamb\u00e9m pode aumentar o limite de pedidos","It stays on this phone and is sent only to War Era","Fica neste telem\u00f3vel e s\u00f3 \u00e9 enviada ao War Era","It stays in this browser and is sent only to War Era","Fica neste browser e s\u00f3 \u00e9 enviada ao War Era","Paste your key","Cola a tua chave","Test and save","Testar e guardar","Remove key","Remover chave","That does not look like a key. Copy it again from the game","Isso n\u00e3o parece uma chave. Copia-a outra vez do jogo","That does not look like a key","Isso n\u00e3o parece uma chave","Copy it again from the game","Copia-a outra vez do jogo","Testing the key\u2026","A testar a chave\u2026","The game refused this key, so it was not saved","O jogo recusou esta chave, por isso n\u00e3o foi guardada","Could not test the key, so it was not saved. Check your connection and try again","N\u00e3o foi poss\u00edvel testar a chave, por isso n\u00e3o foi guardada. Verifica a liga\u00e7\u00e3o e tenta de novo","Could not test the key, so it was not saved","N\u00e3o foi poss\u00edvel testar a chave, por isso n\u00e3o foi guardada","Check your connection and try again","Verifica a liga\u00e7\u00e3o e tenta de novo","Key saved","Chave guardada","No key saved. The app works without one","Nenhuma chave guardada. A app funciona sem ela","No key saved","Nenhuma chave guardada","The app works without one","A app funciona sem ela","The game refused your saved key. The app is working without it. Paste a new one or remove it","O jogo recusou a tua chave guardada. A app est\u00e1 a funcionar sem ela. Cola uma nova ou remove-a","The game refused your saved key","O jogo recusou a tua chave guardada","The app is working without it","A app est\u00e1 a funcionar sem ela","Paste a new one or remove it","Cola uma nova ou remove-a","Gear prices, in coins","Pre\u00e7os do equipamento, em moedas","Used to sort snipes by value when there is no real sale price. The simulator shows current prices in Battle, Chase","Servem para ordenar os snipes por valor quando n\u00e3o h\u00e1 um pre\u00e7o de venda real. O simulador mostra os pre\u00e7os atuais em Battle, Chase","Used to sort snipes by value when there is no real sale price","Servem para ordenar os snipes por valor quando n\u00e3o h\u00e1 um pre\u00e7o de venda real","The simulator shows current prices in Battle, Chase","O simulador mostra os pre\u00e7os atuais em Battle, Chase","Unknown","Desconhecido","* price","Pre\u00e7o: *","Open the simulator","Abrir o simulador","Copy to another device","Copiar para outro dispositivo","Save a file here, send it to your computer or phone, and open it there on this same screen. It holds your settings, growth history, battle log, gear you added and this week's league names. Your API key is not in it","Guarda aqui um ficheiro, envia-o para o computador ou telem\u00f3vel e abre-o l\u00e1 neste mesmo ecr\u00e3. Leva as tuas defini\u00e7\u00f5es, hist\u00f3rico, registo de batalhas, pe\u00e7as que juntaste e os nomes da liga desta semana. A chave API n\u00e3o vai inclu\u00edda","Save a file here, send it to your computer or phone, and open it there on this same screen","Guarda aqui um ficheiro, envia-o para o computador ou telem\u00f3vel e abre-o l\u00e1 neste mesmo ecr\u00e3","It holds your settings, growth history, battle log, gear you added and this week's league names","Leva as tuas defini\u00e7\u00f5es, hist\u00f3rico, registo de batalhas, pe\u00e7as que juntaste e os nomes da liga desta semana","Your API key is not in it","A chave API n\u00e3o vai inclu\u00edda","Save a copy","Guardar c\u00f3pia","Open a copy","Abrir c\u00f3pia","This phone has no app for choosing files","Este telem\u00f3vel n\u00e3o tem uma app para escolher ficheiros","Copy saved. Open it on the other device in Settings","C\u00f3pia guardada. Abre-a no outro dispositivo, em Defini\u00e7\u00f5es","Copy saved","C\u00f3pia guardada","Open it on the other device in Settings","Abre-a no outro dispositivo, em Defini\u00e7\u00f5es","The copy could not be saved there. Try another folder","N\u00e3o foi poss\u00edvel guardar a c\u00f3pia a\u00ed. Tenta outra pasta","The copy could not be saved there","N\u00e3o foi poss\u00edvel guardar a c\u00f3pia a\u00ed","Try another folder","Tenta outra pasta","That file could not be read","N\u00e3o foi poss\u00edvel ler esse ficheiro","That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json","Isso n\u00e3o \u00e9 uma c\u00f3pia do Loot Alerts. O nome come\u00e7a por loot-alerts e acaba em .json","That is not a copy from Loot Alerts","Isso n\u00e3o \u00e9 uma c\u00f3pia do Loot Alerts","Its name starts with loot-alerts and ends in .json","O nome come\u00e7a por loot-alerts e acaba em .json","Use this copy?","Usar esta c\u00f3pia?","From *, saved *, with # growth readings and # battles","De *, guardada a *, com # leituras do perfil e # batalhas","The app will then follow * instead of *","A app passa a seguir * em vez de *","Its settings replace the ones here. Its history is added to what is already here","As defini\u00e7\u00f5es dela substituem as que est\u00e3o aqui. O hist\u00f3rico junta-se ao que j\u00e1 c\u00e1 est\u00e1","Its settings replace the ones here","As defini\u00e7\u00f5es dela substituem as que est\u00e3o aqui","Its history is added to what is already here","O hist\u00f3rico junta-se ao que j\u00e1 c\u00e1 est\u00e1","Cancel","Cancelar","Use it","Usar","Part of that copy is damaged, so not all of it was taken","Parte dessa c\u00f3pia est\u00e1 danificada, por isso n\u00e3o foi tudo copiado","About these numbers","Sobre estes n\u00fameros","Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer. Closing times are the earliest possible: a round runs longer if the losing side scores. Your growth history is kept only on this phone, and removing the app deletes it","Os hits s\u00e3o uma m\u00e9dia do teu ataque, precis\u00e3o e cr\u00edticos, sem contar b\u00f3nus de batalha, por isso podes precisar de menos. As horas de fecho s\u00e3o as mais cedo poss\u00edveis: a ronda dura mais se o lado a perder pontuar. O teu hist\u00f3rico s\u00f3 est\u00e1 guardado neste telem\u00f3vel, e remover a app apaga-o","Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer","Os hits s\u00e3o uma m\u00e9dia do teu ataque, precis\u00e3o e cr\u00edticos, sem contar b\u00f3nus de batalha, por isso podes precisar de menos","Closing times are the earliest possible: a round runs longer if the losing side scores","As horas de fecho s\u00e3o as mais cedo poss\u00edveis: a ronda dura mais se o lado a perder pontuar","Your growth history is kept only on this phone, and removing the app deletes it","O teu hist\u00f3rico s\u00f3 est\u00e1 guardado neste telem\u00f3vel, e remover a app apaga-o","Your settings and growth history are kept only in this browser, and clearing the browser's data deletes them","As tuas defini\u00e7\u00f5es e o hist\u00f3rico s\u00f3 est\u00e3o guardados neste browser, e limpar os dados do browser apaga-os","Loot Alerts is unofficial. It uses the game's public data and never signs in","O Loot Alerts n\u00e3o \u00e9 oficial. Usa os dados p\u00fablicos do jogo e nunca inicia sess\u00e3o","Loot Alerts is unofficial","O Loot Alerts n\u00e3o \u00e9 oficial","It uses the game's public data and never signs in","Usa os dados p\u00fablicos do jogo e nunca inicia sess\u00e3o","Battery and app settings","Bateria e defini\u00e7\u00f5es da app","Buy the dev a coffee","Paga um caf\u00e9 ao dev","Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing","O Loot Alerts \u00e9 gr\u00e1tis. Se te ajudou, podes dar uma gorjeta ao artigo no jogo com as tuas moedas. As gorjetas n\u00e3o desbloqueiam nada","Loot Alerts is free","O Loot Alerts \u00e9 gr\u00e1tis","If it helped you, you can tip its article in the game with your coins","Se te ajudou, podes dar uma gorjeta ao artigo no jogo com as tuas moedas","Tips unlock nothing","As gorjetas n\u00e3o desbloqueiam nada","Open the tip page","Abrir p\u00e1gina da gorjeta","No app can open this","Nenhuma app consegue abrir isto","Exactly as in the game","Exatamente como no jogo","Your name in the game","O teu nome no jogo","The app reads your public stats to work out how much damage and how many hits each prize needs","A app l\u00ea as tuas estat\u00edsticas p\u00fablicas para calcular quanto dano e quantos hits precisa cada pr\u00e9mio","Find me","Procurar","Type at least 2 letters","Escreve pelo menos 2 letras","Looking for *\u2026","\u00c0 procura de *\u2026","Could not reach the game. Check your connection and try again","N\u00e3o foi poss\u00edvel contactar o jogo. Verifica a liga\u00e7\u00e3o e tenta de novo","Could not reach the game","N\u00e3o foi poss\u00edvel contactar o jogo","No player found called *","N\u00e3o h\u00e1 nenhum jogador chamado *","Which one is you?","Qual deles \u00e9s tu?","Try another name","Tentar outro nome","Who are you in the game?","Quem \u00e9s tu no jogo?","Not chosen yet","Ainda n\u00e3o escolhido","Unknown error, contact Capitaobanano","Erro desconhecido, contacta Capitaobanano","Close","Fechar","# HP","# VIDA","#/# HP","#/# VIDA","# HIT","# HIT","# HITS","# HITS","# DMG","# DANO","# EN","# EN","For you about # damage","Para ti, cerca de # de dano","One hit does about # on average: # on a miss, # normally, # with a crit","Um hit d\u00e1 em m\u00e9dia cerca de #: # se falhar, # normal, # com cr\u00edtico","Battles read at *. Alerts are off","Batalhas lidas \u00e0s *. Alertas desligados","Battles read at *","Batalhas lidas \u00e0s *","Battles read at *. Next alert check at *","Batalhas lidas \u00e0s *. Pr\u00f3xima verifica\u00e7\u00e3o \u00e0s *","Next alert check at *","Pr\u00f3xima verifica\u00e7\u00e3o \u00e0s *","NOW","AGORA","Checking battles\u2026","A ver as batalhas\u2026","Updating prizes: # of # lists","A atualizar pr\u00e9mios: # de # listas","Pausing # seconds for the game's request limit","Pausa de # segundos por causa do limite de pedidos do jogo","Updating","A atualizar","Finding your league rivals","\u00c0 procura dos teus rivais da liga","Reading your league","A ler a tua liga","Reading your gear records","A ler os teus registos de equipamento","Reading gear sales","A ler vendas de equipamento","Enter your name in the game to start","Escreve o teu nome no jogo para come\u00e7ar","# battles checked at *","# batalhas verificadas \u00e0s *","# could not be read, retrying soon","# n\u00e3o foram lidas, nova tentativa em breve","# alert sent","# alerta enviado","# alerts sent","# alertas enviados","Check failed at *: *","A verifica\u00e7\u00e3o falhou \u00e0s *: *","no connection","sem liga\u00e7\u00e3o","The game server did not answer","O servidor do jogo n\u00e3o respondeu","The game server answered #","O servidor do jogo respondeu #","The answer was cut off","A resposta veio cortada","The game refused the request","O jogo recusou o pedido","The game refused *","O jogo recusou *","The game has no such record","O jogo n\u00e3o tem esse registo","Waiting for the game's request limit to reset","\u00c0 espera que o limite de pedidos do jogo recomece","Last loaded at *","\u00daltimo carregamento \u00e0s *","Paused at * because the phone stopped it","Parou \u00e0s * porque o telem\u00f3vel o interrompeu","Paused at * because the browser stopped it","Parou \u00e0s * porque o browser o interrompeu","Stopped at *: *","Parou \u00e0s *: *","Not loaded yet","Ainda n\u00e3o carregado","Data used in the background today: # MB","Dados usados hoje em segundo plano: # MB","Off. Prizes and figures are read only while the app is open","Desligado. Os pr\u00e9mios e n\u00fameros s\u00f3 s\u00e3o lidos com a app aberta","Prizes and figures are read only while the app is open","Os pr\u00e9mios e n\u00fameros s\u00f3 s\u00e3o lidos com a app aberta","Could not load prices: *","N\u00e3o foi poss\u00edvel carregar os pre\u00e7os: *","Could not load the prizes: *","N\u00e3o foi poss\u00edvel carregar os pr\u00e9mios: *","Could not load recipes: *","N\u00e3o foi poss\u00edvel carregar as receitas: *","Could not load your factories: *","N\u00e3o foi poss\u00edvel carregar as tuas f\u00e1bricas: *","Could not read your records: *","N\u00e3o foi poss\u00edvel ler os teus registos: *","Could not read the prizes. The app keeps trying","N\u00e3o foi poss\u00edvel ler os pr\u00e9mios. A app continua a tentar","Could not read the prizes","N\u00e3o foi poss\u00edvel ler os pr\u00e9mios","The app keeps trying","A app continua a tentar","# of # prize lists could not be read, so some prizes are missing","N\u00e3o foi poss\u00edvel ler # de # listas de pr\u00e9mios, por isso faltam alguns pr\u00e9mios","Prizes appear here as they load","Os pr\u00e9mios aparecem aqui \u00e0 medida que carregam","# prize list is not read yet","Falta ler # lista de pr\u00e9mios","# prize lists are not read yet","Falta ler # listas de pr\u00e9mios","Within your health","Ao alcance da tua vida","Within your health (#)","Ao alcance da tua vida (#)","Your health covers no prize that fits these filters right now","Agora a tua vida n\u00e3o chega para nenhum pr\u00e9mio com estes filtros","Needs more health or food","Precisa de mais vida ou comida","Needs more health or food (#)","Precisa de mais vida ou comida (#)","Prices with ~ come from Settings. The others are recent sales in the game","Os pre\u00e7os com ~ v\u00eam das Defini\u00e7\u00f5es. Os outros s\u00e3o vendas recentes no jogo","Prices with ~ come from Settings","Os pre\u00e7os com ~ v\u00eam das Defini\u00e7\u00f5es","The others are recent sales in the game","Os outros s\u00e3o vendas recentes no jogo","CHECKING","A VER","SAFE","SEGURO","WATCH","ATEN\u00c7\u00c3O","DANGER","PERIGO","AHEAD","\u00c0 FRENTE","Prizes you hold (#)","Pr\u00e9mios que tens (#)","And # more","E mais #","And # more. Use the filters to narrow the list","E mais #. Usa os filtros para encurtar a lista","Use the filters to narrow the list","Usa os filtros para encurtar a lista","whole battle","batalha inteira","this round","esta ronda","closing now","a fechar agora","closes in *","fecha em *","Not read closely yet","Ainda n\u00e3o foi lido ao pormenor","Lost if 1 player passes you","Perdes se 1 jogador te passar","Lost if # players pass you","Perdes se # jogadores te passarem","The next needs # damage","O seguinte precisa de # de dano","# is within # damage of you, about 3 hits","# est\u00e1 a menos de # de dano de ti, cerca de 3 hits","# are within # damage of you, about 3 hits","# est\u00e3o a menos de # de dano de ti, cerca de 3 hits","Their pace shows after the next reading","O ritmo deles aparece depois da pr\u00f3xima leitura","At this pace, lost at about *","A este ritmo, perdes por volta das *","Nobody is on pace to pass you before it closes","Ningu\u00e9m tem ritmo para te passar antes de fechar","# is on pace to pass you before it closes","# tem ritmo para te passar antes de fechar","# are on pace to pass you before it closes","# t\u00eam ritmo para te passar antes de fechar","Read #m ago","Lido h\u00e1 # min","read #m ago","lido h\u00e1 # min","Based on how fast players behind you gained in the last minutes. Someone new can still hit hard at the end, so SAFE is not a promise. Rounds can also run past the time shown","Com base no ritmo dos jogadores atr\u00e1s de ti nos \u00faltimos minutos. Algu\u00e9m novo ainda pode bater forte no fim, por isso SEGURO n\u00e3o \u00e9 uma promessa. As rondas tamb\u00e9m podem passar da hora indicada","Based on how fast players behind you gained in the last minutes","Com base no ritmo dos jogadores atr\u00e1s de ti nos \u00faltimos minutos","Someone new can still hit hard at the end, so SAFE is not a promise","Algu\u00e9m novo ainda pode bater forte no fim, por isso SEGURO n\u00e3o \u00e9 uma promessa","Rounds can also run past the time shown","As rondas tamb\u00e9m podem passar da hora indicada","Each hit costs about # coins in ammo and gear wear, or # for each 1,000 damage","Cada hit custa cerca de # moedas em muni\u00e7\u00e3o e desgaste, ou # por cada 1000 de dano","No prizes fit your filters yet","Ainda n\u00e3o h\u00e1 pr\u00e9mios com estes filtros","No prize is worth it for that much health","Nenhum pr\u00e9mio compensa com essa vida","No prize pays with the health you will have in time. Type a higher number in Health to spend to plan with food","Nenhum pr\u00e9mio compensa com a vida que ter\u00e1s a tempo. Escreve um n\u00famero maior em Vida a gastar para planear com comida","No prize pays with the health you will have in time","Nenhum pr\u00e9mio compensa com a vida que ter\u00e1s a tempo","Type a higher number in Health to spend to plan with food","Escreve um n\u00famero maior em Vida a gastar para planear com comida","Profit","Lucro","Hits","Hits","Health","Vida","* (battle)","* (batalha)","* (round)","* (ronda)","# hit","# hit","# hits","# hits","# dmg","# dano","by *","at\u00e9 \u00e0s *","So watch the damage rather than the hits: stop once you have done it. Other players can still pass you, so hit late and check the battle first","Por isso guia-te pelo dano e n\u00e3o pelos hits: para quando o tiveres feito. Outros jogadores ainda te podem passar, por isso bate tarde e v\u00ea a batalha primeiro","So watch the damage rather than the hits: stop once you have done it","Por isso guia-te pelo dano e n\u00e3o pelos hits: para quando o tiveres feito","Other players can still pass you, so hit late and check the battle first","Outros jogadores ainda te podem passar, por isso bate tarde e v\u00ea a batalha primeiro","Prize","Pr\u00e9mio","Coins","Moedas","held","teu","Replaces the * you hold","Substitui o que tens: *","Flip: bought and scrapped","Revenda: comprado e desfeito","7 days","7 dias","No piece you bought was scrapped in this time","Nenhuma pe\u00e7a comprada foi desfeita neste per\u00edodo","Paid","Pago","Sold for","Vendido por","Profit so far","Lucro at\u00e9 agora","Pieces","Pe\u00e7as","# of # scraps sold","# de # sucatas vendidas","# of # scraps sold, at # each. The pieces they came from cost #","# de # sucatas vendidas, a # cada. As pe\u00e7as de onde vieram custaram #","# of # scraps sold, at # each","# de # sucatas vendidas, a # cada","The pieces they came from cost #","As pe\u00e7as de onde vieram custaram #","# scraps are not sold yet. Now they would bring #, a profit of #","# sucatas ainda n\u00e3o vendidas. Agora dariam #, um lucro de #","# scraps are not sold yet","# sucatas ainda n\u00e3o vendidas","Now they would bring #, a profit of #","Agora dariam #, um lucro de #","# scraps are not sold yet. Now they would bring #, a profit of *","# sucatas ainda n\u00e3o vendidas. Agora dariam #, um lucro de *","Now they would bring #, a profit of *","Agora dariam #, um lucro de *","# piece you bought is neither scrapped nor resold. Paid: #","# pe\u00e7a comprada ainda n\u00e3o foi desfeita nem revendida. Pago: #","# piece you bought is neither scrapped nor resold","# pe\u00e7a comprada ainda n\u00e3o foi desfeita nem revendida","Paid: #","Pago: #","# pieces you bought are neither scrapped nor resold. Paid: #","# pe\u00e7as compradas ainda n\u00e3o foram desfeitas nem revendidas. Pago: #","# pieces you bought are neither scrapped nor resold","# pe\u00e7as compradas ainda n\u00e3o foram desfeitas nem revendidas","Only counts pieces you bought, then scrapped at 100% durability, then sold as scraps. When you sell scraps, the ones from bought pieces count as sold first, never more than you had. Scraps you used for crafting still show as not sold","S\u00f3 conta pe\u00e7as que compraste, depois desfizeste com 100% de durabilidade e depois vendeste em sucata. Quando vendes sucata, a das pe\u00e7as compradas conta como vendida primeiro, nunca mais do que tinhas. A sucata que usaste para fabricar continua a aparecer como n\u00e3o vendida","Only counts pieces you bought, then scrapped at 100% durability, then sold as scraps","S\u00f3 conta pe\u00e7as que compraste, depois desfizeste com 100% de durabilidade e depois vendeste em sucata","When you sell scraps, the ones from bought pieces count as sold first, never more than you had","Quando vendes sucata, a das pe\u00e7as compradas conta como vendida primeiro, nunca mais do que tinhas","Scraps you used for crafting still show as not sold","A sucata que usaste para fabricar continua a aparecer como n\u00e3o vendida","There are more records than the app reads, so old flips may be missing","H\u00e1 mais registos do que a app l\u00ea, por isso podem faltar revendas antigas","# piece you bought was worn when scrapped, so left out. Paid: #. Scraps: about #","# pe\u00e7a comprada estava gasta quando foi desfeita, por isso fica de fora. Pago: #. Sucata: cerca de #","# piece you bought was worn when scrapped, so left out","# pe\u00e7a comprada estava gasta quando foi desfeita, por isso fica de fora","Scraps: about #","Sucata: cerca de #","# pieces you bought were worn when scrapped, so left out. Paid: #. Scraps: about #","# pe\u00e7as compradas estavam gastas quando foram desfeitas, por isso ficam de fora. Pago: #. Sucata: cerca de #","# pieces you bought were worn when scrapped, so left out","# pe\u00e7as compradas estavam gastas quando foram desfeitas, por isso ficam de fora","# other scrapped piece was not found among your purchases, so left out","# outra pe\u00e7a desfeita n\u00e3o est\u00e1 nas tuas compras, por isso fica de fora","# other scrapped pieces were not found among your purchases, so left out","# outras pe\u00e7as desfeitas n\u00e3o est\u00e3o nas tuas compras, por isso ficam de fora","# scrapping record did not say which piece it was about","# registo de sucata n\u00e3o dizia de que pe\u00e7a se tratava","# scrapping records did not say which piece it was about","# registos de sucata n\u00e3o diziam de que pe\u00e7a se tratava","# Common","# comuns","# Uncommon","# incomuns","# Rare","# raras","# Epic","# \u00e9picas","# Legendary","# lend\u00e1rias","# Mythic","# m\u00edticas","Open battles, closing first","Batalhas abertas, a fechar primeiro","Battles appear here once they are loaded","As batalhas aparecem aqui depois de carregadas","The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle","Os n\u00fameros a cores s\u00e3o os hits e, entre par\u00eanteses, o dano, para o pr\u00e9mio mais barato de cada raridade, na ronda ou na batalha inteira","# to #","# a #","Unc # (#)","Inc # (#)","Rare # (#)","Raro # (#)","Epic # (#)","\u00c9pico # (#)","Leg # (#)","Lend # (#)","Mythic # (#)","M\u00edtico # (#)","Com # (#)","Com # (#)","Your group this week","O teu grupo esta semana","Names, separated by commas","Nomes, separados por v\u00edrgulas","Names of the other players in your league group","Nomes dos outros jogadores do teu grupo","Paste league","Colar liga","Save names","Guardar nomes","Group rewards","Recompensas do grupo","The whole group shares one multiplier, set by the group's level. Type the level the game shows beside the countdown. Fill in the coins only if they differ from the app's","O grupo todo tem o mesmo multiplicador, definido pelo n\u00edvel do grupo. Escreve o n\u00edvel que o jogo mostra ao lado da contagem. Preenche as moedas s\u00f3 se forem diferentes das da app","The whole group shares one multiplier, set by the group's level","O grupo todo tem o mesmo multiplicador, definido pelo n\u00edvel do grupo","Type the level the game shows beside the countdown","Escreve o n\u00edvel que o jogo mostra ao lado da contagem","Fill in the coins only if they differ from the app's","Preenche as moedas s\u00f3 se forem diferentes das da app","Automatic","Autom\u00e1tico","Level of your league group","N\u00edvel do teu grupo da liga","Group level","N\u00edvel do grupo","1st place coins","Moedas do 1.\u00ba","Coins the game shows for first place","Moedas que o jogo mostra para o primeiro lugar","No names found in what you copied. Copy the names, or the text of the League page, first","N\u00e3o encontrei nomes no que copiaste. Copia primeiro os nomes ou o texto da p\u00e1gina da Liga","No names found in what you copied","N\u00e3o encontrei nomes no que copiaste","Copy the names, or the text of the League page, first","Copia primeiro os nomes ou o texto da p\u00e1gina da Liga","Found # name. Check them, then tap Save names","Encontrei # nome. Confirma e toca em Guardar nomes","Found # name","Encontrei # nome","Check them, then tap Save names","Confirma e toca em Guardar nomes","Found # names. Check them, then tap Save names","Encontrei # nomes. Confirma e toca em Guardar nomes","Found # names","Encontrei # nomes","Found # name and level #","Encontrei # nome e o n\u00edvel #","Found # names and level #","Encontrei # nomes e o n\u00edvel #","Check them, then click Save names","Confirma e clica em Guardar nomes","A full group has 9 rivals. Names made only of digits may be missing","Um grupo completo tem 9 rivais. Podem faltar nomes s\u00f3 com algarismos","A full group has 9 rivals","Um grupo completo tem 9 rivais","Names made only of digits may be missing","Podem faltar nomes s\u00f3 com algarismos","A group has 9 rivals at most, so remove what is not a name","Um grupo tem no m\u00e1ximo 9 rivais, por isso tira o que n\u00e3o for um nome","War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game. Groups change every Monday at 00:00 UTC, and the list then starts empty","Os dados p\u00fablicos do War Era n\u00e3o dizem quem est\u00e1 no teu grupo, por isso escreve os nomes uma vez por semana, a partir do separador Liga do teu perfil no jogo. Os grupos mudam todas as segundas \u00e0s 00:00 UTC, e a lista recome\u00e7a vazia","War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game","Os dados p\u00fablicos do War Era n\u00e3o dizem quem est\u00e1 no teu grupo, por isso escreve os nomes uma vez por semana, a partir do separador Liga do teu perfil no jogo","Groups change every Monday at 00:00 UTC, and the list then starts empty","Os grupos mudam todas as segundas \u00e0s 00:00 UTC, e a lista recome\u00e7a vazia","Quicker: copy the names, or the text of that page, and tap Paste league","Mais r\u00e1pido: copia os nomes, ou o texto dessa p\u00e1gina, e toca em Colar liga","Quicker: copy the names, or the text of that page, and click Paste league","Mais r\u00e1pido: copia os nomes, ou o texto dessa p\u00e1gina, e clica em Colar liga","Looking up # name\u2026","A procurar # nome\u2026","Looking up # names\u2026","A procurar # nomes\u2026","No player is called \"*\". Check the spelling: 0 and O, or I and l, are easy to mix up","Nenhum jogador se chama \"*\". Verifica a escrita: 0 e O, ou I e l, confundem-se facilmente","No player is called \"*\"","Nenhum jogador se chama \"*\"","Check the spelling: 0 and O, or I and l, are easy to mix up","Verifica a escrita: 0 e O, ou I e l, confundem-se facilmente","Weekly league","Liga semanal","Your league appears here once your stats are loaded","A tua liga aparece aqui depois de carregadas as tuas estat\u00edsticas","Add the players in your group below. The app then follows their damage, build and gear, and works out what each place takes","Junta em baixo os jogadores do teu grupo. A app segue o dano, os pontos e o equipamento deles e calcula o que custa cada lugar","Add the players in your group below","Junta em baixo os jogadores do teu grupo","The app then follows their damage, build and gear, and works out what each place takes","A app segue o dano, os pontos e o equipamento deles e calcula o que custa cada lugar","Your place","O teu lugar","#st of #","#.\u00ba de #","#nd of #","#.\u00ba de #","#rd of #","#.\u00ba de #","#th of #","#.\u00ba de #","#st","#.\u00ba","#nd","#.\u00ba","#rd","#.\u00ba","#th","#.\u00ba","Ends in","Acaba em","You entered # of 9 rivals. Places can be wrong until all are in","Escreveste # de 9 rivais. Os lugares podem estar errados at\u00e9 estarem todos","You entered # of 9 rivals","Escreveste # de 9 rivais","Places can be wrong until all are in","Os lugares podem estar errados at\u00e9 estarem todos","To still be * at the end: nothing more, if everyone keeps their pace","Para continuares em * no fim: nada mais, se todos mantiverem o ritmo","To still be * at the end: * more, if everyone keeps their pace","Para continuares em * no fim: mais *, se todos mantiverem o ritmo","Nobody behind you can catch up any more, even with all their health and food","Ningu\u00e9m atr\u00e1s de ti te pode apanhar, mesmo com toda a vida e comida","To be out of everyone's reach: * more","Para ficares fora do alcance de todos: mais *","That is more than your health and food allow","Isso \u00e9 mais do que a tua vida e comida permitem","To pass * now: *","Para passares o * agora: *","Your health and food do not allow that before the end","A tua vida e comida n\u00e3o chegam para isso antes do fim","You have the health and food for it now","Tens vida e comida para isso agora","Your health and food allow that from *","A tua vida e comida permitem isso a partir de *","Until the end you can do about # more damage (# hits) with all your health and food. Your pace is # a day","At\u00e9 ao fim podes fazer mais cerca de # de dano (# hits) com toda a tua vida e comida. O teu ritmo \u00e9 de # por dia","Until the end you can do about # more damage (# hits) with all your health and food","At\u00e9 ao fim podes fazer mais cerca de # de dano (# hits) com toda a tua vida e comida","Your pace is # a day","O teu ritmo \u00e9 de # por dia","# damage (# hit)","# de dano (# hit)","# damage (# hits)","# de dano (# hits)","# damage (about # hit)","# de dano (cerca de # hit)","# damage (about # hits)","# de dano (cerca de # hits)","What each place takes","O que custa cada lugar","Level # group: rewards x#","Grupo de n\u00edvel #: recompensas x#","The level is a guess from the players' average. Type the real one below","O n\u00edvel \u00e9 uma estimativa pela m\u00e9dia dos jogadores. Escreve o verdadeiro em baixo","The level is a guess from the players' average","O n\u00edvel \u00e9 uma estimativa pela m\u00e9dia dos jogadores","Type the real one below","Escreve o verdadeiro em baixo","Place","Lugar","Pays","Paga","Take now","Tomar j\u00e1","Hold to end","At\u00e9 ao fim","you","tu","too far","longe demais","best value","melhor valor","# cases","# caixas","#+# cases","#+# caixas","# case","# caixa","Best value: *, worth about # coins after ammo and gear wear","Melhor valor: *, vale cerca de # moedas depois de muni\u00e7\u00e3o e desgaste","Pays is in coins, with cases at today's price. Take now is the damage to be there this moment. Hold to end also covers what the others will add at their pace. Hits are averages, so watch the damage","Paga est\u00e1 em moedas, com as caixas ao pre\u00e7o de hoje. Tomar j\u00e1 \u00e9 o dano para l\u00e1 estares neste momento. At\u00e9 ao fim tamb\u00e9m cobre o que os outros v\u00e3o somar ao ritmo deles. Os hits s\u00e3o m\u00e9dias, por isso guia-te pelo dano","Pays is in coins, with cases at today's price","Paga est\u00e1 em moedas, com as caixas ao pre\u00e7o de hoje","Take now is the damage to be there this moment","Tomar j\u00e1 \u00e9 o dano para l\u00e1 estares neste momento","Hold to end also covers what the others will add at their pace","At\u00e9 ao fim tamb\u00e9m cobre o que os outros v\u00e3o somar ao ritmo deles","Hits are averages, so watch the damage","Os hits s\u00e3o m\u00e9dias, por isso guia-te pelo dano","Your rivals","Os teus rivais","Tap a player for their build and gear. DANGER: passes you before the end at both paces. WATCH: could, by spending all health and food. SAFE: cannot. The most a player can do assumes cooked fish, their gear now and no battle bonus, so it is an estimate","Toca num jogador para veres os pontos e o equipamento. PERIGO: passa-te antes do fim ao ritmo dos dois. ATEN\u00c7\u00c3O: pode passar, se gastar toda a vida e comida. SEGURO: n\u00e3o consegue. O m\u00e1ximo de um jogador assume peixe cozinhado, o equipamento de agora e nenhum b\u00f3nus de batalha, por isso \u00e9 uma estimativa","Tap a player for their build and gear","Toca num jogador para veres os pontos e o equipamento","DANGER: passes you before the end at both paces","PERIGO: passa-te antes do fim ao ritmo dos dois","WATCH: could, by spending all health and food","ATEN\u00c7\u00c3O: pode passar, se gastar toda a vida e comida","SAFE: cannot","SEGURO: n\u00e3o consegue","The most a player can do assumes cooked fish, their gear now and no battle bonus, so it is an estimate","O m\u00e1ximo de um jogador assume peixe cozinhado, o equipamento de agora e nenhum b\u00f3nus de batalha, por isso \u00e9 uma estimativa","Click a player for their build and gear","Clica num jogador para veres os pontos e o equipamento","Level #, you","N\u00edvel #, tu","Level #, # ahead","N\u00edvel #, # \u00e0 frente","Level #, # behind","N\u00edvel #, # atr\u00e1s","# ahead","# \u00e0 frente","# behind","# atr\u00e1s","#/day","#/dia","At both paces you pass them *","Ao ritmo dos dois, passas-lhe \u00e0 frente *","At both paces they pass you *","Ao ritmo dos dois, passa-te \u00e0 frente *","Not read yet","Ainda n\u00e3o foi lido","Level # (# mastery points, league rating #)","N\u00edvel # (# pontos de mestria, classifica\u00e7\u00e3o de liga #)","Level #","N\u00edvel #","# attack, #% precision, #% crit, #% crit damage, #% armor, #% dodge","# de ataque, #% de precis\u00e3o, #% de cr\u00edtico, #% de dano cr\u00edtico, #% de armadura, #% de esquiva","About # a hit, against your #","Cerca de # por hit, contra os teus #","Health now: # of #, # hit","Vida agora: # de #, # hit","Health now: # of #, # hits","Vida agora: # de #, # hits","The most they can add until the end: about # damage (# hits)","O m\u00e1ximo que pode somar at\u00e9 ao fim: cerca de # de dano (# hits)","Enough to pass you, unless you add *","Chega para te passar, a n\u00e3o ser que fa\u00e7as mais *","Not enough to pass you","N\u00e3o chega para te passar","#% left","#% restante","No gear worn","Sem equipamento","No ammo","Sem muni\u00e7\u00e3o","Read at *","Lido \u00e0s *","Scrap or sell","Desmanchar ou vender","Sell","Vender","Scrap","Sucata","Add a spare piece","Juntar uma pe\u00e7a de reserva","Weapon","Arma","Helmet","Capacete","Chest","Colete","Gloves","Luvas","Pants","Cal\u00e7as","Boots","Botas","Knife","Faca","Gun","Pistola","Rifle","Espingarda","Sniper","Sniper","Tank","Tanque","Jet","Jato","Attack","Ataque","Crit %","Cr\u00edtico %","Crit dmg %","Dano cr\u00edt. %","Armor","Armadura","Precision %","Precis\u00e3o %","Dodge %","Esquiva %","Main stat of the piece","Atributo principal da pe\u00e7a","Critical chance of the weapon","Probabilidade de cr\u00edtico da arma","Main stat of the piece for sale","Atributo principal da pe\u00e7a \u00e0 venda","Critical chance of the weapon for sale","Probabilidade de cr\u00edtico da arma \u00e0 venda","Asking price","Pre\u00e7o pedido","Price","Pre\u00e7o","Add","Juntar","Type its attack and crit first","Escreve primeiro o ataque e o cr\u00edtico","Type its stat first","Escreve primeiro o atributo","OPEN","ABRIR","SCRAP","SUCATA","SELL","VENDER","EITHER","TANTO FAZ","Sort by *","Ordenar por *","No spare pieces at full durability","N\u00e3o h\u00e1 pe\u00e7as de reserva com a durabilidade completa","Your spare gear appears here once it is loaded","As tuas pe\u00e7as de reserva aparecem aqui depois de carregadas","Piece","Pe\u00e7a","Scraps","Sucata","Market","Mercado","Do","Fazer","None of your # piece fits these filters","A tua # pe\u00e7a n\u00e3o cabe nestes filtros","None of your # pieces fit these filters","Nenhuma das tuas # pe\u00e7as cabe nestes filtros","stats unknown","atributos desconhecidos","won","ganha","in your bag","na tua mochila","added","juntada por ti","# attack","# de ataque","#% crit","#% de cr\u00edtico","#% crit damage","#% de dano cr\u00edtico","#% precision","#% de precis\u00e3o","#% dodge","#% de esquiva","# armor","# de armadura","Scraps now: #, worth # coins","Sucata agora: #, vale # moedas","Sell it only above #","S\u00f3 a vendas acima de #","Too few recent sales have known stats to compare, so the market price is an average or the one set in Settings","H\u00e1 poucas vendas recentes com atributos conhecidos para comparar, por isso o pre\u00e7o de mercado \u00e9 uma m\u00e9dia ou o das Defini\u00e7\u00f5es","Too few recent sales have stats like these, so the market price is an average or the one set in Settings","H\u00e1 poucas vendas recentes com atributos parecidos, por isso o pre\u00e7o de mercado \u00e9 uma m\u00e9dia ou o das Defini\u00e7\u00f5es","Check it in the game first","Confirma primeiro no jogo","No price is known for this piece","N\u00e3o se conhece o pre\u00e7o desta pe\u00e7a","Take off the list","Tirar da lista","In coins. Market is what new pieces with the same stats last sold for. Tap a piece to see those sales, or to take it off the list. Tap a column to sort by it","Em moedas. Mercado \u00e9 por quanto se venderam pe\u00e7as novas com os mesmos atributos. Toca numa pe\u00e7a para veres essas vendas ou para a tirares da lista. Toca numa coluna para ordenar por ela","In coins","Em moedas","Market is what new pieces with the same stats last sold for","Mercado \u00e9 por quanto se venderam pe\u00e7as novas com os mesmos atributos","Tap a piece to see those sales, or to take it off the list","Toca numa pe\u00e7a para veres essas vendas ou para a tirares da lista","Tap a column to sort by it","Toca numa coluna para ordenar por ela","Click a piece to see those sales, or to take it off the list. Click a column to sort by it","Clica numa pe\u00e7a para veres essas vendas ou para a tirares da lista. Clica numa coluna para ordenar por ela","Click a piece to see those sales, or to take it off the list","Clica numa pe\u00e7a para veres essas vendas ou para a tirares da lista","Click a column to sort by it","Clica numa coluna para ordenar por ela","Prices with ~ are estimates, so check those in the game when the two numbers are close","Os pre\u00e7os com ~ s\u00e3o estimativas, por isso confirma-os no jogo quando os dois n\u00fameros s\u00e3o pr\u00f3ximos","Market tax is not counted","O imposto de mercado n\u00e3o est\u00e1 contado","Only spare pieces at 100% durability","S\u00f3 pe\u00e7as de reserva com 100% de durabilidade","# worn or equipped piece is left out","# pe\u00e7a usada ou equipada fica de fora","# worn or equipped pieces are left out","# pe\u00e7as usadas ou equipadas ficam de fora","Without an API key the app only sees the prizes you win from now on. Take off what you sell, scrap or use, and add the rest below","Sem uma chave API, a app s\u00f3 v\u00ea os pr\u00e9mios que ganhares a partir de agora. Tira o que venderes, desmanchares ou usares, e junta o resto em baixo","Without an API key the app only sees the prizes you win from now on","Sem uma chave API, a app s\u00f3 v\u00ea os pr\u00e9mios que ganhares a partir de agora","Take off what you sell, scrap or use, and add the rest below","Tira o que venderes, desmanchares ou usares, e junta o resto em baixo","From # of your records, read at *","De # dos teus registos, lidos \u00e0s *","There are more records than the app reads, so old pieces may be missing","H\u00e1 mais registos do que a app l\u00ea, por isso podem faltar pe\u00e7as antigas","# did not say which piece they were about","# n\u00e3o diziam de que pe\u00e7a eram","Check the list against your bag: the records do not show if you have used a spare piece since, so take those off","Compara a lista com a tua mochila: os registos n\u00e3o mostram se j\u00e1 usaste uma pe\u00e7a de reserva, por isso tira essas","Read my records again","Ler os meus registos outra vez","Last sales with the same stats: *","\u00daltimas vendas com os mesmos atributos: *","Only one recent sale has the same stats: *","S\u00f3 uma venda recente tem os mesmos atributos: *","No recent sale has exactly these stats","Nenhuma venda recente tem exatamente estes atributos","The closest: *","As mais pr\u00f3ximas: *","Market is the middle one","Mercado \u00e9 o valor do meio","Flip: deal checker","Revenda: ver neg\u00f3cio","War Era's public data does not list gear that is for sale. Find a piece in the game's market, then check its price here","Os dados p\u00fablicos do War Era n\u00e3o mostram o equipamento \u00e0 venda. Procura uma pe\u00e7a no mercado do jogo e v\u00ea aqui se o pre\u00e7o compensa","War Era's public data does not list gear that is for sale","Os dados p\u00fablicos do War Era n\u00e3o mostram o equipamento \u00e0 venda","Find a piece in the game's market, then check its price here","Procura uma pe\u00e7a no mercado do jogo e v\u00ea aqui se o pre\u00e7o compensa","Open this piece in the market","Abrir esta pe\u00e7a no mercado","No app can open the game's site","Nenhuma app consegue abrir o site do jogo","Flip: buy below","Revenda: comprar abaixo de","Flip: missed bargains","Revenda: pechinchas perdidas","Prices are still loading","Os pre\u00e7os ainda est\u00e3o a carregar","BUY","COMPRAR","MAYBE","TALVEZ","SKIP","PASSAR","It costs as much as it is worth, or more","Custa tanto como vale, ou mais","Even as scraps it brings #, so # more than you pay","Mesmo como sucata rende #, ou seja, mais # do que pagas","Selling it on may bring #","Revender pode render #","You earn this only by selling it on. As scraps it brings #","S\u00f3 ganhas isto se a revenderes. Como sucata rende #","You earn this only by selling it on","S\u00f3 ganhas isto se a revenderes","As scraps it brings #","Como sucata rende #","The market price is an estimate, so look at the sales below first. As scraps it brings #","O pre\u00e7o de mercado \u00e9 uma estimativa, por isso v\u00ea primeiro as vendas em baixo. Como sucata rende #","The market price is an estimate, so look at the sales below first","O pre\u00e7o de mercado \u00e9 uma estimativa, por isso v\u00ea primeiro as vendas em baixo","*: buy below # (its scraps)","*: comprar abaixo de # (a sucata)","*: buy below # (what it sells for)","*: comprar abaixo de # (o que rende \u00e0 venda)","Scraps: #","Sucata: #","Without an API key only the scrap value is known. Add one in Settings to compare with sales","Sem uma chave API s\u00f3 se sabe o valor da sucata. Junta uma nas Defini\u00e7\u00f5es para comparar com vendas","Without an API key only the scrap value is known","Sem uma chave API s\u00f3 se sabe o valor da sucata","Add one in Settings to compare with sales","Junta uma nas Defini\u00e7\u00f5es para comparar com vendas","Reading its sales\u2026","A ler as vendas desta pe\u00e7a\u2026","Type its stats to compare with sales","Escreve os atributos para comparar com vendas","Too few recent sales are close to these stats, so only the scraps count","H\u00e1 poucas vendas recentes com atributos pr\u00f3ximos, por isso s\u00f3 conta a sucata","About # are sold a day, with any stats","Vendem-se cerca de # por dia, com quaisquer atributos","Any piece","Qualquer pe\u00e7a","Buy below","Abaixo de","At 100% durability, any piece cheaper than this earns by scrapping it. Scraps at #, the best offer from buyers. The game shows prices with your country's market tax in them, so compare with the price you see","Com 100% de durabilidade, qualquer pe\u00e7a mais barata do que isto d\u00e1 lucro em sucata. Sucata a #, a melhor oferta dos compradores. O jogo mostra os pre\u00e7os j\u00e1 com o imposto de mercado do teu pa\u00eds, por isso compara com o pre\u00e7o que v\u00eas","At 100% durability, any piece cheaper than this earns by scrapping it","Com 100% de durabilidade, qualquer pe\u00e7a mais barata do que isto d\u00e1 lucro em sucata","Scraps at #, the best offer from buyers","Sucata a #, a melhor oferta dos compradores","The game shows prices with your country's market tax in them, so compare with the price you see","O jogo mostra os pre\u00e7os j\u00e1 com o imposto de mercado do teu pa\u00eds, por isso compara com o pre\u00e7o que v\u00eas","This needs an API key, which you can add in Settings","Isto precisa de uma chave API, que podes juntar nas Defini\u00e7\u00f5es","Sales read for # of 36 pieces so far","Vendas lidas de # de 36 pe\u00e7as at\u00e9 agora","No recent sale was below what the piece was worth","Nenhuma venda recente ficou abaixo do valor da pe\u00e7a","Pieces that sold for less than they were worth. Watch the top ones in the market","Pe\u00e7as vendidas por menos do que valiam. Fica atento \u00e0s primeiras no mercado","Pieces that sold for less than they were worth","Pe\u00e7as vendidas por menos do que valiam","Watch the top ones in the market","Fica atento \u00e0s primeiras no mercado","# of # sales in # h","# de # vendas em # h","# of # sales in # days","# de # vendas em # dias","each, average","cada, em m\u00e9dia","sold for #","vendida por #","worth # as scraps","valia # em sucata","worth # on the market","valia # no mercado","Show fewer","Mostrar menos","Show all #","Mostrar os #","Show all # traits","Mostrar os # tra\u00e7os","Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats. Tap a piece for its best ones. These are already sold, and other players look for them too","O valor \u00e9 a sucata ao pre\u00e7o da altura, ou o pre\u00e7o do meio de pelo menos tr\u00eas outras vendas com os mesmos atributos. Toca numa pe\u00e7a para veres as melhores. Estas j\u00e1 foram vendidas, e outros jogadores tamb\u00e9m as procuram","Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats","O valor \u00e9 a sucata ao pre\u00e7o da altura, ou o pre\u00e7o do meio de pelo menos tr\u00eas outras vendas com os mesmos atributos","Tap a piece for its best ones","Toca numa pe\u00e7a para veres as melhores","These are already sold, and other players look for them too","Estas j\u00e1 foram vendidas, e outros jogadores tamb\u00e9m as procuram","Click a piece for its best ones","Clica numa pe\u00e7a para veres as melhores","Open or sell cases","Abrir ou vender caixas","Case #","Caixa #","Case1","Caixa 1","Case2","Caixa 2","Case 1","Caixa 1","Case 2","Caixa 2","Sells for #","Vende-se por #","No openings are known yet, too few to say what one gives","Ainda n\u00e3o se conhecem aberturas, por isso n\u00e3o d\u00e1 para dizer o que rende","Only # opening is known, too few to say what one gives","S\u00f3 se conhece # abertura, \u00e9 pouco para dizer o que rende","Only # openings are known, too few to say what one gives","S\u00f3 se conhecem # aberturas, \u00e9 pouco para dizer o que rendem","Sells for","Vende-se por","Gives about","Rende cerca de","From # recent openings by all players: *","De # aberturas recentes de todos os jogadores: *","From your own # openings: *","Das tuas # aberturas: *","common #%","comum #%","uncommon #%","incomum #%","rare #%","raro #%","epic #%","\u00e9pico #%","legendary #%","lend\u00e1rio #%","mythic #%","m\u00edtico #%","Case prices appear here once they are loaded","Os pre\u00e7os das caixas aparecem aqui depois de carregados","Each piece counts for its sale price or its scraps, whichever is more. Rare drops make up much of the value, so a few openings can be far from the average","Cada pe\u00e7a conta pelo pre\u00e7o de venda ou pela sucata, o que for maior. Os pr\u00e9mios raros s\u00e3o grande parte do valor, por isso poucas aberturas podem ficar longe da m\u00e9dia","Each piece counts for its sale price or its scraps, whichever is more","Cada pe\u00e7a conta pelo pre\u00e7o de venda ou pela sucata, o que for maior","Rare drops make up much of the value, so a few openings can be far from the average","Os pr\u00e9mios raros s\u00e3o grande parte do valor, por isso poucas aberturas podem ficar longe da m\u00e9dia","Crafting","Fabrico","Crafting costs appear here once they are loaded","Os custos de fabrico aparecem aqui depois de carregados","Random craft","Fabrico aleat\u00f3rio","Cost","Custo","Sells","Vende","Gain","Ganho","# coins","# moedas","# sold a day","# vendidas por dia","Choosing the *: gains #","Escolher *: ganha #","Choosing the *: loses #","Escolher *: perde #","A random craft gives the weapon 30% of the time and each other piece 14%","Um fabrico aleat\u00f3rio d\u00e1 a arma 30% das vezes e cada outra pe\u00e7a 14%","Add an API key in Settings to see real prices and sales a day","Junta uma chave API nas Defini\u00e7\u00f5es para veres pre\u00e7os reais e vendas por dia","No battles yet today","Hoje ainda n\u00e3o h\u00e1 batalhas","Battles you fight in are logged here from now on. Prizes are added when a round or battle ends","As batalhas em que lutares ficam registadas aqui a partir de agora. Os pr\u00e9mios juntam-se quando a ronda ou a batalha acaba","Battles you fight in are logged here from now on","As batalhas em que lutares ficam registadas aqui a partir de agora","Prizes are added when a round or battle ends","Os pr\u00e9mios juntam-se quando a ronda ou a batalha acaba","Won","Ganho","Spent","Gasto","# battle, # hit, # damage, # health","# batalha, # hit, # de dano, # de vida","# battle, # hits, # damage, # health","# batalha, # hits, # de dano, # de vida","# battles, # hits, # damage, # health","# batalhas, # hits, # de dano, # de vida","# battles, # hit, # damage, # health","# batalhas, # hit, # de dano, # de vida","# coins a hit, # for each 1,000 damage","# moedas por hit, # por cada 1000 de dano","# coins a hit","# moedas por hit","# common","# comum","# uncommon","# incomum","# rare","# raro","# epic","# \u00e9pico","# legendary","# lend\u00e1rio","# mythic","# m\u00edtico","Bounty and contract money","Recompensas e contratos","# battle with nothing won","# batalha sem nada ganho","# battles with nothing won","# batalhas sem nada ganho","Battle","Batalha","# damage","# de dano","still open","ainda aberta","Spent is ammo and gear wear when you hit. Won is at today's prices. Health is not priced, because it refills","Gasto \u00e9 muni\u00e7\u00e3o e desgaste quando bates. Ganho est\u00e1 aos pre\u00e7os de hoje. A vida n\u00e3o tem pre\u00e7o, porque recupera","Spent is ammo and gear wear when you hit","Gasto \u00e9 muni\u00e7\u00e3o e desgaste quando bates","Won is at today's prices","Ganho est\u00e1 aos pre\u00e7os de hoje","Health is not priced, because it refills","A vida n\u00e3o tem pre\u00e7o, porque recupera","*, level #","*, n\u00edvel #","Your figures appear here once they are loaded","Os teus n\u00fameros aparecem aqui depois de carregados","Net worth","Patrim\u00f3nio","Money","Dinheiro","Factories","F\u00e1bricas","Goods and gear","Bens e equipamento","Goods","Bens","Cases opened","Caixas abertas","Wealth rank #   Damage rank #   Level rank #","Posi\u00e7\u00e3o: riqueza #   dano #   n\u00edvel #","Wealth rank #","Posi\u00e7\u00e3o em riqueza #","Damage rank #","Posi\u00e7\u00e3o em dano #","Level rank #","Posi\u00e7\u00e3o em n\u00edvel #","Since you joined # day ago, on average # coins of worth, # damage and # XP a day","Desde que entraste h\u00e1 # dia, em m\u00e9dia # moedas de patrim\u00f3nio, # de dano e # XP por dia","Since you joined # days ago, on average # coins of worth, # damage and # XP a day","Desde que entraste h\u00e1 # dias, em m\u00e9dia # moedas de patrim\u00f3nio, # de dano e # XP por dia","Bars","Barras","Energy","Energia","Hunger","Fome","Full, losing # an hour","Cheia, a perder # por hora","Full *","Cheia *","full * or sooner","cheio * ou antes","at *","\u00e0s *","* at *","* \u00e0s *","* at about *","* por volta das *","never","nunca","No change in # min","Sem mudan\u00e7a em # min","No change in # h","Sem mudan\u00e7a em # h","# in # min","# em # min","# in # h","# em # h","The graph starts with your first reading today and fills in from here, because the game does not give past figures. It needs a second reading to draw anything","O gr\u00e1fico come\u00e7a com a tua primeira leitura de hoje e vai-se enchendo, porque o jogo n\u00e3o d\u00e1 n\u00fameros antigos. Precisa de uma segunda leitura para desenhar alguma coisa","The graph starts with your first reading today and fills in from here, because the game does not give past figures","O gr\u00e1fico come\u00e7a com a tua primeira leitura de hoje e vai-se enchendo, porque o jogo n\u00e3o d\u00e1 n\u00fameros antigos","It needs a second reading to draw anything","Precisa de uma segunda leitura para desenhar alguma coisa","No readings in this range yet","Ainda n\u00e3o h\u00e1 leituras neste per\u00edodo","# coins in this range","# moedas neste per\u00edodo","# damage in this range","# de dano neste per\u00edodo","# XP in this range","# XP neste per\u00edodo","# works in this range","# trabalhos neste per\u00edodo","# coins in this range, about # a day","# moedas neste per\u00edodo, cerca de # por dia","# damage in this range, about # a day","# de dano neste per\u00edodo, cerca de # por dia","# XP in this range, about # a day","# XP neste per\u00edodo, cerca de # por dia","# works in this range, about # a day","# trabalhos neste per\u00edodo, cerca de # por dia","Net worth counts money, factories, goods and gear, so spending on food or ammo and price changes move it too","O patrim\u00f3nio conta dinheiro, f\u00e1bricas, bens e equipamento, por isso gastos em comida ou muni\u00e7\u00e3o e mudan\u00e7as de pre\u00e7o tamb\u00e9m o mexem","Tap the graph to read a value","Toca no gr\u00e1fico para leres um valor","Click the graph to read a value","Clica no gr\u00e1fico para leres um valor","Income graph","Gr\u00e1fico de ganhos","Net worth graph","Gr\u00e1fico de patrim\u00f3nio","Damage graph","Gr\u00e1fico de dano","XP graph","Gr\u00e1fico de XP","Works graph","Gr\u00e1fico de trabalhos","Highest #","M\u00e1ximo #","High #, low #","M\u00e1ximo #, m\u00ednimo #","Price alerts","Alertas de pre\u00e7o","Good to watch","Produto a vigiar","Goes above","Passa acima de","Goes below","Desce abaixo de","Price to be told at","Pre\u00e7o para o aviso","Add alert","Juntar alerta","Type a price first","Escreve primeiro um pre\u00e7o","Pick a good and a price, and the app tells you when the market gets there","Escolhe um produto e um pre\u00e7o, e a app avisa-te quando o mercado l\u00e1 chegar","* above #","* acima de #","* below #","* abaixo de #","Now #","Agora #","Told you, waiting for it to move back","J\u00e1 avisei, \u00e0 espera que volte atr\u00e1s","Remove","Remover","Trainer","Treinador","Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen","Que carta de treino vale mais. Os dados p\u00fablicos do jogo n\u00e3o mostram os empregados, por isso copia os n\u00fameros do ecr\u00e3 de treino","Which training card is worth most","Que carta de treino vale mais","The game's public data does not show employees, so copy the numbers from the Train screen","Os dados p\u00fablicos do jogo n\u00e3o mostram os empregados, por isso copia os n\u00fameros do ecr\u00e3 de treino","Production","Produ\u00e7\u00e3o","Bonus %","B\u00f3nus %","Pay x","Sal\u00e1rio x","Happy","Felicidade","Luck","Sorte","Age","Idade","Coworkers","Colegas","Sessions","Sess\u00f5es","This needs your factories and prices, which are still loading","Isto precisa das tuas f\u00e1bricas e dos pre\u00e7os, que ainda est\u00e3o a carregar","Where they will work","Onde vai trabalhar","* (*, engine #)","* (*, motor #)","*, engine #, storage #","*, motor #, armaz\u00e9m #","Tap to change the factory","Toca para mudar a f\u00e1brica","Click to change the factory","Clica para mudar a f\u00e1brica","There is no price for this good yet","Ainda n\u00e3o h\u00e1 pre\u00e7o para este produto","Earns # and costs #, so # a day for you","Rende # e custa #, ou seja, # por dia para ti","Common cards, best first","Cartas comuns, melhores primeiro","Uncommon cards, best first","Cartas incomuns, melhores primeiro","Rare cards, best first","Cartas raras, melhores primeiro","Epic cards, best first","Cartas \u00e9picas, melhores primeiro","Legendary cards, best first","Cartas lend\u00e1rias, melhores primeiro","Coins a day, compared with no card. Pick the highest one in your hand","Moedas por dia, em compara\u00e7\u00e3o com nenhuma carta. Escolhe a mais alta da tua m\u00e3o","Coins a day, compared with no card","Moedas por dia, em compara\u00e7\u00e3o com nenhuma carta","Pick the highest one in your hand","Escolhe a mais alta da tua m\u00e3o","Traits, best first","Tra\u00e7os, melhores primeiro","Tap the traits named on your cards","Toca nos tra\u00e7os que aparecem nas tuas cartas","Click the traits named on your cards","Clica nos tra\u00e7os que aparecem nas tuas cartas","* (chosen)","* (escolhido)","*, # coins a day","*, # moedas por dia","*, # coins a day, chosen","*, # moedas por dia, escolhido","Estimates, averaged until they turn 65, a day being a year. Traits with a condition count as if it holds. Luck, toolboxes and recruits have no price here","Estimativas, em m\u00e9dia at\u00e9 aos 65 anos, em que um dia \u00e9 um ano. Os tra\u00e7os com uma condi\u00e7\u00e3o contam como se ela se cumprisse. Sorte, caixas de ferramentas e recrutas n\u00e3o t\u00eam pre\u00e7o aqui","Estimates, averaged until they turn 65, a day being a year","Estimativas, em m\u00e9dia at\u00e9 aos 65 anos, em que um dia \u00e9 um ano","Traits with a condition count as if it holds","Os tra\u00e7os com uma condi\u00e7\u00e3o contam como se ela se cumprisse","Luck, toolboxes and recruits have no price here","Sorte, caixas de ferramentas e recrutas n\u00e3o t\u00eam pre\u00e7o aqui","My factories","As minhas f\u00e1bricas","Your factories appear here once they are loaded","As tuas f\u00e1bricas aparecem aqui depois de carregadas","# a day","# por dia","*, engine #. Storage # of #, full: the engine has stopped","*, motor #. Armaz\u00e9m # de #, cheio: o motor parou","*, engine #","*, motor #","Storage # of #, full: the engine has stopped","Armaz\u00e9m # de #, cheio: o motor parou","Storage # of #, full * or sooner","Armaz\u00e9m # de #, cheio * ou antes","* earns # more a day","* rende mais # por dia","Changing costs about # coins and pays back in # day","Mudar custa cerca de # moedas e paga-se em # dia","Changing costs about # coins and pays back in # days","Mudar custa cerca de # moedas e paga-se em # dias","Keep it","Deixa estar","* earns only # more a day","* rende s\u00f3 mais # por dia","All engines: about # coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses","Todos os motores: cerca de # moedas por dia. O teu trabalho e os teus empregados somam a isto. Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados, e mudar de produto pode apagar esses b\u00f3nus","All engines: about # coins a day","Todos os motores: cerca de # moedas por dia","Your own work and your employees add to this","O teu trabalho e os teus empregados somam a isto","Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses","Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados, e mudar de produto pode apagar esses b\u00f3nus","What to make","O que produzir","Prices appear here once they are loaded","Os pre\u00e7os aparecem aqui depois de carregados","Good","Produto","Per work","Por trab.","Vs raw","Vs mat.","raw","mat.","# work","# trabalho","Sells for #, costs #","Vende-se por #, custa #","* earns # per work","* rende # por trabalho","Per work is what one point of work earns after buying ingredients. Vs raw divides the price by the full cost: above 1.000, the finished good beats making its raw material. Tap a finished good for its recipe. Wages, tax and employee bonuses are not counted","Por trab. \u00e9 o que rende um ponto de trabalho depois de comprar os ingredientes. Vs mat. divide o pre\u00e7o pelo custo total: acima de 1,000, o produto rende mais do que a mat\u00e9ria-prima. Toca num produto para veres a receita. Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados","Per work is what one point of work earns after buying ingredients","Por trab. \u00e9 o que rende um ponto de trabalho depois de comprar os ingredientes","Vs raw divides the price by the full cost: above 1.000, the finished good beats making its raw material","Vs mat. divide o pre\u00e7o pelo custo total: acima de 1,000, o produto rende mais do que a mat\u00e9ria-prima","Tap a finished good for its recipe","Toca num produto para veres a receita","Wages, tax and employee bonuses are not counted","Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados","Click a finished good for its recipe","Clica num produto para veres a receita","Iron","Ferro","Steel","A\u00e7o","Limestone","Calc\u00e1rio","Concrete","Bet\u00e3o","Lead","Chumbo","Wood","Madeira","Paper","Papel","Fish","Peixe","Cooked fish","Peixe cozinhado","Steak","Bife","Livestock","Gado","Bread","P\u00e3o","Grain","Cereal","Petroleum","Petr\u00f3leo","Oil","\u00d3leo","Light ammo","Muni\u00e7\u00e3o leve","Ammo","Muni\u00e7\u00e3o","Heavy ammo","Muni\u00e7\u00e3o pesada","Mysterious plant","Planta misteriosa","Pill","Comprimido","# iron","# ferro","# steel","# a\u00e7o","# limestone","# calc\u00e1rio","# concrete","# bet\u00e3o","# lead","# chumbo","# wood","# madeira","# fish","# peixe","# livestock","# gado","# grain","# cereal","# petroleum","# petr\u00f3leo","# mysterious plant","# planta misteriosa","On Production","Na Produ\u00e7\u00e3o","Lower pay","Sal\u00e1rio mais baixo","On Production, less the session it uses up","Na Produ\u00e7\u00e3o, menos a sess\u00e3o que gasta","A better next hand","Uma pr\u00f3xima m\u00e3o melhor","#% chance, on Production","#% de hip\u00f3tese, na Produ\u00e7\u00e3o","Into Production. Needs 3 in the stat it comes from, which loses 2","Para a Produ\u00e7\u00e3o. Precisa de 3 no atributo de origem, que perde 2","Into Production","Para a Produ\u00e7\u00e3o","Needs 3 in the stat it comes from, which loses 2","Precisa de 3 no atributo de origem, que perde 2","One more day before they retire","Mais um dia antes de se reformar","Cannot be moved or fired for 10 days","N\u00e3o pode ser movido nem despedido durante 10 dias","Less the bad trait. Tap that trait below","Menos o tra\u00e7o mau. Toca nesse tra\u00e7o em baixo","Less the bad trait","Menos o tra\u00e7o mau","Tap that trait below","Toca nesse tra\u00e7o em baixo","Click that trait below","Clica nesse tra\u00e7o em baixo","On Production, with the bad trait you chose","Na Produ\u00e7\u00e3o, com o tra\u00e7o mau que escolheste","Both workers, if they are alike","Os dois trabalhadores, se forem parecidos","An average new hand","Uma m\u00e3o nova m\u00e9dia","Tap the bad trait below","Toca no tra\u00e7o mau em baixo","Click the bad trait below","Clica no tra\u00e7o mau em baixo","Without the bad trait you chose","Sem o tra\u00e7o mau que escolheste","+2 to a random stat, and a trait that may be bad","+2 num atributo ao acaso, e um tra\u00e7o que pode ser mau","More sessions, at about # each. Each also costs 10 energy","Mais sess\u00f5es, a cerca de # cada. Cada uma tamb\u00e9m custa 10 de energia","More sessions, at about # each","Mais sess\u00f5es, a cerca de # cada","Each also costs 10 energy","Cada uma tamb\u00e9m custa 10 de energia","Tap its trait below","Toca no tra\u00e7o em baixo","Click its trait below","Clica no tra\u00e7o em baixo","The trait you chose","O tra\u00e7o que escolheste","Tap both traits below","Toca nos dois tra\u00e7os em baixo","Click both traits below","Clica nos dois tra\u00e7os em baixo","One trait chosen. Tap the other too","Um tra\u00e7o escolhido. Toca tamb\u00e9m no outro","One trait chosen","Um tra\u00e7o escolhido","Tap the other too","Toca tamb\u00e9m no outro","Click the other too","Clica tamb\u00e9m no outro","The traits you chose","Os tra\u00e7os que escolheste","Tap the bad traits below","Toca nos tra\u00e7os maus em baixo","Click the bad traits below","Clica nos tra\u00e7os maus em baixo","Without the bad traits you chose","Sem os tra\u00e7os maus que escolheste","Drill #","Treino #","Negotiation #","Negocia\u00e7\u00e3o #","Cram #","Maratona #","Double down","Dobrar a aposta","Long shot #","Tiro no escuro #","Retrain #","Reconverter #","Health kick","Vida saud\u00e1vel","Intensive drill #","Treino intensivo #","Long contract #","Contrato longo #","Cut corners #","Atalhos #","Study buddy #","Parceiro de estudo #","Reroll","Nova m\u00e3o","Rehab","Reabilita\u00e7\u00e3o","Wild card","Carta ao acaso","Second wind #","Segundo f\u00f4lego #","New habit","Novo h\u00e1bito","Two new habits","Dois novos h\u00e1bitos","Clean slate","Folha limpa","Talks to Machines","Fala com M\u00e1quinas","Quick Study","Aprende Depressa","Veteran","Veterano","Diamond in the Rough","Diamante em Bruto","Late Bloomer","Talento Tardio","Early Bloomer","Talento Precoce","Modest","Modesto","Stockpiler","Acumulador","Salvager","Recuperador","Lucky Charm","Amuleto da Sorte","Recruiter","Recrutador","Old Friends","Velhos Amigos","Girl Power","Poder Feminino","Band of Brothers","Irm\u00e3os de Armas","Specialist","Especialista","Craftsman","Artes\u00e3o","Laborer","Oper\u00e1rio","Patriot","Patriota","Expat","Expatriado","Statist","Estatista","Loyal","Leal","Anchor","\u00c2ncora","Scavenger","Respigador","Gambler","Jogador de Sorte","Xenophobe","Xen\u00f3fobo","Bully","Rufia","Envious","Invejoso","Nemesis","N\u00e9mesis","Misandrist","Mis\u00e2ndrico","Misogynist","Mis\u00f3gino","Claustrophobe","Claustrof\u00f3bico","Creature of Habit","Animal de H\u00e1bitos","Burnout","Esgotamento","Worn Out","Desgastado","Homesick","Saudoso","Tax-shy","Foge aos Impostos","Greedy","Ganancioso","Climber","Carreirista","Flight Risk","Risco de Fuga","Only when working alone","S\u00f3 quando trabalha sozinho","Doubles the engine, alone only","Duplica o motor, s\u00f3 se estiver sozinho","Reaches the 20% for one good twice as fast","Chega aos 20% de um produto duas vezes mais depressa","+20% after 30 days in one factory","+20% ao fim de 30 dias na mesma f\u00e1brica","+1 every 10 days in one factory, up to 4. Counted as Production","+1 a cada 10 dias na mesma f\u00e1brica, at\u00e9 4. Contado como Produ\u00e7\u00e3o","+1 every 10 days in one factory, up to 4","+1 a cada 10 dias na mesma f\u00e1brica, at\u00e9 4","Counted as Production","Contado como Produ\u00e7\u00e3o","+2 for every 10 years past 40","+2 por cada 10 anos depois dos 40","+6 until 40, then less","+6 at\u00e9 aos 40, depois menos","15% less pay","Menos 15% de sal\u00e1rio","Only helps when storage is full","S\u00f3 ajuda quando o armaz\u00e9m est\u00e1 cheio","+3 Luck to coworkers, not in coins","+3 de Sorte aos colegas, n\u00e3o conta em moedas","Better recruits every day, not in coins","Melhores recrutas todos os dias, n\u00e3o conta em moedas","2 more sessions a day for coworkers, not in coins","Mais 2 sess\u00f5es por dia para os colegas, n\u00e3o conta em moedas","Beside their friend","Ao lado do amigo","Women, for each female coworker","Mulheres, por cada colega mulher","Men, for each male coworker","Homens, por cada colega homem","While making their good","Enquanto faz o seu produto","+3 on manufactured goods, -1 on raw ones","+3 em produtos fabricados, -1 em mat\u00e9rias-primas","+3 on raw goods, -1 on manufactured ones","+3 em mat\u00e9rias-primas, -1 em produtos fabricados","In their homeland","No seu pa\u00eds","Working abroad","A trabalhar no estrangeiro","With employee tax at 20% or more","Com imposto de empregados de 20% ou mais","Half the happiness losses","Metade das perdas de felicidade","Never quits, but -50% below 30 happiness","Nunca se demite, mas -50% abaixo de 30 de felicidade","Twice the toolboxes, which are not in coins","O dobro das caixas de ferramentas, que n\u00e3o contam em moedas","+3 Luck, which is not in coins","+3 de Sorte, que n\u00e3o conta em moedas","With a foreign coworker","Com um colega estrangeiro","+2, but -10 happiness for coworkers, taken as similar workers","+2, mas -10 de felicidade para os colegas, contados como trabalhadores iguais","For each better-paid coworker","Por cada colega mais bem pago","Beside their nemesis","Ao lado do rival","Women, for each male coworker","Mulheres, por cada colega homem","Men, for each female coworker","Homens, por cada colega mulher","Until storage is level 3","At\u00e9 o armaz\u00e9m ser de n\u00edvel 3","-30% for 3 days after each move","-30% durante 3 dias depois de cada mudan\u00e7a","-1 to all stats every 20 days, up to 3","-1 em todos os atributos a cada 20 dias, at\u00e9 3","-2 for every 10 years past 50","-2 por cada 10 anos depois dos 50","-1% for each 1% of employee tax, shown for 10%","-1% por cada 1% de imposto de empregados, mostrado para 10%","20% more pay","Mais 20% de sal\u00e1rio","Pay rises every week","O sal\u00e1rio sobe todas as semanas","Quits below 50 happiness","Demite-se abaixo de 50 de felicidade","You dropped to place # in the league","Desceste para o lugar # na liga","To be * again: *","Para voltares ao *: *","* may pass you in the league","* pode passar-te na liga","At both paces, *","Ao ritmo dos dois, *","They are # damage behind your place #","Est\u00e1 a # de dano do teu lugar #","Your * is in danger","Pr\u00e9mio em perigo: *","At this pace you lose it at about *","A este ritmo, perde-lo por volta das *","closes * at the earliest","fecha \u00e0s * no m\u00ednimo","You lost the *","Perdeste o pr\u00e9mio: *","No prize that good is left in reach","J\u00e1 n\u00e3o h\u00e1 um pr\u00e9mio t\u00e3o bom ao teu alcance","* again: *","* outra vez: *","You are first","Est\u00e1s em primeiro","* would move you up # place","* faziam-te subir # lugar","* would move you up # places","* faziam-te subir # lugares","* is full","* cheia","* are full","* cheias","* is almost full","* quase cheia","* are almost full","* quase cheias","* and *","* e *","* and * and *","*, * e *","* fills at *","* enche \u00e0s *","After that you lose # an hour","Depois disso perdes # por hora","* is full and its engine has stopped","* est\u00e1 cheia e o motor parou","* fills by *","* enche at\u00e9 \u00e0s *","A factory's storage is nearly full","O armaz\u00e9m de uma f\u00e1brica est\u00e1 quase cheio","# factories are nearly full","# f\u00e1bricas est\u00e3o quase cheias","* is at #","* est\u00e1 a #","You asked to know when it goes above #","Pediste para saber quando passasse acima de #","You asked to know when it goes below #","Pediste para saber quando descesse abaixo de #","* now beats *","* j\u00e1 rende mais do que *","Per work: * #, * #","Por trabalho: * #, * #","Changing a factory costs # concrete, about # coins","Mudar uma f\u00e1brica custa # de bet\u00e3o, cerca de # moedas","No better prize within your hit limit","N\u00e3o h\u00e1 pr\u00e9mio melhor dentro do teu limite de hits","if the battle ends","se a batalha acabar","closes in about # min (*)","fecha em cerca de # min (*)","You won't have the health for a hit by then without food","At\u00e9 l\u00e1 n\u00e3o ter\u00e1s vida para um hit sem comida","You'll have health for about # hit by then, roughly # damage","At\u00e9 l\u00e1 ter\u00e1s vida para cerca de # hit, mais ou menos # de dano","You'll have health for about # hits by then, roughly # damage","At\u00e9 l\u00e1 ter\u00e1s vida para cerca de # hits, mais ou menos # de dano","Battles and prizes","Batalhas e pr\u00e9mios","Bars, storage and prices","Barras, armaz\u00e9ns e pre\u00e7os","Open the app to start","Abre a app para come\u00e7ar","No snipe pays right now","Agora nenhum snipe compensa","Read *","Lido \u00e0s *","# hit (# damage)","# hit (# de dano)","# hits (# damage)","# hits (# de dano)","* \u25bc","* \u25bc","# (*)","# (*)","* \u25b2","* \u25b2"];
+Pt._TEXTS=["Snipes","Snipes","Battles","Batalhas","League","Liga","Gear","Equip","Growth","Perfil","Growth over time","Evolu\u00e7\u00e3o","Eco","Eco","Set","Def","Settings","Defini\u00e7\u00f5es","Economy","Economia","Refresh","Atualizar","Change player","Mudar jogador","Battery saving is on","Poupan\u00e7a de bateria ligada","Your phone may hold back background loading and alerts. Set this app's battery use to Unrestricted","O telem\u00f3vel pode travar o carregamento em segundo plano e os alertas. Define o uso de bateria desta app como Sem restri\u00e7\u00f5es","Your phone may hold back background loading and alerts","O telem\u00f3vel pode travar o carregamento em segundo plano e os alertas","Set this app's battery use to Unrestricted","Define o uso de bateria desta app como Sem restri\u00e7\u00f5es","Alerts are off","Os alertas est\u00e3o desligados","Your browser can warn you when a prize is in reach, while this tab stays open","O browser pode avisar-te quando um pr\u00e9mio est\u00e1 ao teu alcance, enquanto este separador estiver aberto","Turn on","Ligar","Open settings","Abrir defini\u00e7\u00f5es","Not now","Agora n\u00e3o","Allow alerts","Permitir alertas","Your browser blocks alerts from this page. Allow notifications for it in the browser settings","O browser bloqueia os alertas desta p\u00e1gina. Permite as notifica\u00e7\u00f5es nas defini\u00e7\u00f5es do browser","Your browser blocks alerts from this page","O browser bloqueia os alertas desta p\u00e1gina","Allow notifications for it in the browser settings","Permite as notifica\u00e7\u00f5es nas defini\u00e7\u00f5es do browser","The browser did not allow reading what you copied. Paste it into the names box instead","O browser n\u00e3o deixou ler o que copiaste. Cola na caixa dos nomes","The browser did not allow reading what you copied","O browser n\u00e3o deixou ler o que copiaste","Paste it into the names box instead","Cola na caixa dos nomes","Loot Alerts is already open in another tab. Close that one, then reload this page","O Loot Alerts j\u00e1 est\u00e1 aberto noutro separador. Fecha-o e recarrega esta p\u00e1gina","Loot Alerts is already open in another tab","O Loot Alerts j\u00e1 est\u00e1 aberto noutro separador","Close that one, then reload this page","Fecha-o e recarrega esta p\u00e1gina","Prizes","Pr\u00e9mios","Closes","Fecha","Sort","Ordem","Any","Todos","Rare+","Raro+","Epic+","\u00c9pico+","Leg+","Lend+","Myth","M\u00edt","Com","Com","Unc","Inc","Rare","Raro","Epic","\u00c9pico","Leg","Lend","Common","Comum","Uncommon","Incomum","Legendary","Lend\u00e1rio","Mythic","M\u00edtico","Value","Valor","Least dmg","Menos dano","Soonest","Mais cedo","Most damage","Dano m\u00e1ximo","No limit","Sem limite","Most damage needed","Dano m\u00e1ximo necess\u00e1rio","Health to spend","Vida a gastar","What I have","A que tenho","Best plan for your health","Melhor plano para a tua vida","Snipe profit","Lucro dos snipes","Today","Hoje","24 h","24 h","# days","# dias","All","Tudo","Income","Ganhos","Worth","Valor","Damage","Dano","Works","Trab.","Player","Jogador","Language","Idioma","Load data while the app is closed","Carregar dados com a app fechada","Off","Desligado","Wi-Fi only","S\u00f3 Wi-Fi","Wi-Fi and data","Wi-Fi e dados","About every 15 minutes the app slowly reads what needs it: prizes, your battles, factories and figures. Android decides the exact times and waits longer while the phone sleeps","Mais ou menos a cada 15 minutos, a app l\u00ea devagar o que precisa: pr\u00e9mios, as tuas batalhas, f\u00e1bricas e n\u00fameros. O Android decide a hora exata e espera mais enquanto o telem\u00f3vel dorme","About every 15 minutes the app slowly reads what needs it: prizes, your battles, factories and figures","Mais ou menos a cada 15 minutos, a app l\u00ea devagar o que precisa: pr\u00e9mios, as tuas batalhas, f\u00e1bricas e n\u00fameros","Android decides the exact times and waits longer while the phone sleeps","O Android decide a hora exata e espera mais enquanto o telem\u00f3vel dorme","Alerts","Alertas","Before battles close","Antes de as batalhas fecharem","Tell me before battles close","Avisar-me antes de as batalhas fecharem","When a prize I hold is in danger or lost","Quando um pr\u00e9mio meu est\u00e1 em perigo ou perdido","Tell me when a prize I hold is in danger or lost","Avisar-me quando um pr\u00e9mio meu est\u00e1 em perigo ou perdido","When I may lose, or lose, my league place","Quando posso perder, ou perco, o meu lugar na liga","Tell me when I may lose or lose my league place","Avisar-me quando posso perder, ou perco, o meu lugar na liga","When a bar is about to fill","Quando uma barra est\u00e1 quase cheia","Tell me when health, energy or hunger is about to fill","Avisar-me quando a vida, a energia ou a fome est\u00e1 quase cheia","When factory storage fills","Quando o armaz\u00e9m de uma f\u00e1brica enche","Tell me two hours before factory storage is full","Avisar-me duas horas antes de o armaz\u00e9m encher","When steel or another good starts to beat its raw material","Quando o a\u00e7o ou outro produto passa a render mais do que a mat\u00e9ria-prima","Tell me when a finished good starts or stops beating its raw material","Avisar-me quando um produto passa ou deixa de render mais do que a mat\u00e9ria-prima","How long before closing","Quanto tempo antes de fechar","# min","# min","Most hits I will spend","M\u00e1ximo de hits que gasto","Lowest prize","Pr\u00e9mio m\u00ednimo","Quiet hours","Horas de sil\u00eancio","23:00 to 07:00","23:00 \u00e0s 07:00","00:00 to 08:00","00:00 \u00e0s 08:00","01:00 to 09:00","01:00 \u00e0s 09:00","Send a test alert","Enviar alerta de teste","Notifications are blocked. Allow them for Loot Alerts in the app settings","As notifica\u00e7\u00f5es est\u00e3o bloqueadas. Permite-as para o Loot Alerts nas defini\u00e7\u00f5es de apps","Notifications are blocked","As notifica\u00e7\u00f5es est\u00e3o bloqueadas","Allow them for Loot Alerts in the app settings","Permite-as para o Loot Alerts nas defini\u00e7\u00f5es de apps","Test alert","Alerta de teste","Tap to open the battle that closes next","Toca para abrir a pr\u00f3xima batalha a fechar","Click to open the battle that closes next","Clica para abrir a pr\u00f3xima batalha a fechar","Real alerts name the prize and the damage needed","Os alertas reais dizem o pr\u00e9mio e o dano necess\u00e1rio","API key (optional)","Chave API (opcional)","API key","Chave API","Reads real gear sales, and your own records of gear won, bought, crafted, sold and scrapped. It may also raise the request limit. It stays on this phone and is sent only to War Era","L\u00ea vendas reais de equipamento e os teus registos de pe\u00e7as ganhas, compradas, fabricadas, vendidas e desmanchadas. Tamb\u00e9m pode aumentar o limite de pedidos. Fica neste telem\u00f3vel e s\u00f3 \u00e9 enviada ao War Era","Reads real gear sales, and your own records of gear won, bought, crafted, sold and scrapped","L\u00ea vendas reais de equipamento e os teus registos de pe\u00e7as ganhas, compradas, fabricadas, vendidas e desmanchadas","It may also raise the request limit","Tamb\u00e9m pode aumentar o limite de pedidos","It stays on this phone and is sent only to War Era","Fica neste telem\u00f3vel e s\u00f3 \u00e9 enviada ao War Era","It stays in this browser and is sent only to War Era","Fica neste browser e s\u00f3 \u00e9 enviada ao War Era","Paste your key","Cola a tua chave","Test and save","Testar e guardar","Remove key","Remover chave","That does not look like a key. Copy it again from the game","Isso n\u00e3o parece uma chave. Copia-a outra vez do jogo","That does not look like a key","Isso n\u00e3o parece uma chave","Copy it again from the game","Copia-a outra vez do jogo","Testing the key\u2026","A testar a chave\u2026","The game refused this key, so it was not saved","O jogo recusou esta chave, por isso n\u00e3o foi guardada","Could not test the key, so it was not saved. Check your connection and try again","N\u00e3o foi poss\u00edvel testar a chave, por isso n\u00e3o foi guardada. Verifica a liga\u00e7\u00e3o e tenta de novo","Could not test the key, so it was not saved","N\u00e3o foi poss\u00edvel testar a chave, por isso n\u00e3o foi guardada","Check your connection and try again","Verifica a liga\u00e7\u00e3o e tenta de novo","Key saved","Chave guardada","No key saved. The app works without one","Nenhuma chave guardada. A app funciona sem ela","No key saved","Nenhuma chave guardada","The app works without one","A app funciona sem ela","The game refused your saved key. The app is working without it. Paste a new one or remove it","O jogo recusou a tua chave guardada. A app est\u00e1 a funcionar sem ela. Cola uma nova ou remove-a","The game refused your saved key","O jogo recusou a tua chave guardada","The app is working without it","A app est\u00e1 a funcionar sem ela","Paste a new one or remove it","Cola uma nova ou remove-a","Gear prices, in coins","Pre\u00e7os do equipamento, em moedas","Used to sort snipes by value when there is no real sale price. The simulator shows current prices in Battle, Chase","Servem para ordenar os snipes por valor quando n\u00e3o h\u00e1 um pre\u00e7o de venda real. O simulador mostra os pre\u00e7os atuais em Battle, Chase","Used to sort snipes by value when there is no real sale price","Servem para ordenar os snipes por valor quando n\u00e3o h\u00e1 um pre\u00e7o de venda real","The simulator shows current prices in Battle, Chase","O simulador mostra os pre\u00e7os atuais em Battle, Chase","Unknown","Desconhecido","* price","Pre\u00e7o: *","Open the simulator","Abrir o simulador","Copy to another device","Copiar para outro dispositivo","Save a file here, send it to your computer or phone, and open it there on this same screen. It holds your settings, growth history, battle log, gear you added and this week's league names. Your API key is not in it","Guarda aqui um ficheiro, envia-o para o computador ou telem\u00f3vel e abre-o l\u00e1 neste mesmo ecr\u00e3. Leva as tuas defini\u00e7\u00f5es, hist\u00f3rico, registo de batalhas, pe\u00e7as que juntaste e os nomes da liga desta semana. A chave API n\u00e3o vai inclu\u00edda","Save a file here, send it to your computer or phone, and open it there on this same screen","Guarda aqui um ficheiro, envia-o para o computador ou telem\u00f3vel e abre-o l\u00e1 neste mesmo ecr\u00e3","It holds your settings, growth history, battle log, gear you added and this week's league names","Leva as tuas defini\u00e7\u00f5es, hist\u00f3rico, registo de batalhas, pe\u00e7as que juntaste e os nomes da liga desta semana","Your API key is not in it","A chave API n\u00e3o vai inclu\u00edda","Save a copy","Guardar c\u00f3pia","Open a copy","Abrir c\u00f3pia","This phone has no app for choosing files","Este telem\u00f3vel n\u00e3o tem uma app para escolher ficheiros","Copy saved. Open it on the other device in Settings","C\u00f3pia guardada. Abre-a no outro dispositivo, em Defini\u00e7\u00f5es","Copy saved","C\u00f3pia guardada","Open it on the other device in Settings","Abre-a no outro dispositivo, em Defini\u00e7\u00f5es","The copy could not be saved there. Try another folder","N\u00e3o foi poss\u00edvel guardar a c\u00f3pia a\u00ed. Tenta outra pasta","The copy could not be saved there","N\u00e3o foi poss\u00edvel guardar a c\u00f3pia a\u00ed","Try another folder","Tenta outra pasta","That file could not be read","N\u00e3o foi poss\u00edvel ler esse ficheiro","That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json","Isso n\u00e3o \u00e9 uma c\u00f3pia do Loot Alerts. O nome come\u00e7a por loot-alerts e acaba em .json","That is not a copy from Loot Alerts","Isso n\u00e3o \u00e9 uma c\u00f3pia do Loot Alerts","Its name starts with loot-alerts and ends in .json","O nome come\u00e7a por loot-alerts e acaba em .json","Use this copy?","Usar esta c\u00f3pia?","From *, saved *, with # growth readings and # battles","De *, guardada a *, com # leituras do perfil e # batalhas","The app will then follow * instead of *","A app passa a seguir * em vez de *","Its settings replace the ones here. Its history is added to what is already here","As defini\u00e7\u00f5es dela substituem as que est\u00e3o aqui. O hist\u00f3rico junta-se ao que j\u00e1 c\u00e1 est\u00e1","Its settings replace the ones here","As defini\u00e7\u00f5es dela substituem as que est\u00e3o aqui","Its history is added to what is already here","O hist\u00f3rico junta-se ao que j\u00e1 c\u00e1 est\u00e1","Cancel","Cancelar","Use it","Usar","Part of that copy is damaged, so not all of it was taken","Parte dessa c\u00f3pia est\u00e1 danificada, por isso n\u00e3o foi tudo copiado","About these numbers","Sobre estes n\u00fameros","Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer. Closing times are the earliest possible: a round runs longer if the losing side scores. Your growth history is kept only on this phone, and removing the app deletes it","Os hits s\u00e3o uma m\u00e9dia do teu ataque, precis\u00e3o e cr\u00edticos, sem contar b\u00f3nus de batalha, por isso podes precisar de menos. As horas de fecho s\u00e3o as mais cedo poss\u00edveis: a ronda dura mais se o lado a perder pontuar. O teu hist\u00f3rico s\u00f3 est\u00e1 guardado neste telem\u00f3vel, e remover a app apaga-o","Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer","Os hits s\u00e3o uma m\u00e9dia do teu ataque, precis\u00e3o e cr\u00edticos, sem contar b\u00f3nus de batalha, por isso podes precisar de menos","Closing times are the earliest possible: a round runs longer if the losing side scores","As horas de fecho s\u00e3o as mais cedo poss\u00edveis: a ronda dura mais se o lado a perder pontuar","Your growth history is kept only on this phone, and removing the app deletes it","O teu hist\u00f3rico s\u00f3 est\u00e1 guardado neste telem\u00f3vel, e remover a app apaga-o","Your settings and growth history are kept only in this browser, and clearing the browser's data deletes them","As tuas defini\u00e7\u00f5es e o hist\u00f3rico s\u00f3 est\u00e3o guardados neste browser, e limpar os dados do browser apaga-os","Loot Alerts is unofficial. It uses the game's public data and never signs in","O Loot Alerts n\u00e3o \u00e9 oficial. Usa os dados p\u00fablicos do jogo e nunca inicia sess\u00e3o","Loot Alerts is unofficial","O Loot Alerts n\u00e3o \u00e9 oficial","It uses the game's public data and never signs in","Usa os dados p\u00fablicos do jogo e nunca inicia sess\u00e3o","Battery and app settings","Bateria e defini\u00e7\u00f5es da app","Buy the dev a coffee","Paga um caf\u00e9 ao dev","Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing","O Loot Alerts \u00e9 gr\u00e1tis. Se te ajudou, podes dar uma gorjeta ao artigo no jogo com as tuas moedas. As gorjetas n\u00e3o desbloqueiam nada","Loot Alerts is free","O Loot Alerts \u00e9 gr\u00e1tis","If it helped you, you can tip its article in the game with your coins","Se te ajudou, podes dar uma gorjeta ao artigo no jogo com as tuas moedas","Tips unlock nothing","As gorjetas n\u00e3o desbloqueiam nada","Open the tip page","Abrir p\u00e1gina da gorjeta","No app can open this","Nenhuma app consegue abrir isto","Exactly as in the game","Exatamente como no jogo","Your name in the game","O teu nome no jogo","The app reads your public stats to work out how much damage and how many hits each prize needs","A app l\u00ea as tuas estat\u00edsticas p\u00fablicas para calcular quanto dano e quantos hits precisa cada pr\u00e9mio","Find me","Procurar","Type at least 2 letters","Escreve pelo menos 2 letras","Looking for *\u2026","\u00c0 procura de *\u2026","Could not reach the game. Check your connection and try again","N\u00e3o foi poss\u00edvel contactar o jogo. Verifica a liga\u00e7\u00e3o e tenta de novo","Could not reach the game","N\u00e3o foi poss\u00edvel contactar o jogo","No player found called *","N\u00e3o h\u00e1 nenhum jogador chamado *","Which one is you?","Qual deles \u00e9s tu?","Try another name","Tentar outro nome","Who are you in the game?","Quem \u00e9s tu no jogo?","Not chosen yet","Ainda n\u00e3o escolhido","Unknown error, contact Capitaobanano","Erro desconhecido, contacta Capitaobanano","Close","Fechar","# HP","# VIDA","#/# HP","#/# VIDA","# HIT","# HIT","# HITS","# HITS","# DMG","# DANO","# EN","# EN","For you about # damage","Para ti, cerca de # de dano","One hit does about # on average: # on a miss, # normally, # with a crit","Um hit d\u00e1 em m\u00e9dia cerca de #: # se falhar, # normal, # com cr\u00edtico","Battles read at *. Alerts are off","Batalhas lidas \u00e0s *. Alertas desligados","Battles read at *","Batalhas lidas \u00e0s *","Battles read at *. Next alert check at *","Batalhas lidas \u00e0s *. Pr\u00f3xima verifica\u00e7\u00e3o \u00e0s *","Next alert check at *","Pr\u00f3xima verifica\u00e7\u00e3o \u00e0s *","NOW","AGORA","Checking battles\u2026","A ver as batalhas\u2026","Updating prizes: # of # lists","A atualizar pr\u00e9mios: # de # listas","Pausing # seconds for the game's request limit","Pausa de # segundos por causa do limite de pedidos do jogo","Updating","A atualizar","Finding your league rivals","\u00c0 procura dos teus rivais da liga","Reading your league","A ler a tua liga","Reading your gear records","A ler os teus registos de equipamento","Reading gear sales","A ler vendas de equipamento","Enter your name in the game to start","Escreve o teu nome no jogo para come\u00e7ar","# battles checked at *","# batalhas verificadas \u00e0s *","# could not be read, retrying soon","# n\u00e3o foram lidas, nova tentativa em breve","# alert sent","# alerta enviado","# alerts sent","# alertas enviados","Check failed at *: *","A verifica\u00e7\u00e3o falhou \u00e0s *: *","no connection","sem liga\u00e7\u00e3o","The game server did not answer","O servidor do jogo n\u00e3o respondeu","The game server answered #","O servidor do jogo respondeu #","The answer was cut off","A resposta veio cortada","The game refused the request","O jogo recusou o pedido","The game refused *","O jogo recusou *","The game has no such record","O jogo n\u00e3o tem esse registo","Waiting for the game's request limit to reset","\u00c0 espera que o limite de pedidos do jogo recomece","Last loaded at *","\u00daltimo carregamento \u00e0s *","Paused at * because the phone stopped it","Parou \u00e0s * porque o telem\u00f3vel o interrompeu","Paused at * because the browser stopped it","Parou \u00e0s * porque o browser o interrompeu","Stopped at *: *","Parou \u00e0s *: *","Not loaded yet","Ainda n\u00e3o carregado","Data used in the background today: # MB","Dados usados hoje em segundo plano: # MB","Off. Prizes and figures are read only while the app is open","Desligado. Os pr\u00e9mios e n\u00fameros s\u00f3 s\u00e3o lidos com a app aberta","Prizes and figures are read only while the app is open","Os pr\u00e9mios e n\u00fameros s\u00f3 s\u00e3o lidos com a app aberta","Could not load prices: *","N\u00e3o foi poss\u00edvel carregar os pre\u00e7os: *","Could not load the prizes: *","N\u00e3o foi poss\u00edvel carregar os pr\u00e9mios: *","Could not load recipes: *","N\u00e3o foi poss\u00edvel carregar as receitas: *","Could not load your factories: *","N\u00e3o foi poss\u00edvel carregar as tuas f\u00e1bricas: *","Could not read your records: *","N\u00e3o foi poss\u00edvel ler os teus registos: *","Could not read the prizes. The app keeps trying","N\u00e3o foi poss\u00edvel ler os pr\u00e9mios. A app continua a tentar","Could not read the prizes","N\u00e3o foi poss\u00edvel ler os pr\u00e9mios","The app keeps trying","A app continua a tentar","# of # prize lists could not be read, so some prizes are missing","N\u00e3o foi poss\u00edvel ler # de # listas de pr\u00e9mios, por isso faltam alguns pr\u00e9mios","Prizes appear here as they load","Os pr\u00e9mios aparecem aqui \u00e0 medida que carregam","# prize list is not read yet","Falta ler # lista de pr\u00e9mios","# prize lists are not read yet","Falta ler # listas de pr\u00e9mios","Within your health","Ao alcance da tua vida","Within your health (#)","Ao alcance da tua vida (#)","Your health covers no prize that fits these filters right now","Agora a tua vida n\u00e3o chega para nenhum pr\u00e9mio com estes filtros","Needs more health or food","Precisa de mais vida ou comida","Needs more health or food (#)","Precisa de mais vida ou comida (#)","Prices with ~ come from Settings. The others are recent sales in the game","Os pre\u00e7os com ~ v\u00eam das Defini\u00e7\u00f5es. Os outros s\u00e3o vendas recentes no jogo","Prices with ~ come from Settings","Os pre\u00e7os com ~ v\u00eam das Defini\u00e7\u00f5es","The others are recent sales in the game","Os outros s\u00e3o vendas recentes no jogo","CHECKING","A VER","SAFE","SEGURO","WATCH","ATEN\u00c7\u00c3O","DANGER","PERIGO","AHEAD","\u00c0 FRENTE","Prizes you hold (#)","Pr\u00e9mios que tens (#)","And # more","E mais #","And # more. Use the filters to narrow the list","E mais #. Usa os filtros para encurtar a lista","Use the filters to narrow the list","Usa os filtros para encurtar a lista","whole battle","batalha inteira","this round","esta ronda","closing now","a fechar agora","closes in *","fecha em *","Not read closely yet","Ainda n\u00e3o foi lido ao pormenor","Lost if 1 player passes you","Perdes se 1 jogador te passar","Lost if # players pass you","Perdes se # jogadores te passarem","The next needs # damage","O seguinte precisa de # de dano","# is within # damage of you, about 3 hits","# est\u00e1 a menos de # de dano de ti, cerca de 3 hits","# are within # damage of you, about 3 hits","# est\u00e3o a menos de # de dano de ti, cerca de 3 hits","Their pace shows after the next reading","O ritmo deles aparece depois da pr\u00f3xima leitura","At this pace, lost at about *","A este ritmo, perdes por volta das *","Nobody is on pace to pass you before it closes","Ningu\u00e9m tem ritmo para te passar antes de fechar","# is on pace to pass you before it closes","# tem ritmo para te passar antes de fechar","# are on pace to pass you before it closes","# t\u00eam ritmo para te passar antes de fechar","Read #m ago","Lido h\u00e1 # min","read #m ago","lido h\u00e1 # min","Based on how fast players behind you gained in the last minutes. Someone new can still hit hard at the end, so SAFE is not a promise. Rounds can also run past the time shown","Com base no ritmo dos jogadores atr\u00e1s de ti nos \u00faltimos minutos. Algu\u00e9m novo ainda pode bater forte no fim, por isso SEGURO n\u00e3o \u00e9 uma promessa. As rondas tamb\u00e9m podem passar da hora indicada","Based on how fast players behind you gained in the last minutes","Com base no ritmo dos jogadores atr\u00e1s de ti nos \u00faltimos minutos","Someone new can still hit hard at the end, so SAFE is not a promise","Algu\u00e9m novo ainda pode bater forte no fim, por isso SEGURO n\u00e3o \u00e9 uma promessa","Rounds can also run past the time shown","As rondas tamb\u00e9m podem passar da hora indicada","Each hit costs about # coins in ammo and gear wear, or # for each 1,000 damage","Cada hit custa cerca de # moedas em muni\u00e7\u00e3o e desgaste, ou # por cada 1000 de dano","No prizes fit your filters yet","Ainda n\u00e3o h\u00e1 pr\u00e9mios com estes filtros","No prize is worth it for that much health","Nenhum pr\u00e9mio compensa com essa vida","No prize pays with the health you will have in time. Type a higher number in Health to spend to plan with food","Nenhum pr\u00e9mio compensa com a vida que ter\u00e1s a tempo. Escreve um n\u00famero maior em Vida a gastar para planear com comida","No prize pays with the health you will have in time","Nenhum pr\u00e9mio compensa com a vida que ter\u00e1s a tempo","Type a higher number in Health to spend to plan with food","Escreve um n\u00famero maior em Vida a gastar para planear com comida","Profit","Lucro","Hits","Hits","Health","Vida","* (battle)","* (batalha)","* (round)","* (ronda)","# hit","# hit","# hits","# hits","# dmg","# dano","by *","at\u00e9 \u00e0s *","So watch the damage rather than the hits: stop once you have done it. Other players can still pass you, so hit late and check the battle first","Por isso guia-te pelo dano e n\u00e3o pelos hits: para quando o tiveres feito. Outros jogadores ainda te podem passar, por isso bate tarde e v\u00ea a batalha primeiro","So watch the damage rather than the hits: stop once you have done it","Por isso guia-te pelo dano e n\u00e3o pelos hits: para quando o tiveres feito","Other players can still pass you, so hit late and check the battle first","Outros jogadores ainda te podem passar, por isso bate tarde e v\u00ea a batalha primeiro","Prize","Pr\u00e9mio","Coins","Moedas","held","teu","Replaces the * you hold","Substitui o que tens: *","Flip: bought and scrapped","Revenda: comprado e desfeito","7 days","7 dias","No piece you bought was scrapped in this time","Nenhuma pe\u00e7a comprada foi desfeita neste per\u00edodo","Paid","Pago","Sold for","Vendido por","Profit so far","Lucro at\u00e9 agora","Pieces","Pe\u00e7as","# of # scraps sold","# de # sucatas vendidas","# of # scraps sold, at # each. The pieces they came from cost #","# de # sucatas vendidas, a # cada. As pe\u00e7as de onde vieram custaram #","# of # scraps sold, at # each","# de # sucatas vendidas, a # cada","The pieces they came from cost #","As pe\u00e7as de onde vieram custaram #","# scraps are not sold yet. Now they would bring #, a profit of #","# sucatas ainda n\u00e3o vendidas. Agora dariam #, um lucro de #","# scraps are not sold yet","# sucatas ainda n\u00e3o vendidas","Now they would bring #, a profit of #","Agora dariam #, um lucro de #","# scraps are not sold yet. Now they would bring #, a profit of *","# sucatas ainda n\u00e3o vendidas. Agora dariam #, um lucro de *","Now they would bring #, a profit of *","Agora dariam #, um lucro de *","# piece you bought is neither scrapped nor resold. Paid: #","# pe\u00e7a comprada ainda n\u00e3o foi desfeita nem revendida. Pago: #","# piece you bought is neither scrapped nor resold","# pe\u00e7a comprada ainda n\u00e3o foi desfeita nem revendida","Paid: #","Pago: #","# pieces you bought are neither scrapped nor resold. Paid: #","# pe\u00e7as compradas ainda n\u00e3o foram desfeitas nem revendidas. Pago: #","# pieces you bought are neither scrapped nor resold","# pe\u00e7as compradas ainda n\u00e3o foram desfeitas nem revendidas","Only counts pieces you bought, then scrapped at 100% durability, then sold as scraps. When you sell scraps, the ones from bought pieces count as sold first, never more than you had. Scraps you used for crafting still show as not sold","S\u00f3 conta pe\u00e7as que compraste, depois desfizeste com 100% de durabilidade e depois vendeste em sucata. Quando vendes sucata, a das pe\u00e7as compradas conta como vendida primeiro, nunca mais do que tinhas. A sucata que usaste para fabricar continua a aparecer como n\u00e3o vendida","Only counts pieces you bought, then scrapped at 100% durability, then sold as scraps","S\u00f3 conta pe\u00e7as que compraste, depois desfizeste com 100% de durabilidade e depois vendeste em sucata","When you sell scraps, the ones from bought pieces count as sold first, never more than you had","Quando vendes sucata, a das pe\u00e7as compradas conta como vendida primeiro, nunca mais do que tinhas","Scraps you used for crafting still show as not sold","A sucata que usaste para fabricar continua a aparecer como n\u00e3o vendida","There are more records than the app reads, so old flips may be missing","H\u00e1 mais registos do que a app l\u00ea, por isso podem faltar revendas antigas","# piece you bought was worn when scrapped, so left out. Paid: #. Scraps: about #","# pe\u00e7a comprada estava gasta quando foi desfeita, por isso fica de fora. Pago: #. Sucata: cerca de #","# piece you bought was worn when scrapped, so left out","# pe\u00e7a comprada estava gasta quando foi desfeita, por isso fica de fora","Scraps: about #","Sucata: cerca de #","# pieces you bought were worn when scrapped, so left out. Paid: #. Scraps: about #","# pe\u00e7as compradas estavam gastas quando foram desfeitas, por isso ficam de fora. Pago: #. Sucata: cerca de #","# pieces you bought were worn when scrapped, so left out","# pe\u00e7as compradas estavam gastas quando foram desfeitas, por isso ficam de fora","# other scrapped piece was not found among your purchases, so left out","# outra pe\u00e7a desfeita n\u00e3o est\u00e1 nas tuas compras, por isso fica de fora","# other scrapped pieces were not found among your purchases, so left out","# outras pe\u00e7as desfeitas n\u00e3o est\u00e3o nas tuas compras, por isso ficam de fora","# scrapping record did not say which piece it was about","# registo de sucata n\u00e3o dizia de que pe\u00e7a se tratava","# scrapping records did not say which piece it was about","# registos de sucata n\u00e3o diziam de que pe\u00e7a se tratava","# Common","# comuns","# Uncommon","# incomuns","# Rare","# raras","# Epic","# \u00e9picas","# Legendary","# lend\u00e1rias","# Mythic","# m\u00edticas","Open battles, closing first","Batalhas abertas, a fechar primeiro","Battles appear here once they are loaded","As batalhas aparecem aqui depois de carregadas","The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle","Os n\u00fameros a cores s\u00e3o os hits e, entre par\u00eanteses, o dano, para o pr\u00e9mio mais barato de cada raridade, na ronda ou na batalha inteira","# to #","# a #","Unc # (#)","Inc # (#)","Rare # (#)","Raro # (#)","Epic # (#)","\u00c9pico # (#)","Leg # (#)","Lend # (#)","Mythic # (#)","M\u00edtico # (#)","Com # (#)","Com # (#)","Your group this week","O teu grupo esta semana","Names, separated by commas","Nomes, separados por v\u00edrgulas","Names of the other players in your league group","Nomes dos outros jogadores do teu grupo","Paste league","Colar liga","Save names","Guardar nomes","Group rewards","Recompensas do grupo","The whole group shares one multiplier, set by the group's level. Type the level the game shows beside the countdown. Fill in the coins only if they differ from the app's","O grupo todo tem o mesmo multiplicador, definido pelo n\u00edvel do grupo. Escreve o n\u00edvel que o jogo mostra ao lado da contagem. Preenche as moedas s\u00f3 se forem diferentes das da app","The whole group shares one multiplier, set by the group's level","O grupo todo tem o mesmo multiplicador, definido pelo n\u00edvel do grupo","Type the level the game shows beside the countdown","Escreve o n\u00edvel que o jogo mostra ao lado da contagem","Fill in the coins only if they differ from the app's","Preenche as moedas s\u00f3 se forem diferentes das da app","Automatic","Autom\u00e1tico","Level of your league group","N\u00edvel do teu grupo da liga","Group level","N\u00edvel do grupo","1st place coins","Moedas do 1.\u00ba","Coins the game shows for first place","Moedas que o jogo mostra para o primeiro lugar","No names found in what you copied. Copy the names, or the text of the League page, first","N\u00e3o encontrei nomes no que copiaste. Copia primeiro os nomes ou o texto da p\u00e1gina da Liga","No names found in what you copied","N\u00e3o encontrei nomes no que copiaste","Copy the names, or the text of the League page, first","Copia primeiro os nomes ou o texto da p\u00e1gina da Liga","Found # name. Check them, then tap Save names","Encontrei # nome. Confirma e toca em Guardar nomes","Found # name","Encontrei # nome","Check them, then tap Save names","Confirma e toca em Guardar nomes","Found # names. Check them, then tap Save names","Encontrei # nomes. Confirma e toca em Guardar nomes","Found # names","Encontrei # nomes","Found # name and level #","Encontrei # nome e o n\u00edvel #","Found # names and level #","Encontrei # nomes e o n\u00edvel #","Check them, then click Save names","Confirma e clica em Guardar nomes","A full group has 9 rivals. Names made only of digits may be missing","Um grupo completo tem 9 rivais. Podem faltar nomes s\u00f3 com algarismos","A full group has 9 rivals","Um grupo completo tem 9 rivais","Names made only of digits may be missing","Podem faltar nomes s\u00f3 com algarismos","A group has 9 rivals at most, so remove what is not a name","Um grupo tem no m\u00e1ximo 9 rivais, por isso tira o que n\u00e3o for um nome","War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game. Groups change every Monday at 00:00 UTC, and the list then starts empty","Os dados p\u00fablicos do War Era n\u00e3o dizem quem est\u00e1 no teu grupo, por isso escreve os nomes uma vez por semana, a partir do separador Liga do teu perfil no jogo. Os grupos mudam todas as segundas \u00e0s 00:00 UTC, e a lista recome\u00e7a vazia","War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game","Os dados p\u00fablicos do War Era n\u00e3o dizem quem est\u00e1 no teu grupo, por isso escreve os nomes uma vez por semana, a partir do separador Liga do teu perfil no jogo","Groups change every Monday at 00:00 UTC, and the list then starts empty","Os grupos mudam todas as segundas \u00e0s 00:00 UTC, e a lista recome\u00e7a vazia","Quicker: copy the names, or the text of that page, and tap Paste league","Mais r\u00e1pido: copia os nomes, ou o texto dessa p\u00e1gina, e toca em Colar liga","Quicker: copy the names, or the text of that page, and click Paste league","Mais r\u00e1pido: copia os nomes, ou o texto dessa p\u00e1gina, e clica em Colar liga","Looking up # name\u2026","A procurar # nome\u2026","Looking up # names\u2026","A procurar # nomes\u2026","No player is called \"*\". Check the spelling: 0 and O, or I and l, are easy to mix up","Nenhum jogador se chama \"*\". Verifica a escrita: 0 e O, ou I e l, confundem-se facilmente","No player is called \"*\"","Nenhum jogador se chama \"*\"","Check the spelling: 0 and O, or I and l, are easy to mix up","Verifica a escrita: 0 e O, ou I e l, confundem-se facilmente","Weekly league","Liga semanal","Your league appears here once your stats are loaded","A tua liga aparece aqui depois de carregadas as tuas estat\u00edsticas","Add the players in your group below. The app then follows their damage, build and gear, and works out what each place takes","Junta em baixo os jogadores do teu grupo. A app segue o dano, os pontos e o equipamento deles e calcula o que custa cada lugar","Add the players in your group below","Junta em baixo os jogadores do teu grupo","The app then follows their damage, build and gear, and works out what each place takes","A app segue o dano, os pontos e o equipamento deles e calcula o que custa cada lugar","Your place","O teu lugar","#st of #","#.\u00ba de #","#nd of #","#.\u00ba de #","#rd of #","#.\u00ba de #","#th of #","#.\u00ba de #","#st","#.\u00ba","#nd","#.\u00ba","#rd","#.\u00ba","#th","#.\u00ba","Ends in","Acaba em","You entered # of 9 rivals. Places can be wrong until all are in","Escreveste # de 9 rivais. Os lugares podem estar errados at\u00e9 estarem todos","You entered # of 9 rivals","Escreveste # de 9 rivais","Places can be wrong until all are in","Os lugares podem estar errados at\u00e9 estarem todos","To still be * at the end: nothing more, if everyone keeps their pace","Para continuares em * no fim: nada mais, se todos mantiverem o ritmo","To still be * at the end: * more, if everyone keeps their pace","Para continuares em * no fim: mais *, se todos mantiverem o ritmo","Nobody behind you can catch up any more, even with all their health and food","Ningu\u00e9m atr\u00e1s de ti te pode apanhar, mesmo com toda a vida e comida","To be out of everyone's reach: * more","Para ficares fora do alcance de todos: mais *","That is more than your health and food allow","Isso \u00e9 mais do que a tua vida e comida permitem","To pass * now: *","Para passares o * agora: *","Your health and food do not allow that before the end","A tua vida e comida n\u00e3o chegam para isso antes do fim","You have the health and food for it now","Tens vida e comida para isso agora","Your health and food allow that from *","A tua vida e comida permitem isso a partir de *","Until the end you can do about # more damage (# hits) with all your health and food. Your pace is # a day","At\u00e9 ao fim podes fazer mais cerca de # de dano (# hits) com toda a tua vida e comida. O teu ritmo \u00e9 de # por dia","Until the end you can do about # more damage (# hits) with all your health and food","At\u00e9 ao fim podes fazer mais cerca de # de dano (# hits) com toda a tua vida e comida","Your pace is # a day","O teu ritmo \u00e9 de # por dia","# damage (# hit)","# de dano (# hit)","# damage (# hits)","# de dano (# hits)","# damage (about # hit)","# de dano (cerca de # hit)","# damage (about # hits)","# de dano (cerca de # hits)","What each place takes","O que custa cada lugar","Level # group: rewards x#","Grupo de n\u00edvel #: recompensas x#","The level is a guess from the players' average. Type the real one below","O n\u00edvel \u00e9 uma estimativa pela m\u00e9dia dos jogadores. Escreve o verdadeiro em baixo","The level is a guess from the players' average","O n\u00edvel \u00e9 uma estimativa pela m\u00e9dia dos jogadores","Type the real one below","Escreve o verdadeiro em baixo","Place","Lugar","Pays","Paga","Take now","Tomar j\u00e1","Hold to end","At\u00e9 ao fim","you","tu","too far","longe demais","best value","melhor valor","# cases","# caixas","#+# cases","#+# caixas","# case","# caixa","Best value: *, worth about # coins after ammo and gear wear","Melhor valor: *, vale cerca de # moedas depois de muni\u00e7\u00e3o e desgaste","Pays is in coins, with cases at today's price. Take now is the damage to be there this moment. Hold to end also covers what the others will add at their pace. Hits are averages, so watch the damage","Paga est\u00e1 em moedas, com as caixas ao pre\u00e7o de hoje. Tomar j\u00e1 \u00e9 o dano para l\u00e1 estares neste momento. At\u00e9 ao fim tamb\u00e9m cobre o que os outros v\u00e3o somar ao ritmo deles. Os hits s\u00e3o m\u00e9dias, por isso guia-te pelo dano","Pays is in coins, with cases at today's price","Paga est\u00e1 em moedas, com as caixas ao pre\u00e7o de hoje","Take now is the damage to be there this moment","Tomar j\u00e1 \u00e9 o dano para l\u00e1 estares neste momento","Hold to end also covers what the others will add at their pace","At\u00e9 ao fim tamb\u00e9m cobre o que os outros v\u00e3o somar ao ritmo deles","Hits are averages, so watch the damage","Os hits s\u00e3o m\u00e9dias, por isso guia-te pelo dano","Your rivals","Os teus rivais","Tap a player for their build and gear. DANGER: passes you before the end at both paces. WATCH: could, by spending all health and food. SAFE: cannot. The most a player can do assumes cooked fish, their gear now and no battle bonus, so it is an estimate","Toca num jogador para veres os pontos e o equipamento. PERIGO: passa-te antes do fim ao ritmo dos dois. ATEN\u00c7\u00c3O: pode passar, se gastar toda a vida e comida. SEGURO: n\u00e3o consegue. O m\u00e1ximo de um jogador assume peixe cozinhado, o equipamento de agora e nenhum b\u00f3nus de batalha, por isso \u00e9 uma estimativa","Tap a player for their build and gear","Toca num jogador para veres os pontos e o equipamento","DANGER: passes you before the end at both paces","PERIGO: passa-te antes do fim ao ritmo dos dois","WATCH: could, by spending all health and food","ATEN\u00c7\u00c3O: pode passar, se gastar toda a vida e comida","SAFE: cannot","SEGURO: n\u00e3o consegue","The most a player can do assumes cooked fish, their gear now and no battle bonus, so it is an estimate","O m\u00e1ximo de um jogador assume peixe cozinhado, o equipamento de agora e nenhum b\u00f3nus de batalha, por isso \u00e9 uma estimativa","Click a player for their build and gear","Clica num jogador para veres os pontos e o equipamento","Level #, you","N\u00edvel #, tu","Level #, # ahead","N\u00edvel #, # \u00e0 frente","Level #, # behind","N\u00edvel #, # atr\u00e1s","# ahead","# \u00e0 frente","# behind","# atr\u00e1s","#/day","#/dia","At both paces you pass them *","Ao ritmo dos dois, passas-lhe \u00e0 frente *","At both paces they pass you *","Ao ritmo dos dois, passa-te \u00e0 frente *","Not read yet","Ainda n\u00e3o foi lido","Level # (# mastery points, league rating #)","N\u00edvel # (# pontos de mestria, classifica\u00e7\u00e3o de liga #)","Level #","N\u00edvel #","# attack, #% precision, #% crit, #% crit damage, #% armor, #% dodge","# de ataque, #% de precis\u00e3o, #% de cr\u00edtico, #% de dano cr\u00edtico, #% de armadura, #% de esquiva","About # a hit, against your #","Cerca de # por hit, contra os teus #","Health now: # of #, # hit","Vida agora: # de #, # hit","Health now: # of #, # hits","Vida agora: # de #, # hits","The most they can add until the end: about # damage (# hits)","O m\u00e1ximo que pode somar at\u00e9 ao fim: cerca de # de dano (# hits)","Enough to pass you, unless you add *","Chega para te passar, a n\u00e3o ser que fa\u00e7as mais *","Not enough to pass you","N\u00e3o chega para te passar","#% left","#% restante","No gear worn","Sem equipamento","No ammo","Sem muni\u00e7\u00e3o","Read at *","Lido \u00e0s *","Scrap or sell","Desmanchar ou vender","Sell","Vender","Scrap","Sucata","Add a spare piece","Juntar uma pe\u00e7a de reserva","Weapon","Arma","Helmet","Capacete","Chest","Colete","Gloves","Luvas","Pants","Cal\u00e7as","Boots","Botas","Knife","Faca","Gun","Pistola","Rifle","Espingarda","Sniper","Sniper","Tank","Tanque","Jet","Jato","Attack","Ataque","Crit %","Cr\u00edtico %","Crit dmg %","Dano cr\u00edt. %","Armor","Armadura","Precision %","Precis\u00e3o %","Dodge %","Esquiva %","Main stat of the piece","Atributo principal da pe\u00e7a","Critical chance of the weapon","Probabilidade de cr\u00edtico da arma","Main stat of the piece for sale","Atributo principal da pe\u00e7a \u00e0 venda","Critical chance of the weapon for sale","Probabilidade de cr\u00edtico da arma \u00e0 venda","Asking price","Pre\u00e7o pedido","Price","Pre\u00e7o","Add","Juntar","Type its attack and crit first","Escreve primeiro o ataque e o cr\u00edtico","Type its stat first","Escreve primeiro o atributo","OPEN","ABRIR","SCRAP","SUCATA","SELL","VENDER","EITHER","TANTO FAZ","Sort by *","Ordenar por *","No spare pieces at full durability","N\u00e3o h\u00e1 pe\u00e7as de reserva com a durabilidade completa","Your spare gear appears here once it is loaded","As tuas pe\u00e7as de reserva aparecem aqui depois de carregadas","Piece","Pe\u00e7a","Scraps","Sucata","Market","Mercado","Do","Fazer","None of your # piece fits these filters","A tua # pe\u00e7a n\u00e3o cabe nestes filtros","None of your # pieces fit these filters","Nenhuma das tuas # pe\u00e7as cabe nestes filtros","stats unknown","atributos desconhecidos","won","ganha","in your bag","na tua mochila","added","juntada por ti","# attack","# de ataque","#% crit","#% de cr\u00edtico","#% crit damage","#% de dano cr\u00edtico","#% precision","#% de precis\u00e3o","#% dodge","#% de esquiva","# armor","# de armadura","Scraps now: #, worth # coins","Sucata agora: #, vale # moedas","Sell it only above #","S\u00f3 a vendas acima de #","Too few recent sales have known stats to compare, so the market price is an average or the one set in Settings","H\u00e1 poucas vendas recentes com atributos conhecidos para comparar, por isso o pre\u00e7o de mercado \u00e9 uma m\u00e9dia ou o das Defini\u00e7\u00f5es","Too few recent sales have stats like these, so the market price is an average or the one set in Settings","H\u00e1 poucas vendas recentes com atributos parecidos, por isso o pre\u00e7o de mercado \u00e9 uma m\u00e9dia ou o das Defini\u00e7\u00f5es","Check it in the game first","Confirma primeiro no jogo","No price is known for this piece","N\u00e3o se conhece o pre\u00e7o desta pe\u00e7a","Take off the list","Tirar da lista","In coins. Market is what new pieces with the same stats last sold for. Tap a piece to see those sales, or to take it off the list. Tap a column to sort by it","Em moedas. Mercado \u00e9 por quanto se venderam pe\u00e7as novas com os mesmos atributos. Toca numa pe\u00e7a para veres essas vendas ou para a tirares da lista. Toca numa coluna para ordenar por ela","In coins","Em moedas","Market is what new pieces with the same stats last sold for","Mercado \u00e9 por quanto se venderam pe\u00e7as novas com os mesmos atributos","Tap a piece to see those sales, or to take it off the list","Toca numa pe\u00e7a para veres essas vendas ou para a tirares da lista","Tap a column to sort by it","Toca numa coluna para ordenar por ela","Click a piece to see those sales, or to take it off the list. Click a column to sort by it","Clica numa pe\u00e7a para veres essas vendas ou para a tirares da lista. Clica numa coluna para ordenar por ela","Click a piece to see those sales, or to take it off the list","Clica numa pe\u00e7a para veres essas vendas ou para a tirares da lista","Click a column to sort by it","Clica numa coluna para ordenar por ela","Prices with ~ are estimates, so check those in the game when the two numbers are close","Os pre\u00e7os com ~ s\u00e3o estimativas, por isso confirma-os no jogo quando os dois n\u00fameros s\u00e3o pr\u00f3ximos","Market tax is not counted","O imposto de mercado n\u00e3o est\u00e1 contado","Only spare pieces at 100% durability","S\u00f3 pe\u00e7as de reserva com 100% de durabilidade","# worn or equipped piece is left out","# pe\u00e7a usada ou equipada fica de fora","# worn or equipped pieces are left out","# pe\u00e7as usadas ou equipadas ficam de fora","Without an API key the app only sees the prizes you win from now on. Take off what you sell, scrap or use, and add the rest below","Sem uma chave API, a app s\u00f3 v\u00ea os pr\u00e9mios que ganhares a partir de agora. Tira o que venderes, desmanchares ou usares, e junta o resto em baixo","Without an API key the app only sees the prizes you win from now on","Sem uma chave API, a app s\u00f3 v\u00ea os pr\u00e9mios que ganhares a partir de agora","Take off what you sell, scrap or use, and add the rest below","Tira o que venderes, desmanchares ou usares, e junta o resto em baixo","From # of your records, read at *","De # dos teus registos, lidos \u00e0s *","There are more records than the app reads, so old pieces may be missing","H\u00e1 mais registos do que a app l\u00ea, por isso podem faltar pe\u00e7as antigas","# did not say which piece they were about","# n\u00e3o diziam de que pe\u00e7a eram","Check the list against your bag: the records do not show if you have used a spare piece since, so take those off","Compara a lista com a tua mochila: os registos n\u00e3o mostram se j\u00e1 usaste uma pe\u00e7a de reserva, por isso tira essas","Read my records again","Ler os meus registos outra vez","Last sales with the same stats: *","\u00daltimas vendas com os mesmos atributos: *","Only one recent sale has the same stats: *","S\u00f3 uma venda recente tem os mesmos atributos: *","No recent sale has exactly these stats","Nenhuma venda recente tem exatamente estes atributos","The closest: *","As mais pr\u00f3ximas: *","Market is the middle one","Mercado \u00e9 o valor do meio","Flip: deal checker","Revenda: ver neg\u00f3cio","War Era's public data does not list gear that is for sale. Find a piece in the game's market, then check its price here","Os dados p\u00fablicos do War Era n\u00e3o mostram o equipamento \u00e0 venda. Procura uma pe\u00e7a no mercado do jogo e v\u00ea aqui se o pre\u00e7o compensa","War Era's public data does not list gear that is for sale","Os dados p\u00fablicos do War Era n\u00e3o mostram o equipamento \u00e0 venda","Find a piece in the game's market, then check its price here","Procura uma pe\u00e7a no mercado do jogo e v\u00ea aqui se o pre\u00e7o compensa","Open this piece in the market","Abrir esta pe\u00e7a no mercado","No app can open the game's site","Nenhuma app consegue abrir o site do jogo","Flip: buy below","Revenda: comprar abaixo de","Flip: missed bargains","Revenda: pechinchas perdidas","Prices are still loading","Os pre\u00e7os ainda est\u00e3o a carregar","BUY","COMPRAR","MAYBE","TALVEZ","SKIP","PASSAR","It costs as much as it is worth, or more","Custa tanto como vale, ou mais","Even as scraps it brings #, so # more than you pay","Mesmo como sucata rende #, ou seja, mais # do que pagas","Selling it on may bring #","Revender pode render #","You earn this only by selling it on. As scraps it brings #","S\u00f3 ganhas isto se a revenderes. Como sucata rende #","You earn this only by selling it on","S\u00f3 ganhas isto se a revenderes","As scraps it brings #","Como sucata rende #","The market price is an estimate, so look at the sales below first. As scraps it brings #","O pre\u00e7o de mercado \u00e9 uma estimativa, por isso v\u00ea primeiro as vendas em baixo. Como sucata rende #","The market price is an estimate, so look at the sales below first","O pre\u00e7o de mercado \u00e9 uma estimativa, por isso v\u00ea primeiro as vendas em baixo","*: buy below # (its scraps)","*: comprar abaixo de # (a sucata)","*: buy below # (what it sells for)","*: comprar abaixo de # (o que rende \u00e0 venda)","Scraps: #","Sucata: #","Without an API key only the scrap value is known. Add one in Settings to compare with sales","Sem uma chave API s\u00f3 se sabe o valor da sucata. Junta uma nas Defini\u00e7\u00f5es para comparar com vendas","Without an API key only the scrap value is known","Sem uma chave API s\u00f3 se sabe o valor da sucata","Add one in Settings to compare with sales","Junta uma nas Defini\u00e7\u00f5es para comparar com vendas","Reading its sales\u2026","A ler as vendas desta pe\u00e7a\u2026","Type its stats to compare with sales","Escreve os atributos para comparar com vendas","Too few recent sales are close to these stats, so only the scraps count","H\u00e1 poucas vendas recentes com atributos pr\u00f3ximos, por isso s\u00f3 conta a sucata","About # are sold a day, with any stats","Vendem-se cerca de # por dia, com quaisquer atributos","Any piece","Qualquer pe\u00e7a","Buy below","Abaixo de","At 100% durability, any piece cheaper than this earns by scrapping it. Scraps at #, the best offer from buyers. The game shows prices with your country's market tax in them, so compare with the price you see","Com 100% de durabilidade, qualquer pe\u00e7a mais barata do que isto d\u00e1 lucro em sucata. Sucata a #, a melhor oferta dos compradores. O jogo mostra os pre\u00e7os j\u00e1 com o imposto de mercado do teu pa\u00eds, por isso compara com o pre\u00e7o que v\u00eas","At 100% durability, any piece cheaper than this earns by scrapping it","Com 100% de durabilidade, qualquer pe\u00e7a mais barata do que isto d\u00e1 lucro em sucata","Scraps at #, the best offer from buyers","Sucata a #, a melhor oferta dos compradores","The game shows prices with your country's market tax in them, so compare with the price you see","O jogo mostra os pre\u00e7os j\u00e1 com o imposto de mercado do teu pa\u00eds, por isso compara com o pre\u00e7o que v\u00eas","This needs an API key, which you can add in Settings","Isto precisa de uma chave API, que podes juntar nas Defini\u00e7\u00f5es","Sales read for # of 36 pieces so far","Vendas lidas de # de 36 pe\u00e7as at\u00e9 agora","No recent sale was below what the piece was worth","Nenhuma venda recente ficou abaixo do valor da pe\u00e7a","Pieces that sold for less than they were worth. Watch the top ones in the market","Pe\u00e7as vendidas por menos do que valiam. Fica atento \u00e0s primeiras no mercado","Pieces that sold for less than they were worth","Pe\u00e7as vendidas por menos do que valiam","Watch the top ones in the market","Fica atento \u00e0s primeiras no mercado","# of # sales in # h","# de # vendas em # h","# of # sales in # days","# de # vendas em # dias","each, average","cada, em m\u00e9dia","sold for #","vendida por #","worth # as scraps","valia # em sucata","worth # on the market","valia # no mercado","Show fewer","Mostrar menos","Show all #","Mostrar os #","Show all # traits","Mostrar os # tra\u00e7os","Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats. Tap a piece for its best ones. These are already sold, and other players look for them too","O valor \u00e9 a sucata ao pre\u00e7o da altura, ou o pre\u00e7o do meio de pelo menos tr\u00eas outras vendas com os mesmos atributos. Toca numa pe\u00e7a para veres as melhores. Estas j\u00e1 foram vendidas, e outros jogadores tamb\u00e9m as procuram","Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats","O valor \u00e9 a sucata ao pre\u00e7o da altura, ou o pre\u00e7o do meio de pelo menos tr\u00eas outras vendas com os mesmos atributos","Tap a piece for its best ones","Toca numa pe\u00e7a para veres as melhores","These are already sold, and other players look for them too","Estas j\u00e1 foram vendidas, e outros jogadores tamb\u00e9m as procuram","Click a piece for its best ones","Clica numa pe\u00e7a para veres as melhores","Open or sell cases","Abrir ou vender caixas","Case #","Caixa #","Case1","Caixa 1","Case2","Caixa 2","Case 1","Caixa 1","Case 2","Caixa 2","Sells for #","Vende-se por #","No openings are known yet, too few to say what one gives","Ainda n\u00e3o se conhecem aberturas, por isso n\u00e3o d\u00e1 para dizer o que rende","Only # opening is known, too few to say what one gives","S\u00f3 se conhece # abertura, \u00e9 pouco para dizer o que rende","Only # openings are known, too few to say what one gives","S\u00f3 se conhecem # aberturas, \u00e9 pouco para dizer o que rendem","Sells for","Vende-se por","Gives about","Rende cerca de","From # recent openings by all players: *","De # aberturas recentes de todos os jogadores: *","From your own # openings: *","Das tuas # aberturas: *","common #%","comum #%","uncommon #%","incomum #%","rare #%","raro #%","epic #%","\u00e9pico #%","legendary #%","lend\u00e1rio #%","mythic #%","m\u00edtico #%","Case prices appear here once they are loaded","Os pre\u00e7os das caixas aparecem aqui depois de carregados","Each piece counts for its sale price or its scraps, whichever is more. Rare drops make up much of the value, so a few openings can be far from the average","Cada pe\u00e7a conta pelo pre\u00e7o de venda ou pela sucata, o que for maior. Os pr\u00e9mios raros s\u00e3o grande parte do valor, por isso poucas aberturas podem ficar longe da m\u00e9dia","Each piece counts for its sale price or its scraps, whichever is more","Cada pe\u00e7a conta pelo pre\u00e7o de venda ou pela sucata, o que for maior","Rare drops make up much of the value, so a few openings can be far from the average","Os pr\u00e9mios raros s\u00e3o grande parte do valor, por isso poucas aberturas podem ficar longe da m\u00e9dia","Crafting","Fabrico","Crafting costs appear here once they are loaded","Os custos de fabrico aparecem aqui depois de carregados","Random craft","Fabrico aleat\u00f3rio","Cost","Custo","Sells","Vende","Gain","Ganho","# coins","# moedas","# sold a day","# vendidas por dia","Choosing the *: gains #","Escolher *: ganha #","Choosing the *: loses #","Escolher *: perde #","A random craft gives the weapon 30% of the time and each other piece 14%","Um fabrico aleat\u00f3rio d\u00e1 a arma 30% das vezes e cada outra pe\u00e7a 14%","Add an API key in Settings to see real prices and sales a day","Junta uma chave API nas Defini\u00e7\u00f5es para veres pre\u00e7os reais e vendas por dia","No battles yet today","Hoje ainda n\u00e3o h\u00e1 batalhas","Battles you fight in are logged here from now on. Prizes are added when a round or battle ends","As batalhas em que lutares ficam registadas aqui a partir de agora. Os pr\u00e9mios juntam-se quando a ronda ou a batalha acaba","Battles you fight in are logged here from now on","As batalhas em que lutares ficam registadas aqui a partir de agora","Prizes are added when a round or battle ends","Os pr\u00e9mios juntam-se quando a ronda ou a batalha acaba","Won","Ganho","Spent","Gasto","# battle, # hit, # damage, # health","# batalha, # hit, # de dano, # de vida","# battle, # hits, # damage, # health","# batalha, # hits, # de dano, # de vida","# battles, # hits, # damage, # health","# batalhas, # hits, # de dano, # de vida","# battles, # hit, # damage, # health","# batalhas, # hit, # de dano, # de vida","# coins a hit, # for each 1,000 damage","# moedas por hit, # por cada 1000 de dano","# coins a hit","# moedas por hit","# common","# comum","# uncommon","# incomum","# rare","# raro","# epic","# \u00e9pico","# legendary","# lend\u00e1rio","# mythic","# m\u00edtico","Bounty and contract money","Recompensas e contratos","# battle with nothing won","# batalha sem nada ganho","# battles with nothing won","# batalhas sem nada ganho","Battle","Batalha","# damage","# de dano","still open","ainda aberta","Spent is ammo and gear wear when you hit. Won is at today's prices. Health is not priced, because it refills","Gasto \u00e9 muni\u00e7\u00e3o e desgaste quando bates. Ganho est\u00e1 aos pre\u00e7os de hoje. A vida n\u00e3o tem pre\u00e7o, porque recupera","Spent is ammo and gear wear when you hit","Gasto \u00e9 muni\u00e7\u00e3o e desgaste quando bates","Won is at today's prices","Ganho est\u00e1 aos pre\u00e7os de hoje","Health is not priced, because it refills","A vida n\u00e3o tem pre\u00e7o, porque recupera","*, level #","*, n\u00edvel #","Your figures appear here once they are loaded","Os teus n\u00fameros aparecem aqui depois de carregados","Net worth","Patrim\u00f3nio","Money","Dinheiro","Factories","F\u00e1bricas","Goods and gear","Bens e equipamento","Goods","Bens","Cases opened","Caixas abertas","Wealth rank #   Damage rank #   Level rank #","Posi\u00e7\u00e3o: riqueza #   dano #   n\u00edvel #","Wealth rank #","Posi\u00e7\u00e3o em riqueza #","Damage rank #","Posi\u00e7\u00e3o em dano #","Level rank #","Posi\u00e7\u00e3o em n\u00edvel #","Since you joined # day ago, on average # coins of worth, # damage and # XP a day","Desde que entraste h\u00e1 # dia, em m\u00e9dia # moedas de patrim\u00f3nio, # de dano e # XP por dia","Since you joined # days ago, on average # coins of worth, # damage and # XP a day","Desde que entraste h\u00e1 # dias, em m\u00e9dia # moedas de patrim\u00f3nio, # de dano e # XP por dia","Bars","Barras","Energy","Energia","Hunger","Fome","Full, losing # an hour","Cheia, a perder # por hora","Full *","Cheia *","full * or sooner","cheio * ou antes","at *","\u00e0s *","* at *","* \u00e0s *","* at about *","* por volta das *","never","nunca","No change in # min","Sem mudan\u00e7a em # min","No change in # h","Sem mudan\u00e7a em # h","# in # min","# em # min","# in # h","# em # h","The graph starts with your first reading today and fills in from here, because the game does not give past figures. It needs a second reading to draw anything","O gr\u00e1fico come\u00e7a com a tua primeira leitura de hoje e vai-se enchendo, porque o jogo n\u00e3o d\u00e1 n\u00fameros antigos. Precisa de uma segunda leitura para desenhar alguma coisa","The graph starts with your first reading today and fills in from here, because the game does not give past figures","O gr\u00e1fico come\u00e7a com a tua primeira leitura de hoje e vai-se enchendo, porque o jogo n\u00e3o d\u00e1 n\u00fameros antigos","It needs a second reading to draw anything","Precisa de uma segunda leitura para desenhar alguma coisa","No readings in this range yet","Ainda n\u00e3o h\u00e1 leituras neste per\u00edodo","# coins in this range","# moedas neste per\u00edodo","# damage in this range","# de dano neste per\u00edodo","# XP in this range","# XP neste per\u00edodo","# works in this range","# trabalhos neste per\u00edodo","# coins in this range, about # a day","# moedas neste per\u00edodo, cerca de # por dia","# damage in this range, about # a day","# de dano neste per\u00edodo, cerca de # por dia","# XP in this range, about # a day","# XP neste per\u00edodo, cerca de # por dia","# works in this range, about # a day","# trabalhos neste per\u00edodo, cerca de # por dia","Net worth counts money, factories, goods and gear, so spending on food or ammo and price changes move it too","O patrim\u00f3nio conta dinheiro, f\u00e1bricas, bens e equipamento, por isso gastos em comida ou muni\u00e7\u00e3o e mudan\u00e7as de pre\u00e7o tamb\u00e9m o mexem","Tap the graph to read a value","Toca no gr\u00e1fico para leres um valor","Click the graph to read a value","Clica no gr\u00e1fico para leres um valor","Income graph","Gr\u00e1fico de ganhos","Net worth graph","Gr\u00e1fico de patrim\u00f3nio","Damage graph","Gr\u00e1fico de dano","XP graph","Gr\u00e1fico de XP","Works graph","Gr\u00e1fico de trabalhos","Highest #","M\u00e1ximo #","High #, low #","M\u00e1ximo #, m\u00ednimo #","Price alerts","Alertas de pre\u00e7o","Good to watch","Produto a vigiar","Goes above","Passa acima de","Goes below","Desce abaixo de","Price to be told at","Pre\u00e7o para o aviso","Add alert","Juntar alerta","Type a price first","Escreve primeiro um pre\u00e7o","Pick a good and a price, and the app tells you when the market gets there","Escolhe um produto e um pre\u00e7o, e a app avisa-te quando o mercado l\u00e1 chegar","* above #","* acima de #","* below #","* abaixo de #","Now #","Agora #","Told you, waiting for it to move back","J\u00e1 avisei, \u00e0 espera que volte atr\u00e1s","Remove","Remover","Trainer","Treinador","Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen","Que carta de treino vale mais. Os dados p\u00fablicos do jogo n\u00e3o mostram os empregados, por isso copia os n\u00fameros do ecr\u00e3 de treino","Which training card is worth most","Que carta de treino vale mais","The game's public data does not show employees, so copy the numbers from the Train screen","Os dados p\u00fablicos do jogo n\u00e3o mostram os empregados, por isso copia os n\u00fameros do ecr\u00e3 de treino","Production","Produ\u00e7\u00e3o","Bonus %","B\u00f3nus %","Pay x","Sal\u00e1rio x","Happy","Felicidade","Luck","Sorte","Age","Idade","Coworkers","Colegas","Sessions","Sess\u00f5es","This needs your factories and prices, which are still loading","Isto precisa das tuas f\u00e1bricas e dos pre\u00e7os, que ainda est\u00e3o a carregar","Where they will work","Onde vai trabalhar","* (*, engine #)","* (*, motor #)","*, engine #, storage #","*, motor #, armaz\u00e9m #","Tap to change the factory","Toca para mudar a f\u00e1brica","Click to change the factory","Clica para mudar a f\u00e1brica","There is no price for this good yet","Ainda n\u00e3o h\u00e1 pre\u00e7o para este produto","Earns # and costs #, so # a day for you","Rende # e custa #, ou seja, # por dia para ti","Common cards, best first","Cartas comuns, melhores primeiro","Uncommon cards, best first","Cartas incomuns, melhores primeiro","Rare cards, best first","Cartas raras, melhores primeiro","Epic cards, best first","Cartas \u00e9picas, melhores primeiro","Legendary cards, best first","Cartas lend\u00e1rias, melhores primeiro","Coins a day, compared with no card. Pick the highest one in your hand","Moedas por dia, em compara\u00e7\u00e3o com nenhuma carta. Escolhe a mais alta da tua m\u00e3o","Coins a day, compared with no card","Moedas por dia, em compara\u00e7\u00e3o com nenhuma carta","Pick the highest one in your hand","Escolhe a mais alta da tua m\u00e3o","Traits, best first","Tra\u00e7os, melhores primeiro","Tap the traits named on your cards","Toca nos tra\u00e7os que aparecem nas tuas cartas","Click the traits named on your cards","Clica nos tra\u00e7os que aparecem nas tuas cartas","* (chosen)","* (escolhido)","*, # coins a day","*, # moedas por dia","*, # coins a day, chosen","*, # moedas por dia, escolhido","Estimates, averaged until they turn 65, a day being a year. Traits with a condition count as if it holds. Luck, toolboxes and recruits have no price here","Estimativas, em m\u00e9dia at\u00e9 aos 65 anos, em que um dia \u00e9 um ano. Os tra\u00e7os com uma condi\u00e7\u00e3o contam como se ela se cumprisse. Sorte, caixas de ferramentas e recrutas n\u00e3o t\u00eam pre\u00e7o aqui","Estimates, averaged until they turn 65, a day being a year","Estimativas, em m\u00e9dia at\u00e9 aos 65 anos, em que um dia \u00e9 um ano","Traits with a condition count as if it holds","Os tra\u00e7os com uma condi\u00e7\u00e3o contam como se ela se cumprisse","Luck, toolboxes and recruits have no price here","Sorte, caixas de ferramentas e recrutas n\u00e3o t\u00eam pre\u00e7o aqui","My factories","As minhas f\u00e1bricas","Your factories appear here once they are loaded","As tuas f\u00e1bricas aparecem aqui depois de carregadas","# a day","# por dia","*, engine #. Storage # of #, full: the engine has stopped","*, motor #. Armaz\u00e9m # de #, cheio: o motor parou","*, engine #","*, motor #","Storage # of #, full: the engine has stopped","Armaz\u00e9m # de #, cheio: o motor parou","Storage # of #, full * or sooner","Armaz\u00e9m # de #, cheio * ou antes","* earns # more a day","* rende mais # por dia","Changing costs about # coins and pays back in # day","Mudar custa cerca de # moedas e paga-se em # dia","Changing costs about # coins and pays back in # days","Mudar custa cerca de # moedas e paga-se em # dias","Keep it","Deixa estar","* earns only # more a day","* rende s\u00f3 mais # por dia","All engines: about # coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses","Todos os motores: cerca de # moedas por dia. O teu trabalho e os teus empregados somam a isto. Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados, e mudar de produto pode apagar esses b\u00f3nus","All engines: about # coins a day","Todos os motores: cerca de # moedas por dia","Your own work and your employees add to this","O teu trabalho e os teus empregados somam a isto","Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses","Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados, e mudar de produto pode apagar esses b\u00f3nus","What to make","O que produzir","Prices appear here once they are loaded","Os pre\u00e7os aparecem aqui depois de carregados","Good","Produto","Per work","Por trab.","Vs raw","Vs mat.","raw","mat.","# work","# trabalho","Sells for #, costs #","Vende-se por #, custa #","* earns # per work","* rende # por trabalho","Per work is what one point of work earns after buying ingredients. Vs raw divides the price by the full cost: above 1.000, the finished good beats making its raw material. Tap a finished good for its recipe. Wages, tax and employee bonuses are not counted","Por trab. \u00e9 o que rende um ponto de trabalho depois de comprar os ingredientes. Vs mat. divide o pre\u00e7o pelo custo total: acima de 1,000, o produto rende mais do que a mat\u00e9ria-prima. Toca num produto para veres a receita. Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados","Per work is what one point of work earns after buying ingredients","Por trab. \u00e9 o que rende um ponto de trabalho depois de comprar os ingredientes","Vs raw divides the price by the full cost: above 1.000, the finished good beats making its raw material","Vs mat. divide o pre\u00e7o pelo custo total: acima de 1,000, o produto rende mais do que a mat\u00e9ria-prima","Tap a finished good for its recipe","Toca num produto para veres a receita","Wages, tax and employee bonuses are not counted","Sal\u00e1rios, impostos e b\u00f3nus de empregados n\u00e3o est\u00e3o contados","Click a finished good for its recipe","Clica num produto para veres a receita","Iron","Ferro","Steel","A\u00e7o","Limestone","Calc\u00e1rio","Concrete","Bet\u00e3o","Lead","Chumbo","Wood","Madeira","Paper","Papel","Fish","Peixe","Cooked fish","Peixe cozinhado","Steak","Bife","Livestock","Gado","Bread","P\u00e3o","Grain","Cereal","Petroleum","Petr\u00f3leo","Oil","\u00d3leo","Light ammo","Muni\u00e7\u00e3o leve","Ammo","Muni\u00e7\u00e3o","Heavy ammo","Muni\u00e7\u00e3o pesada","Mysterious plant","Planta misteriosa","Pill","Comprimido","# iron","# ferro","# steel","# a\u00e7o","# limestone","# calc\u00e1rio","# concrete","# bet\u00e3o","# lead","# chumbo","# wood","# madeira","# fish","# peixe","# livestock","# gado","# grain","# cereal","# petroleum","# petr\u00f3leo","# mysterious plant","# planta misteriosa","On Production","Na Produ\u00e7\u00e3o","Lower pay","Sal\u00e1rio mais baixo","On Production, less the session it uses up","Na Produ\u00e7\u00e3o, menos a sess\u00e3o que gasta","A better next hand","Uma pr\u00f3xima m\u00e3o melhor","#% chance, on Production","#% de hip\u00f3tese, na Produ\u00e7\u00e3o","Into Production. Needs 3 in the stat it comes from, which loses 2","Para a Produ\u00e7\u00e3o. Precisa de 3 no atributo de origem, que perde 2","Into Production","Para a Produ\u00e7\u00e3o","Needs 3 in the stat it comes from, which loses 2","Precisa de 3 no atributo de origem, que perde 2","One more day before they retire","Mais um dia antes de se reformar","Cannot be moved or fired for 10 days","N\u00e3o pode ser movido nem despedido durante 10 dias","Less the bad trait. Tap that trait below","Menos o tra\u00e7o mau. Toca nesse tra\u00e7o em baixo","Less the bad trait","Menos o tra\u00e7o mau","Tap that trait below","Toca nesse tra\u00e7o em baixo","Click that trait below","Clica nesse tra\u00e7o em baixo","On Production, with the bad trait you chose","Na Produ\u00e7\u00e3o, com o tra\u00e7o mau que escolheste","Both workers, if they are alike","Os dois trabalhadores, se forem parecidos","An average new hand","Uma m\u00e3o nova m\u00e9dia","Tap the bad trait below","Toca no tra\u00e7o mau em baixo","Click the bad trait below","Clica no tra\u00e7o mau em baixo","Without the bad trait you chose","Sem o tra\u00e7o mau que escolheste","+2 to a random stat, and a trait that may be bad","+2 num atributo ao acaso, e um tra\u00e7o que pode ser mau","More sessions, at about # each. Each also costs 10 energy","Mais sess\u00f5es, a cerca de # cada. Cada uma tamb\u00e9m custa 10 de energia","More sessions, at about # each","Mais sess\u00f5es, a cerca de # cada","Each also costs 10 energy","Cada uma tamb\u00e9m custa 10 de energia","Tap its trait below","Toca no tra\u00e7o em baixo","Click its trait below","Clica no tra\u00e7o em baixo","The trait you chose","O tra\u00e7o que escolheste","Tap both traits below","Toca nos dois tra\u00e7os em baixo","Click both traits below","Clica nos dois tra\u00e7os em baixo","One trait chosen. Tap the other too","Um tra\u00e7o escolhido. Toca tamb\u00e9m no outro","One trait chosen","Um tra\u00e7o escolhido","Tap the other too","Toca tamb\u00e9m no outro","Click the other too","Clica tamb\u00e9m no outro","The traits you chose","Os tra\u00e7os que escolheste","Tap the bad traits below","Toca nos tra\u00e7os maus em baixo","Click the bad traits below","Clica nos tra\u00e7os maus em baixo","Without the bad traits you chose","Sem os tra\u00e7os maus que escolheste","Drill #","Treino #","Negotiation #","Negocia\u00e7\u00e3o #","Cram #","Maratona #","Double down","Dobrar a aposta","Long shot #","Tiro no escuro #","Retrain #","Reconverter #","Health kick","Vida saud\u00e1vel","Intensive drill #","Treino intensivo #","Long contract #","Contrato longo #","Cut corners #","Atalhos #","Study buddy #","Parceiro de estudo #","Reroll","Nova m\u00e3o","Rehab","Reabilita\u00e7\u00e3o","Wild card","Carta ao acaso","Second wind #","Segundo f\u00f4lego #","New habit","Novo h\u00e1bito","Two new habits","Dois novos h\u00e1bitos","Clean slate","Folha limpa","Talks to Machines","Fala com M\u00e1quinas","Quick Study","Aprende Depressa","Veteran","Veterano","Diamond in the Rough","Diamante em Bruto","Late Bloomer","Talento Tardio","Early Bloomer","Talento Precoce","Modest","Modesto","Stockpiler","Acumulador","Salvager","Recuperador","Lucky Charm","Amuleto da Sorte","Recruiter","Recrutador","Old Friends","Velhos Amigos","Girl Power","Poder Feminino","Band of Brothers","Irm\u00e3os de Armas","Specialist","Especialista","Craftsman","Artes\u00e3o","Laborer","Oper\u00e1rio","Patriot","Patriota","Expat","Expatriado","Statist","Estatista","Loyal","Leal","Anchor","\u00c2ncora","Scavenger","Respigador","Gambler","Jogador de Sorte","Xenophobe","Xen\u00f3fobo","Bully","Rufia","Envious","Invejoso","Nemesis","N\u00e9mesis","Misandrist","Mis\u00e2ndrico","Misogynist","Mis\u00f3gino","Claustrophobe","Claustrof\u00f3bico","Creature of Habit","Animal de H\u00e1bitos","Burnout","Esgotamento","Worn Out","Desgastado","Homesick","Saudoso","Tax-shy","Foge aos Impostos","Greedy","Ganancioso","Climber","Carreirista","Flight Risk","Risco de Fuga","Only when working alone","S\u00f3 quando trabalha sozinho","Doubles the engine, alone only","Duplica o motor, s\u00f3 se estiver sozinho","Reaches the 20% for one good twice as fast","Chega aos 20% de um produto duas vezes mais depressa","+20% after 30 days in one factory","+20% ao fim de 30 dias na mesma f\u00e1brica","+1 every 10 days in one factory, up to 4. Counted as Production","+1 a cada 10 dias na mesma f\u00e1brica, at\u00e9 4. Contado como Produ\u00e7\u00e3o","+1 every 10 days in one factory, up to 4","+1 a cada 10 dias na mesma f\u00e1brica, at\u00e9 4","Counted as Production","Contado como Produ\u00e7\u00e3o","+2 for every 10 years past 40","+2 por cada 10 anos depois dos 40","+6 until 40, then less","+6 at\u00e9 aos 40, depois menos","15% less pay","Menos 15% de sal\u00e1rio","Only helps when storage is full","S\u00f3 ajuda quando o armaz\u00e9m est\u00e1 cheio","+3 Luck to coworkers, not in coins","+3 de Sorte aos colegas, n\u00e3o conta em moedas","Better recruits every day, not in coins","Melhores recrutas todos os dias, n\u00e3o conta em moedas","2 more sessions a day for coworkers, not in coins","Mais 2 sess\u00f5es por dia para os colegas, n\u00e3o conta em moedas","Beside their friend","Ao lado do amigo","Women, for each female coworker","Mulheres, por cada colega mulher","Men, for each male coworker","Homens, por cada colega homem","While making their good","Enquanto faz o seu produto","+3 on manufactured goods, -1 on raw ones","+3 em produtos fabricados, -1 em mat\u00e9rias-primas","+3 on raw goods, -1 on manufactured ones","+3 em mat\u00e9rias-primas, -1 em produtos fabricados","In their homeland","No seu pa\u00eds","Working abroad","A trabalhar no estrangeiro","With employee tax at 20% or more","Com imposto de empregados de 20% ou mais","Half the happiness losses","Metade das perdas de felicidade","Never quits, but -50% below 30 happiness","Nunca se demite, mas -50% abaixo de 30 de felicidade","Twice the toolboxes, which are not in coins","O dobro das caixas de ferramentas, que n\u00e3o contam em moedas","+3 Luck, which is not in coins","+3 de Sorte, que n\u00e3o conta em moedas","With a foreign coworker","Com um colega estrangeiro","+2, but -10 happiness for coworkers, taken as similar workers","+2, mas -10 de felicidade para os colegas, contados como trabalhadores iguais","For each better-paid coworker","Por cada colega mais bem pago","Beside their nemesis","Ao lado do rival","Women, for each male coworker","Mulheres, por cada colega homem","Men, for each female coworker","Homens, por cada colega mulher","Until storage is level 3","At\u00e9 o armaz\u00e9m ser de n\u00edvel 3","-30% for 3 days after each move","-30% durante 3 dias depois de cada mudan\u00e7a","-1 to all stats every 20 days, up to 3","-1 em todos os atributos a cada 20 dias, at\u00e9 3","-2 for every 10 years past 50","-2 por cada 10 anos depois dos 50","-1% for each 1% of employee tax, shown for 10%","-1% por cada 1% de imposto de empregados, mostrado para 10%","20% more pay","Mais 20% de sal\u00e1rio","Pay rises every week","O sal\u00e1rio sobe todas as semanas","Quits below 50 happiness","Demite-se abaixo de 50 de felicidade","You dropped to place # in the league","Desceste para o lugar # na liga","To be * again: *","Para voltares ao *: *","* may pass you in the league","* pode passar-te na liga","At both paces, *","Ao ritmo dos dois, *","They are # damage behind your place #","Est\u00e1 a # de dano do teu lugar #","Your * is in danger","Pr\u00e9mio em perigo: *","At this pace you lose it at about *","A este ritmo, perde-lo por volta das *","closes * at the earliest","fecha \u00e0s * no m\u00ednimo","You lost the *","Perdeste o pr\u00e9mio: *","No prize that good is left in reach","J\u00e1 n\u00e3o h\u00e1 um pr\u00e9mio t\u00e3o bom ao teu alcance","* again: *","* outra vez: *","You are first","Est\u00e1s em primeiro","* would move you up # place","* faziam-te subir # lugar","* would move you up # places","* faziam-te subir # lugares","* is full","* cheia","* are full","* cheias","* is almost full","* quase cheia","* are almost full","* quase cheias","* and *","* e *","* and * and *","*, * e *","* fills at *","* enche \u00e0s *","After that you lose # an hour","Depois disso perdes # por hora","* is full and its engine has stopped","* est\u00e1 cheia e o motor parou","* fills by *","* enche at\u00e9 \u00e0s *","A factory's storage is nearly full","O armaz\u00e9m de uma f\u00e1brica est\u00e1 quase cheio","# factories are nearly full","# f\u00e1bricas est\u00e3o quase cheias","* is at #","* est\u00e1 a #","You asked to know when it goes above #","Pediste para saber quando passasse acima de #","You asked to know when it goes below #","Pediste para saber quando descesse abaixo de #","* now beats *","* j\u00e1 rende mais do que *","Per work: * #, * #","Por trabalho: * #, * #","Changing a factory costs # concrete, about # coins","Mudar uma f\u00e1brica custa # de bet\u00e3o, cerca de # moedas","No better prize within your hit limit","N\u00e3o h\u00e1 pr\u00e9mio melhor dentro do teu limite de hits","if the battle ends","se a batalha acabar","closes in about # min (*)","fecha em cerca de # min (*)","You won't have the health for a hit by then without food","At\u00e9 l\u00e1 n\u00e3o ter\u00e1s vida para um hit sem comida","You'll have health for about # hit by then, roughly # damage","At\u00e9 l\u00e1 ter\u00e1s vida para cerca de # hit, mais ou menos # de dano","You'll have health for about # hits by then, roughly # damage","At\u00e9 l\u00e1 ter\u00e1s vida para cerca de # hits, mais ou menos # de dano","Battles and prizes","Batalhas e pr\u00e9mios","Bars, storage and prices","Barras, armaz\u00e9ns e pre\u00e7os","Open the app to start","Abre a app para come\u00e7ar","No snipe pays right now","Agora nenhum snipe compensa","Read *","Lido \u00e0s *","# hit (# damage)","# hit (# de dano)","# hits (# damage)","# hits (# de dano)","* \u25bc","* \u25bc","# (*)","# (*)","* \u25b2","* \u25b2","Sell now or wait","Vender j\u00e1 ou esperar","Good to sell","Produto a vender","How many","Quantidade","How many you want to sell","Quantos queres vender","Read the market now","Ler o mercado agora","Reading the market\u2026","A ler o mercado\u2026","Could not read the market: *","N\u00e3o foi poss\u00edvel ler o mercado: *","Type how many you have. The app then reads who is buying now, and tells you whether a sell order is worth the wait","Escreve quantos tens. A app l\u00ea quem est\u00e1 a comprar agora e diz-te se vale a pena esperar com uma ordem de venda","Type how many you have","Escreve quantos tens","The app then reads who is buying now, and tells you whether a sell order is worth the wait","A app l\u00ea quem est\u00e1 a comprar agora e diz-te se vale a pena esperar com uma ordem de venda","Nobody is buying this now, so only a sell order can work","Ningu\u00e9m est\u00e1 a comprar isto agora, por isso s\u00f3 d\u00e1 com uma ordem de venda","SELL NOW","VENDE J\u00c1","PLACE AN ORDER","P\u00d5E UMA ORDEM","With an order","Com uma ordem","Difference","Diferen\u00e7a","Buyers want only # of your # now. Both totals are for that many","Os compradores s\u00f3 querem # dos teus # agora. Os dois totais s\u00e3o para essa quantidade","Buyers want only # of your # now","Os compradores s\u00f3 querem # dos teus # agora","Both totals are for that many","Os dois totais s\u00e3o para essa quantidade","Buyers want only # of your # now, in the 100 best orders the game lists","Os compradores s\u00f3 querem # dos teus # agora, nas 100 melhores ordens que o jogo mostra","Now: # each","Agora: # cada","Now: from # down to #, on average # each","Agora: de # at\u00e9 #, em m\u00e9dia # cada","Order: # each. That would be the cheapest offer, so it sells first until someone goes lower","Ordem: # cada. Seria a oferta mais barata, por isso vende primeiro at\u00e9 algu\u00e9m baixar mais","Order: # each","Ordem: # cada","That would be the cheapest offer, so it sells first until someone goes lower","Seria a oferta mais barata, por isso vende primeiro at\u00e9 algu\u00e9m baixar mais","Order: # each, beside # already offered at that price","Ordem: # cada, ao lado de # j\u00e1 \u00e0 venda a esse pre\u00e7o","Order: # each, beside at least # already offered at that price","Ordem: # cada, ao lado de pelo menos # j\u00e1 \u00e0 venda a esse pre\u00e7o","At the latest pace, that takes at least *","Ao ritmo mais recente, isso demora pelo menos *","Waiting would bring only #% more, and the price can fall meanwhile","Esperar s\u00f3 renderia mais #%, e o pre\u00e7o pode descer entretanto","Waiting would bring #% more, if the price holds","Esperar renderia mais #%, se o pre\u00e7o se mantiver","Buyers","Compradores","Sellers","Vendedores","There are no orders for this good now","Agora n\u00e3o h\u00e1 ordens para este produto","All players trade about # a day, judged from the last *","Todos os jogadores juntos trocam cerca de # por dia, a julgar pelos \u00faltimos *","# minute","# minuto","# minutes","# minutos","With an API key the app can also say how long an order may take","Com uma chave da API, a app tamb\u00e9m pode dizer quanto tempo uma ordem pode demorar","Read at *. Orders change all the time, so check the price in the game before you sell","Lido \u00e0s *. As ordens est\u00e3o sempre a mudar, por isso confirma o pre\u00e7o no jogo antes de venderes","Orders change all the time, so check the price in the game before you sell","As ordens est\u00e3o sempre a mudar, por isso confirma o pre\u00e7o no jogo antes de venderes","Money diary","Di\u00e1rio de moedas","Yesterday","Ontem","Donations","Doa\u00e7\u00f5es","Article tips","Gorjetas de artigos","Application fees","Taxas de candidatura","Wages","Sal\u00e1rios","Other","Outros","Coins in and out, day by day, from your own records. This needs an API key, which you can add in Settings","Moedas que entram e saem, dia a dia, segundo os teus registos. Isto precisa de uma chave da API, que podes adicionar nas Defini\u00e7\u00f5es","Coins in and out, day by day, from your own records","Moedas que entram e saem, dia a dia, segundo os teus registos","The game refuses your API key. Add it again in Settings","O jogo recusa a tua chave da API. Adiciona-a outra vez nas Defini\u00e7\u00f5es","The game refuses your API key","O jogo recusa a tua chave da API","Add it again in Settings","Adiciona-a outra vez nas Defini\u00e7\u00f5es","Reading your money records","A ler os teus registos de moedas","Could not read your money records: *","N\u00e3o foi poss\u00edvel ler os teus registos de moedas: *","No coins came in or went out in this time","N\u00e3o entraram nem sa\u00edram moedas neste per\u00edodo","From","Origem","In","Entrou","Out","Saiu","Left","Saldo","Sold #, on average for # each","Vendidos #, em m\u00e9dia a # cada","Bought #, on average for # each","Comprados #, em m\u00e9dia a # cada","The app has your records only since *, so earlier coins are missing here","A app s\u00f3 tem os teus registos desde *, por isso faltam aqui as moedas anteriores","# record could not be read and is left out","# registo n\u00e3o foi lido e ficou de fora","# records could not be read and are left out","# registos n\u00e3o foram lidos e ficaram de fora","Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records. What you paid for gear and scraps you still have counts as out, so a single day can look worse than it was","Toca num produto para ver quantos vendeste e compraste, e o pre\u00e7o m\u00e9dio. As moedas de miss\u00f5es, batalhas e subidas de n\u00edvel n\u00e3o est\u00e3o nestes registos. O que pagaste por equipamento e sucata que ainda tens conta como sa\u00edda, por isso um dia sozinho pode parecer pior do que foi","Tap a good to see how many you sold and bought, and the average price","Toca num produto para ver quantos vendeste e compraste, e o pre\u00e7o m\u00e9dio","Coins from missions, battles and level-ups are not in these records","As moedas de miss\u00f5es, batalhas e subidas de n\u00edvel n\u00e3o est\u00e3o nestes registos","What you paid for gear and scraps you still have counts as out, so a single day can look worse than it was","O que pagaste por equipamento e sucata que ainda tens conta como sa\u00edda, por isso um dia sozinho pode parecer pior do que foi","Read my money records again","Ler outra vez os meus registos de moedas","# hours","# horas","Click a good to see how many you sold and bought, and the average price","Clica num produto para ver quantos vendeste e compraste, e o pre\u00e7o m\u00e9dio"];
 Scanner._CHANNEL="closing";
 Scanner._OTHER="other";
 Scanner._MIN=60000;
@@ -6260,6 +6719,7 @@ Worker._EVERY=90000;
 Worker._LONGEST=(8*60000);
 Worker._GLANCE=20000;
 Worker._doing="";
+Worker._badBook="";
 MainActivity._BACK=(-16381940);
 MainActivity._PANEL=(-16052458);
 MainActivity._RAISED=(-15591132);

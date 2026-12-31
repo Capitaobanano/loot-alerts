@@ -893,3 +893,59 @@ Read *|Lido às *
 * ▼|* ▼
 # (*)|# (*)
 * ▲|* ▲
+Sell now or wait|Vender já ou esperar
+Good to sell|Produto a vender
+How many|Quantidade
+How many you want to sell|Quantos queres vender
+Read the market now|Ler o mercado agora
+Reading the market…|A ler o mercado…
+Could not read the market: *|Não foi possível ler o mercado: *
+Type how many you have. The app then reads who is buying now, and tells you whether a sell order is worth the wait.|Escreve quantos tens. A app lê quem está a comprar agora e diz-te se vale a pena esperar com uma ordem de venda.
+Nobody is buying this now, so only a sell order can work.|Ninguém está a comprar isto agora, por isso só dá com uma ordem de venda.
+SELL NOW|VENDE JÁ
+PLACE AN ORDER|PÕE UMA ORDEM
+With an order|Com uma ordem
+Difference|Diferença
+Buyers want only # of your # now. Both totals are for that many.|Os compradores só querem # dos teus # agora. Os dois totais são para essa quantidade.
+Buyers want only # of your # now, in the 100 best orders the game lists.|Os compradores só querem # dos teus # agora, nas 100 melhores ordens que o jogo mostra.
+Now: # each.|Agora: # cada.
+Now: from # down to #, on average # each.|Agora: de # até #, em média # cada.
+Order: # each. That would be the cheapest offer, so it sells first until someone goes lower.|Ordem: # cada. Seria a oferta mais barata, por isso vende primeiro até alguém baixar mais.
+Order: # each, beside # already offered at that price.|Ordem: # cada, ao lado de # já à venda a esse preço.
+Order: # each, beside at least # already offered at that price.|Ordem: # cada, ao lado de pelo menos # já à venda a esse preço.
+At the latest pace, that takes at least *.|Ao ritmo mais recente, isso demora pelo menos *.
+Waiting would bring only #% more, and the price can fall meanwhile.|Esperar só renderia mais #%, e o preço pode descer entretanto.
+Waiting would bring #% more, if the price holds.|Esperar renderia mais #%, se o preço se mantiver.
+Buyers|Compradores
+Sellers|Vendedores
+There are no orders for this good now.|Agora não há ordens para este produto.
+All players trade about # a day, judged from the last *.|Todos os jogadores juntos trocam cerca de # por dia, a julgar pelos últimos *.
+# minute|# minuto
+# minutes|# minutos
+With an API key the app can also say how long an order may take.|Com uma chave da API, a app também pode dizer quanto tempo uma ordem pode demorar.
+Read at *. Orders change all the time, so check the price in the game before you sell.|Lido às *. As ordens estão sempre a mudar, por isso confirma o preço no jogo antes de venderes.
+Money diary|Diário de moedas
+Yesterday|Ontem
+Donations|Doações
+Article tips|Gorjetas de artigos
+Application fees|Taxas de candidatura
+Wages|Salários
+Other|Outros
+Coins in and out, day by day, from your own records. This needs an API key, which you can add in Settings.|Moedas que entram e saem, dia a dia, segundo os teus registos. Isto precisa de uma chave da API, que podes adicionar nas Definições.
+The game refuses your API key. Add it again in Settings.|O jogo recusa a tua chave da API. Adiciona-a outra vez nas Definições.
+Reading your money records|A ler os teus registos de moedas
+Could not read your money records: *|Não foi possível ler os teus registos de moedas: *
+No coins came in or went out in this time.|Não entraram nem saíram moedas neste período.
+From|Origem
+In|Entrou
+Out|Saiu
+Left|Saldo
+Sold #, on average for # each|Vendidos #, em média a # cada
+Bought #, on average for # each|Comprados #, em média a # cada
+The app has your records only since *, so earlier coins are missing here.|A app só tem os teus registos desde *, por isso faltam aqui as moedas anteriores.
+# record could not be read and is left out.|# registo não foi lido e ficou de fora.
+# records could not be read and are left out.|# registos não foram lidos e ficaram de fora.
+Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records. What you paid for gear and scraps you still have counts as out, so a single day can look worse than it was.|Toca num produto para ver quantos vendeste e compraste, e o preço médio. As moedas de missões, batalhas e subidas de nível não estão nestes registos. O que pagaste por equipamento e sucata que ainda tens conta como saída, por isso um dia sozinho pode parecer pior do que foi.
+Read my money records again|Ler outra vez os meus registos de moedas
+# hours|# horas
+Click a good to see how many you sold and bought, and the average price.|Clica num produto para ver quantos vendeste e compraste, e o preço médio.

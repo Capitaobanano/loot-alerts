@@ -36,7 +36,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, flipBox, dealBox, floorBox, missedBox;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, sellBox, diaryBox, flipBox, dealBox, floorBox, missedBox;
     private ScrollView scroll;
     private Chart chart;
     private int current;
@@ -313,6 +313,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         buildLeague(p);
         buildGear(p);
         buildGrowth();
+        buildSell(p);
+        buildDiary(p);
         factories = column(); goods = column();
         pages[ECONOMY].addView(factories);
         buildTrainer(p);
@@ -736,7 +738,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         else if (current == LEAGUE) renderLeague(p);
         else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCases(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
-        else if (current == ECONOMY) { renderFactories(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
+        else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
         else renderSettings(p);
     }
 
@@ -1736,16 +1738,194 @@ public class MainActivity extends Activity implements Worker.Screen {
         logBox.addView(r, below(4));
     }
 
-    // ---- Price alerts ----
-    private void buildPriceAlerts(final SharedPreferences p) {
-        LinearLayout box = panel(pages[ECONOMY], "Price alerts", RED);
-        priceList = column();
-        box.addView(priceList);
+    // ---- Sell now or wait ----
+    private EditText sellAmount;
+    private long asked; // when the market was last asked for by itself
+    private static String sellCode(SharedPreferences p) { return p.getString("bookCode", "scraps"); }
+
+    /** The goods with a price, by name. */
+    private java.util.List<String> goodCodes(SharedPreferences p) {
         final java.util.List<String> codes = new java.util.ArrayList<String>();
         java.util.Iterator<String> it = Scanner.json(p, "goods").keys();
         while (it.hasNext()) codes.add(it.next());
         if (codes.isEmpty()) codes.addAll(java.util.Arrays.asList("iron", "steel", "limestone", "concrete", "lead", "lightAmmo", "scraps", "case1", "case2")); // before the first prices
         java.util.Collections.sort(codes, new java.util.Comparator<String>() { public int compare(String x, String y) { return Core.goodName(x).compareTo(Core.goodName(y)); } });
+        return codes;
+    }
+
+    private void buildSell(final SharedPreferences p) {
+        LinearLayout box = panel(pages[ECONOMY], "Sell now or wait", GREEN);
+        final java.util.List<String> codes = goodCodes(p);
+        if (!codes.contains(sellCode(p))) codes.add(sellCode(p));
+        String[] names = new String[codes.size()];
+        for (int i = 0; i < names.length; i++) names[i] = Core.goodName(codes.get(i));
+        LinearLayout r = across();
+        Spinner good = new Spinner(this);
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, Lang.all(names));
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        good.setAdapter(a);
+        good.setSelection(codes.indexOf(sellCode(p)));
+        good.setMinimumHeight(dp(48));
+        good.setContentDescription(Lang.tr("Good to sell"));
+        good.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> q, View v, int pos, long id) {
+                if (codes.get(pos).equals(sellCode(p))) return;
+                p.edit().putString("bookCode", codes.get(pos)).apply();
+                market(p);
+            }
+            public void onNothingSelected(AdapterView<?> q) { }
+        });
+        r.addView(good, share(1));
+        sellAmount = new EditText(this);
+        sellAmount.setInputType(InputType.TYPE_CLASS_NUMBER);
+        style(sellAmount, "How many", "How many you want to sell");
+        sellAmount.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+            public void onTextChanged(CharSequence s, int x, int y, int z) { }
+            public void afterTextChanged(android.text.Editable s) {
+                if (current != ECONOMY) return;
+                long now = System.currentTimeMillis();
+                Core.Book b = Core.Book.load(Scanner.json(p, "book"));
+                if (typed(sellAmount) > 0 && (!b.code.equals(sellCode(p)) || now - b.at > 60000) && now - asked > 15000) { asked = now; market(p); }
+                else renderSell(p);
+            }
+        });
+        LinearLayout.LayoutParams right = share(1); right.leftMargin = dp(8);
+        r.addView(sellAmount, right);
+        box.addView(r, below(8));
+        sellBox = column();
+        box.addView(sellBox);
+        box.addView(button("Read the market now", new View.OnClickListener() { public void onClick(View v) { market(p); } }), below(8));
+    }
+    private void market(SharedPreferences p) {
+        Worker.book(this, sellCode(p));
+        renderSell(p);
+    }
+
+    private void renderSell(SharedPreferences p) {
+        sellBox.removeAllViews();
+        Core.Book b = Core.Book.load(Scanner.json(p, "book"));
+        double n = typed(sellAmount);
+        if (Worker.booking) note(sellBox, "Reading the market…", GOLD);
+        else if (!Worker.badBook.isEmpty()) note(sellBox, Worker.badBook, RED);
+        if (!b.code.equals(sellCode(p))) { if (!Worker.booking) note(sellBox, "Type how many you have. The app then reads who is buying now, and tells you whether a sell order is worth the wait.", DIM); return; }
+        if (n > 0) {
+            Core.Sale s = Core.sellNow(b, n);
+            if (s.sold <= 0) note(sellBox, "Nobody is buying this now, so only a sell order can work.", TEXT);
+            else {
+                LinearLayout top = across();
+                top.addView(label(s.does == Core.AT_ONCE ? "SELL NOW" : "PLACE AN ORDER", 20, s.does == Core.AT_ONCE ? GREEN : GOLD), share(1));
+                sellBox.addView(top, below(8));
+                LinearLayout sum = across();
+                fact(sum, "Now", much(s.now), s.does == Core.AT_ONCE ? GREEN : TEXT);
+                fact(sum, "With an order", s.price > 0 ? much(s.order) : "?", s.does == Core.ORDER ? GOLD : TEXT);
+                fact(sum, "Difference", s.price > 0 ? (s.gain() > 0 ? "+" : "") + much(s.gain()) : "?", DIM);
+                sellBox.addView(sum, below(8));
+                if (s.sold < n) note(sellBox, "Buyers want only " + Core.need((long) s.sold) + " of your " + Core.need((long) n) + " now" + (b.moreBuy ? ", in the 100 best orders the game lists" : "") + ". Both totals are for that many.", GOLD);
+                note(sellBox, s.last < b.bid() - Core.TICK / 2 ? "Now: from " + close(b.bid()) + " down to " + close(s.last) + ", on average " + close(s.now / s.sold) + " each." : "Now: " + close(b.bid()) + " each.", TEXT);
+            }
+            if (s.price > 0) {
+                note(sellBox, s.first ? "Order: " + close(s.price) + " each. That would be the cheapest offer, so it sells first until someone goes lower."
+                        : "Order: " + close(s.price) + " each, beside " + (b.sell.size() == 1 && b.moreSell ? "at least " : "") + Core.need((long) s.ahead) + " already offered at that price.", TEXT);
+                if (s.days > 0) note(sellBox, "At the latest pace, that takes at least " + lasting(s.days) + ".", TEXT);
+                if (s.sold > 0) note(sellBox, s.does == Core.AT_ONCE ? "Waiting would bring only " + percent(s.part()) + " more, and the price can fall meanwhile." : "Waiting would bring " + percent(s.part()) + " more, if the price holds.", DIM);
+            }
+            line(sellBox, 8, 4);
+        }
+        LinearLayout h = across();
+        h.addView(label("Buyers", 12, GREEN), share(1)); h.addView(label("Sellers", 12, RED), share(1));
+        sellBox.addView(h, below(8));
+        if (b.buy.isEmpty() && b.sell.isEmpty()) note(sellBox, "There are no orders for this good now.", DIM);
+        for (int i = 0; i < 4 && (i < b.buy.size() || i < b.sell.size()); i++) {
+            LinearLayout r = across();
+            r.addView(number(i < b.buy.size() ? close(b.buy.get(i)[0]) + "  x " + Core.need((long) b.buy.get(i)[1]) : "", 13, TEXT), share(1));
+            r.addView(number(i < b.sell.size() ? close(b.sell.get(i)[0]) + "  x " + Core.need((long) b.sell.get(i)[1]) : "", 13, TEXT), share(1));
+            sellBox.addView(r, below(3));
+        }
+        if (b.perDay > 0) note(sellBox, "All players trade about " + Core.need(Math.round(b.perDay)) + " a day, judged from the last " + lasting(b.over / 24) + ".", DIM);
+        else if (!p.contains("apiKey")) note(sellBox, "With an API key the app can also say how long an order may take.", DIM);
+        note(sellBox, "Read at " + Scanner.time(b.at) + ". Orders change all the time, so check the price in the game before you sell. Market tax is not counted.", System.currentTimeMillis() - b.at > 5 * Scanner.MIN ? GOLD : DIM);
+    }
+    /** Coins, without decimals from 10,000 on. */
+    private static String much(double v) { return Math.abs(v) < 10000 ? String.format(java.util.Locale.ENGLISH, "%,.2f", v) : String.format(java.util.Locale.ENGLISH, "%,.0f", v); }
+    private static String percent(double v) { return String.format(java.util.Locale.ENGLISH, "%.1f%%", v * 100); }
+    private static String lasting(double days) {
+        long min = Math.max(1, Math.round(days * 1440)), hours = Math.round(days * 24);
+        return min < 90 ? min + (min == 1 ? " minute" : " minutes") : hours < 48 ? hours + " hours" : Math.round(days) + " days";
+    }
+
+    // ---- Money diary ----
+    private void buildDiary(final SharedPreferences p) {
+        LinearLayout box = panel(pages[ECONOMY], "Money diary", GOLD);
+        choose(box, null, new String[]{"Today", "Yesterday", "7 days", "30 days"}, new int[]{0, 1, 7, 30}, "diaryDays", 0, new int[]{TEXT}, null);
+        diaryBox = column();
+        box.addView(diaryBox);
+    }
+    private static String flowName(String kind) {
+        return kind.equals("gear") ? "Gear" : kind.equals("wage") ? "Wages" : kind.equals("donation") ? "Donations" : kind.equals("articleTip") ? "Article tips"
+                : kind.equals("applicationFee") ? "Application fees" : kind.equals("other") ? "Other" : Core.goodName(kind);
+    }
+    private static String signed(double v) { return (v > 0 ? "+" : "") + much(v); }
+
+    private void renderDiary(final SharedPreferences p) {
+        diaryBox.removeAllViews();
+        if (!p.contains("apiKey")) { note(diaryBox, "Coins in and out, day by day, from your own records. This needs an API key, which you can add in Settings.", DIM); return; }
+        JSONObject o = Scanner.json(Scanner.log(this), "diary:" + p.getString("userId", ""));
+        if (o.has("bad")) note(diaryBox, o.optString("bad"), RED);
+        if (!o.has("days")) { if (!o.has("bad")) note(diaryBox, Core.keyRefused ? "The game refuses your API key. Add it again in Settings." : "Reading your money records", GOLD); return; }
+        int pick = p.getInt("diaryDays", 0), skip = pick == 1 ? 1 : 0, days = Math.max(1, pick);
+        java.util.Calendar noon = java.util.Calendar.getInstance();
+        noon.set(java.util.Calendar.HOUR_OF_DAY, 12); // so that a change of clocks skips no day
+        java.util.List<Core.Flow> rows = Core.flows(o, skip, days, noon.getTimeInMillis());
+        double in = 0, out = 0;
+        for (Core.Flow f : rows) { in += f.in; out += f.out; }
+        LinearLayout sum = across();
+        fact(sum, "In", much(in), GREEN); fact(sum, "Out", much(out), RED); fact(sum, "Left", signed(in - out), in >= out ? GREEN : RED);
+        diaryBox.addView(sum, below(8));
+        if (rows.isEmpty()) note(diaryBox, "No coins came in or went out in this time.", TEXT);
+        else {
+            line(diaryBox, 8, 6);
+            LinearLayout h = across();
+            h.addView(label("From", 12, DIM), share(1));
+            cell(label("In", 12, DIM), h, 72); cell(label("Out", 12, DIM), h, 72); cell(label("Left", 12, DIM), h, 78);
+            diaryBox.addView(h);
+        }
+        for (final Core.Flow f : rows) {
+            line(diaryBox, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(40));
+            r.addView(label(flowName(f.kind), 14, TEXT), share(1));
+            cell(number(f.in > 0 ? much(f.in) : "-", 13, f.in > 0 ? TEXT : DIM), r, 72);
+            cell(number(f.out > 0 ? much(f.out) : "-", 13, f.out > 0 ? TEXT : DIM), r, 72);
+            cell(number(signed(f.net()), 13, f.net() >= 0 ? GREEN : RED), r, 78);
+            diaryBox.addView(r);
+            if (f.kind.matches("wage|donation|articleTip|applicationFee|other")) continue;
+            final String key = "diary " + f.kind;
+            final LinearLayout more = column();
+            if (f.sold > 0) more.addView(text("Sold " + Core.need(Math.round(f.sold)) + ", on average for " + close(f.in / f.sold) + " each", 12, DIM));
+            if (f.bought > 0) more.addView(text("Bought " + Core.need(Math.round(f.bought)) + ", on average for " + close(f.out / f.bought) + " each", 12, DIM));
+            more.setVisibility(opened.contains(key) ? View.VISIBLE : View.GONE);
+            diaryBox.addView(more);
+            r.setOnClickListener(new View.OnClickListener() { public void onClick(View x) {
+                boolean show = opened.add(key);
+                if (!show) opened.remove(key);
+                more.setVisibility(show ? View.VISIBLE : View.GONE);
+            } });
+        }
+        long from = o.optLong("from"), start = noon.getTimeInMillis() - (skip + days - 1) * Core.DAY - 12 * Core.HOUR;
+        if (from > start) note(diaryBox, "The app has your records only since " + new java.text.SimpleDateFormat("d MMMM", Lang.locale()).format(new java.util.Date(from)) + ", so earlier coins are missing here.", GOLD);
+        if (o.optInt("odd") > 0) note(diaryBox, o.optInt("odd") + (o.optInt("odd") == 1 ? " record could not be read and is left out." : " records could not be read and are left out."), GOLD);
+        note(diaryBox, "Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records. What you paid for gear and scraps you still have counts as out, so a single day can look worse than it was.", DIM);
+        note(diaryBox, "Read at " + Scanner.time(o.optLong("at")) + ".", DIM);
+        diaryBox.addView(button("Read my money records again", new View.OnClickListener() { public void onClick(View v) { p.edit().putBoolean("moneyWanted", true).apply(); reread(false); } }), below(8));
+    }
+
+    // ---- Price alerts ----
+    private void buildPriceAlerts(final SharedPreferences p) {
+        LinearLayout box = panel(pages[ECONOMY], "Price alerts", RED);
+        priceList = column();
+        box.addView(priceList);
+        final java.util.List<String> codes = goodCodes(p);
         String[] names = new String[codes.size()];
         int at = 0;
         for (int i = 0; i < names.length; i++) { names[i] = Core.goodName(codes.get(i)); if (codes.get(i).equals("steel")) at = i; }

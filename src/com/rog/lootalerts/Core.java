@@ -1316,11 +1316,16 @@ final class Core {
         return best >= 0;
     }
 
+    /** Pause between pages of long records, so that they never use up the request allowance while the player waits for something else. */
+    static long rest = 2000;
+    private static void breathe() throws IOException { try { Thread.sleep(rest); } catch (InterruptedException e) { throw new IOException("Stopped"); } }
+
     /** One kind of the player's own records, newest first. Follows the game's page order. */
     boolean records(String userId, String type, int pages, List<JSONObject> out) throws IOException, JSONException { return records(userId, type, null, pages, out); }
     private boolean records(String userId, String type, String code, int pages, List<JSONObject> out) throws IOException, JSONException {
         String cur = null;
         for (int page = 0; page < pages; page++) {
+            if (page > 0) breathe();
             JSONObject in = new JSONObject().put("limit", 100).put("transactionType", type);
             if (userId != null) in.put("userId", userId);
             if (code != null) in = new JSONObject().put("limit", SALES_READ).put("itemCode", code).put("transactionType", type);
@@ -1337,6 +1342,220 @@ final class Core {
             if (cur == null || cur.isEmpty() || items == null || items.length() == 0) return true;
         }
         return false;
+    }
+
+    // ---- selling goods ----
+    /** The open orders for one good, best price first: {price, quantity, orders}. */
+    static final class Book {
+        String code = ""; long at; double perDay, over; // sold a day, judged from the latest sales over so many hours; 0 if unknown
+        final List<double[]> buy = new ArrayList<double[]>(), sell = new ArrayList<double[]>();
+        boolean moreBuy, moreSell; // the game lists no more than ORDERS, so there may be others
+        double bid() { return buy.isEmpty() ? 0 : buy.get(0)[0]; }
+        double ask() { return sell.isEmpty() ? 0 : sell.get(0)[0]; }
+
+        JSONObject save() throws JSONException {
+            JSONObject o = new JSONObject().put("i", code).put("at", at).put("day", perDay).put("over", over).put("mb", moreBuy).put("ms", moreSell);
+            return o.put("b", rows(buy)).put("s", rows(sell));
+        }
+        private static JSONArray rows(List<double[]> l) throws JSONException { JSONArray a = new JSONArray(); for (double[] r : l) a.put(new JSONArray().put(r[0]).put(r[1])); return a; }
+        static Book load(JSONObject o) {
+            Book b = new Book();
+            b.code = o.optString("i"); b.at = o.optLong("at"); b.perDay = o.optDouble("day", 0); b.over = o.optDouble("over", 0);
+            b.moreBuy = o.optBoolean("mb"); b.moreSell = o.optBoolean("ms");
+            fill(b.buy, o.optJSONArray("b")); fill(b.sell, o.optJSONArray("s"));
+            return b;
+        }
+        private static void fill(List<double[]> l, JSONArray a) { for (int i = 0; a != null && i < a.length(); i++) l.add(new double[]{a.optJSONArray(i).optDouble(0), a.optJSONArray(i).optDouble(1)}); }
+    }
+    static final int ORDERS = 100;
+    static final double TICK = 0.001; // prices in the game's market have three decimals
+
+    Book book(String code, long now) throws IOException, JSONException {
+        JSONObject d = (JSONObject) call("tradingOrder.getTopOrders", new JSONObject().put("itemCode", code).put("limit", ORDERS));
+        Book b = new Book();
+        b.code = code; b.at = now;
+        b.moreBuy = levels(d.optJSONArray("buyOrders"), b.buy, true);
+        b.moreSell = levels(d.optJSONArray("sellOrders"), b.sell, false);
+        return b;
+    }
+    /** Adds up the orders at each price. True if the list is as long as the game makes it. */
+    static boolean levels(JSONArray orders, List<double[]> out, final boolean highFirst) {
+        for (int i = 0; orders != null && i < orders.length(); i++) {
+            JSONObject o = orders.optJSONObject(i);
+            double price = o == null ? 0 : o.optDouble("price", 0), n = o == null ? 0 : o.optDouble("quantity", 0);
+            if (!(price > 0) || !(n > 0)) continue;
+            double[] at = null;
+            for (double[] l : out) if (Math.abs(l[0] - price) < TICK / 10) at = l;
+            if (at == null) out.add(new double[]{price, n}); else at[1] += n;
+        }
+        Collections.sort(out, new Comparator<double[]>() { public int compare(double[] p, double[] q) { return highFirst ? Double.compare(q[0], p[0]) : Double.compare(p[0], q[0]); } });
+        return orders != null && orders.length() >= ORDERS;
+    }
+
+    /** Reads how fast a good trades from the latest sales of all players. Needs an API key. */
+    void pace(Book b, long now) throws IOException, JSONException {
+        JSONArray items = ((JSONObject) call("transaction.getPaginatedTransactions", new JSONObject().put("limit", SALES_READ).put("itemCode", b.code).put("transactionType", "trading"))).optJSONArray("items");
+        double n = 0; long oldest = now;
+        for (int i = 0; items != null && i < items.length(); i++) {
+            JSONObject o = items.optJSONObject(i);
+            long t = o == null ? 0 : parseTime(o.optString("createdAt"));
+            if (t <= 0) continue;
+            n += o.optDouble("quantity", 0);
+            oldest = Math.min(oldest, t);
+        }
+        if (n <= 0) return;
+        b.over = Math.max(1 / 60.0, (now - oldest) / (double) HOUR);
+        b.perDay = n / b.over * 24;
+    }
+
+    /** What an amount brings now from the buyers waiting, and what a sell order would bring instead. */
+    static final class Sale {
+        double sold, now, last;      // how many the listed buyers take, the coins for them, and the lowest price reached
+        double price, order, ahead;  // a sell order for the same number: its price, its coins, and what is for sale before it
+        boolean first;               // the order would be the cheapest one on the market
+        double days;                 // the least time the queue and this order need at the latest pace, or 0 if unknown
+        double gain() { return order - now; }
+        double part() { return now <= 0 ? 0 : gain() / now; }
+        int does;
+    }
+    static final int AT_ONCE = 1, ORDER = 2;
+    static Sale sellNow(Book b, double amount) {
+        Sale s = new Sale();
+        for (double[] l : b.buy) {
+            double n = Math.min(amount - s.sold, l[1]);
+            if (!(n > 0)) break;
+            s.sold += n; s.now += n * l[0]; s.last = l[0];
+        }
+        double bid = b.bid(), ask = b.ask();
+        if (ask > 0) {
+            s.first = ask - bid > 1.5 * TICK; // room for a price between the two
+            s.price = s.first ? ask - TICK : ask;
+            s.ahead = s.first ? 0 : b.sell.get(0)[1];
+            s.order = s.sold * s.price;
+            if (b.perDay > 0) s.days = (s.ahead + amount) / b.perDay;
+        }
+        // Under 1% is not worth waiting for. In a queue of more than a day it has to be 3%, because the price can move meanwhile.
+        s.does = s.sold <= 0 ? ORDER : ask <= 0 || s.part() < (s.days > 1 ? 0.03 : 0.01) ? AT_ONCE : ORDER;
+        return s;
+    }
+
+    // ---- money diary ----
+    /** The records that move coins. Cases and crafts are left out: what goes into them was already paid for. */
+    static final String[] PAYS = {"trading", "itemMarket", "wage", "donation", "articleTip", "applicationFee"};
+    private static final long OVERLAP = 600000; // records this much older than the newest known one are looked at again
+
+    /** Reads the player's money records, newest first, back to a time. True if it got there or to the very first one. */
+    boolean moneyRecords(String userId, long since, int pages, List<JSONObject> out) throws IOException, JSONException {
+        String cur = null;
+        JSONArray types = new JSONArray();
+        for (String t : PAYS) types.put(t);
+        for (int page = 0; page < pages; page++) {
+            if (page > 0) breathe();
+            JSONObject in = new JSONObject().put("limit", 100).put("userId", userId).put("transactionType", types);
+            if (cur != null) in.put("cursor", cur);
+            JSONObject d = (JSONObject) call("transaction.getPaginatedTransactions", in);
+            JSONArray items = d.optJSONArray("items");
+            boolean there = false;
+            for (int i = 0; items != null && i < items.length(); i++) {
+                JSONObject t = items.optJSONObject(i);
+                if (t == null) continue;
+                if (parseTime(t.optString("createdAt")) < since) there = true; else out.add(t);
+            }
+            cur = d.isNull("nextCursor") ? null : d.optString("nextCursor", null);
+            if (there || cur == null || cur.isEmpty() || items == null || items.length() == 0) return true;
+        }
+        return false;
+    }
+    /** Where the next reading has to go back to. */
+    static long diarySince(JSONObject diary) { return diary.optLong("last") <= 0 ? 0 : diary.optLong("last") - OVERLAP; }
+
+    /** Whether the player only acted for their country or military unit, with its coins. */
+    private static boolean ours(JSONObject t, String side) { return !t.isNull(side + "MuId") || !t.isNull(side + "CountryId") || !t.isNull(side + "PartyId"); }
+
+    /** Which line of the diary a record belongs to: a good's code, or "gear", "wage", "donation"... */
+    static String moneyKind(JSONObject t) {
+        String type = t.optString("transactionType");
+        return type.equals("trading") ? t.optString("itemCode", "other") : type.equals("itemMarket") ? "gear" : type.isEmpty() ? "other" : type;
+    }
+
+    /** The day a time falls on, on this device's clock. */
+    static String dayOf(long t) { return new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(new java.util.Date(t)); }
+
+    /**
+     * Adds records to the diary: {days: {date: {kind: [coins in, coins out, pieces sold, pieces bought]}}, last: time of the newest record,
+     * ids: records near that time, from: how far back it goes (0: to the first record), odd: records it could not read}.
+     * The buyer pays and the seller is paid: for a wage the worker is the seller, and for a gift the giver is the buyer.
+     * A record already counted is not counted again. whole: whether the reading got back to where the last one ended.
+     */
+    static JSONObject addMoney(JSONObject diary, List<JSONObject> records, String userId, boolean whole, long now) throws JSONException {
+        JSONObject days = diary.optJSONObject("days") == null ? new JSONObject() : diary.getJSONObject("days");
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        Map<String, Long> times = new HashMap<String, Long>();
+        JSONArray ids = diary.optJSONArray("ids");
+        long last = diary.optLong("last"), since = diarySince(diary), from = diary.optLong("from"), oldest = now;
+        for (int i = 0; ids != null && i < ids.length(); i++) seen.add(ids.getJSONArray(i).getString(0));
+        List<JSONObject> fresh = new ArrayList<JSONObject>();
+        for (JSONObject t : records) {
+            long at = parseTime(t.optString("createdAt"));
+            if (at <= 0 || at < since) continue;
+            oldest = Math.min(oldest, at);
+            String id = t.optString("_id");
+            if (id.isEmpty() || seen.add(id)) fresh.add(t);
+        }
+        if (!whole) { // there is a hole: only what comes after it can be trusted to be complete
+            from = oldest;
+            if (last > 0) { String day = dayOf(oldest); List<String> old = new ArrayList<String>(); java.util.Iterator<String> it = days.keys(); while (it.hasNext()) { String k = it.next(); if (k.compareTo(day) < 0) old.add(k); } for (String k : old) days.remove(k); }
+        }
+        int odd = diary.optInt("odd");
+        JSONArray near = new JSONArray();
+        for (JSONObject t : fresh) last = Math.max(last, parseTime(t.optString("createdAt")));
+        for (JSONObject t : fresh) {
+            long at = parseTime(t.optString("createdAt"));
+            if (at >= last - OVERLAP && !t.optString("_id").isEmpty()) near.put(new JSONArray().put(t.optString("_id")).put(at));
+            boolean in = userId.equals(t.optString("sellerId")), paid = userId.equals(t.optString("buyerId"));
+            if (in && ours(t, "seller") || paid && ours(t, "buyer")) continue;
+            double money = t.optDouble("money", 0), n = t.optDouble("quantity", 1);
+            if (in && paid || t.has("money") && money == 0) continue; // nothing changes hands
+            if (!in && !paid || !(money > 0)) { odd++; continue; }
+            String day = dayOf(at), kind = moneyKind(t);
+            if (!days.has(day)) days.put(day, new JSONObject());
+            JSONObject d = days.getJSONObject(day);
+            JSONArray a = d.optJSONArray(kind) == null ? new JSONArray("[0,0,0,0]") : d.getJSONArray(kind);
+            d.put(kind, a.put(in ? 0 : 1, a.getDouble(in ? 0 : 1) + money).put(in ? 2 : 3, a.getDouble(in ? 2 : 3) + n));
+        }
+        for (int i = 0; ids != null && i < ids.length(); i++) if (ids.getJSONArray(i).getLong(1) >= last - OVERLAP) near.put(ids.getJSONArray(i));
+        String end = dayOf(now - 62 * DAY);
+        List<String> gone = new ArrayList<String>();
+        java.util.Iterator<String> it = days.keys();
+        while (it.hasNext()) { String k = it.next(); if (k.compareTo(end) < 0) gone.add(k); }
+        for (String k : gone) days.remove(k);
+        return new JSONObject().put("days", days).put("last", last).put("ids", near).put("from", from).put("odd", odd).put("at", now);
+    }
+
+    /** One line of the diary. */
+    static final class Flow {
+        String kind; double in, out, sold, bought;
+        double net() { return in - out; }
+    }
+    /** The lines of some days, counted back from a day (0 today, 1 yesterday), the largest gain or loss first. */
+    static List<Flow> flows(JSONObject diary, int skip, int days, long noon) {
+        Map<String, Flow> all = new HashMap<String, Flow>();
+        List<Flow> out = new ArrayList<Flow>();
+        JSONObject o = diary.optJSONObject("days");
+        for (int i = skip; o != null && i < skip + days; i++) {
+            JSONObject d = o.optJSONObject(dayOf(noon - i * DAY));
+            if (d == null) continue;
+            java.util.Iterator<String> it = d.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                JSONArray a = d.optJSONArray(k);
+                Flow f = all.get(k);
+                if (f == null) { f = new Flow(); f.kind = k; all.put(k, f); out.add(f); }
+                f.in += a.optDouble(0); f.out += a.optDouble(1); f.sold += a.optDouble(2); f.bought += a.optDouble(3);
+            }
+        }
+        Collections.sort(out, new Comparator<Flow>() { public int compare(Flow p, Flow q) { return Double.compare(Math.abs(q.net()), Math.abs(p.net())); } });
+        return out;
     }
 
     // ---- cases ----
@@ -1834,7 +2053,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.4 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.5 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
