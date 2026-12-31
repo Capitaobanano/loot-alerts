@@ -1137,6 +1137,86 @@ final class Core {
         return new JSONObject().put("n", found.size()).put("of", of).put("hours", Math.max(0.1, (now - oldest) / (double) HOUR)).put("sum", sum).put("best", best);
     }
 
+    /** What happens to gear and scraps in a flip: bought on the market, scrapped, and the scraps sold. Sales of goods are "trading" records. */
+    static final String SCRAP_SALES = "trading";
+    private static int step(JSONObject t) { String k = t.optString("transactionType"); return k.equals("itemMarket") ? 0 : k.equals("dismantleItem") ? 1 : 2; }
+
+    /**
+     * Follows gear that was bought, then scrapped, then sold as scraps, through the player's own records in the order they happened.
+     * Only scraps from bought pieces count: a sale is taken from those first, oldest first, and never for more than there were at that time.
+     * {done: [[code, paid, when scrapped, scraps, scraps sold, coins for them]], open: pieces bought and still there, openPaid: what they cost}.
+     */
+    static JSONObject flips(List<JSONObject> records, String userId) throws JSONException {
+        List<JSONObject> order = new ArrayList<JSONObject>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        for (JSONObject t : records) if (t.optString("transactionType").matches("itemMarket|dismantleItem|" + SCRAP_SALES) && (t.optString("_id").isEmpty() || seen.add(t.optString("_id")))) order.add(t);
+        Collections.sort(order, new Comparator<JSONObject>() { public int compare(JSONObject p, JSONObject q) {
+            int k = p.optString("createdAt").compareTo(q.optString("createdAt"));
+            return k != 0 ? k : Integer.compare(step(p), step(q));
+        } });
+        List<JSONObject> bought = new ArrayList<JSONObject>();
+        List<JSONArray> done = new ArrayList<JSONArray>();
+        int other = 0, bare = 0, from = 0; // everything before this in done is sold
+        for (JSONObject t : order) {
+            int step = step(t);
+            if (step == 2) {
+                double left = t.optDouble("quantity", 0), each = left > 0 ? t.optDouble("money", 0) / left : 0;
+                if (!t.optString("itemCode").equals("scraps") || !userId.equals(t.optString("sellerId")) || !(each > 0)) continue;
+                for (int i = from; i < done.size() && left > 1e-9; i++) {
+                    JSONArray f = done.get(i);
+                    double n = Math.min(left, f.getDouble(3) - f.getDouble(4));
+                    if (n > 0) { f.put(4, f.getDouble(4) + n); f.put(5, f.getDouble(5) + n * each); left -= n; }
+                    if (i == from && f.getDouble(3) - f.getDouble(4) < 1e-9) from++;
+                }
+                continue;
+            }
+            List<JSONObject> gear = gearIn(t);
+            if (gear.isEmpty()) { if (step == 1) bare++; continue; }
+            if (step == 0 && userId.equals(t.optString("buyerId"))) { for (JSONObject g : gear) bought.add(g.put("paid", t.optDouble("money", 0) / gear.size())); continue; }
+            if (step == 0 && !userId.equals(t.optString("sellerId"))) continue;
+            double said = step == 1 && t.optString("itemCode").equals("scraps") ? t.optDouble("quantity", 0) / gear.size() : 0; // if the game says how many
+            for (JSONObject g : gear) {
+                JSONObject b = same(bought, g);
+                if (b == null) { if (step == 1) other++; continue; } // won or crafted, so not a flip
+                bought.remove(b);
+                if (step == 1) done.add(new JSONArray().put(g.getString("i")).put(b.getDouble("paid")).put(parseTime(t.optString("createdAt")))
+                        .put(said > 0 ? said : Math.round(scrapsAt(rarity(g.getString("i")), g.optDouble("s")))).put(0.0).put(0.0));
+            }
+        }
+        JSONArray a = new JSONArray();
+        for (int i = Math.max(0, done.size() - 600); i < done.size(); i++) a.put(done.get(i));
+        double paid = 0;
+        for (JSONObject b : bought) paid += b.getDouble("paid");
+        return new JSONObject().put("done", a).put("open", bought.size()).put("openPaid", paid).put("other", other).put("bare", bare);
+    }
+    /** The bought piece itself. Without its id, one of the same kind, stats and condition. */
+    private static JSONObject same(List<JSONObject> bought, JSONObject g) {
+        String id = g.optString("id");
+        for (JSONObject b : bought) if (!id.isEmpty() && id.equals(b.optString("id"))) return b;
+        for (JSONObject b : bought) if ((id.isEmpty() || b.optString("id").isEmpty()) && b.optString("i").equals(g.optString("i")) && b.optInt("s") == g.optInt("s") && String.valueOf(b.opt("st")).equals(String.valueOf(g.opt("st")))) return b;
+        return null;
+    }
+
+    /** Flips added up, for one rarity or all of them (0), scrapped since a time. */
+    static final class Flips {
+        int n; double paid, scraps, sold, got, cost; // cost: what the scraps sold so far had cost
+        double profit() { return got - cost; }
+        double left() { return scraps - sold; }
+    }
+    static Flips sum(JSONArray done, int rarity, long since) {
+        Flips s = new Flips();
+        for (int i = 0; done != null && i < done.length(); i++) {
+            JSONArray f = done.optJSONArray(i);
+            if (rarity != 0 && rarity(f.optString(0)) != rarity || f.optLong(2) < since) continue;
+            s.n++; s.paid += f.optDouble(1); s.scraps += f.optDouble(3); s.sold += f.optDouble(4); s.got += f.optDouble(5);
+            if (f.optDouble(3) > 0) s.cost += f.optDouble(1) * f.optDouble(4) / f.optDouble(3);
+        }
+        return s;
+    }
+
+    /** The player's latest sales and purchases of scraps. */
+    boolean scrapSales(String userId, int pages, List<JSONObject> out) throws IOException, JSONException { return records(userId, SCRAP_SALES, "scraps", pages, out); }
+
     /** The scrap calculator is only about spare pieces at full durability. Worn ones give fewer scraps and sell differently. */
     static boolean comparable(JSONObject piece) { return !"worn".equals(piece.optString("from")) && piece.optInt("s") >= 100; }
 
@@ -1238,6 +1318,7 @@ final class Core {
             JSONObject in = new JSONObject().put("limit", 100).put("transactionType", type);
             if (userId != null) in.put("userId", userId);
             if (code != null) in = new JSONObject().put("limit", SALES_READ).put("itemCode", code).put("transactionType", type);
+            if (code != null && userId != null) in.put("userId", userId);
             if (cur != null) in.put("cursor", cur);
             JSONObject d = (JSONObject) call("transaction.getPaginatedTransactions", in);
             JSONArray items = d.optJSONArray("items");
@@ -1746,7 +1827,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.2 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.3 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

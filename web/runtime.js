@@ -166,6 +166,7 @@ class $Json extends $L.Object {
   toString$0() { return JSON.stringify($J.plain(this)); }
 }
 $L.JSONArray = class extends $Json {
+  put$2(i, v) { while (this.a.length < i) this.a.push($NULL); this.a[i] = $Json.good(v); return this; }
   constructor() { super(); this.a = []; } $c(s) { if (typeof s === 'string') this.a = $J.parse(s, true).map($J.wrap); else if (s instanceof $L.ArrayList) this.a = s.a.slice(); return this; }
   opt$1(i) { return i >= 0 && i < this.a.length ? this.a[i] : null; } length$0() { return this.a.length; } put$1(v) { this.a.push($Json.good(v)); return this; }
 };

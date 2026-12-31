@@ -20,6 +20,22 @@ static void copies()throws Exception{long N=1000000L*3600000,H=3600000;JSONArray
   JSONArray it=Core.mergeItems(new JSONArray("[{\"k\":\"m1/0\",\"i\":\"knife\"}]"),new JSONArray("[{\"k\":\"m1/0\",\"i\":\"knife\"},{\"k\":\"m2/1\",\"i\":\"pants4\",\"s\":500},{\"k\":\"<b>\",\"i\":\"pants4\"}]"));eq(it.length()+" "+it.getJSONObject(1).getInt("s"),"2 100","added gear is joined once");
   eq(Core.goodPrices(new JSONArray("[{\"i\":\"steel\",\"up\":true,\"v\":2.1},{\"i\":\"st eel\",\"v\":2},{\"i\":\"iron\",\"v\":-1},4]")).length(),1,"price alerts are checked");
   JSONObject lg=new JSONObject("{\"week\":7,\"rivals\":[{\"name\":\"1994\"},{\"name\":\"Al\"}],\"ask\":[\"Bo\",\"Al\"]}");eq(Core.rivalNames(lg,7)+" "+Core.rivalNames(lg,8)+" "+Core.rivalNames(null,8),"[1994, Al, Bo] [] []","league names only for the same week");}
+static JSONObject rec(String type,String at,String who,String money,String rest)throws Exception{return new JSONObject("{\"_id\":\""+type+at+rest.hashCode()+"\",\"transactionType\":\""+type+"\",\"createdAt\":\"2026-12-31T"+at+":00.000Z\","+who+"\"money\":"+money+","+rest+"}");}
+static String piece(String id,String code,int state){return "\"item\":{\"_id\":\""+id+"\",\"code\":\""+code+"\",\"state\":"+state+",\"maxState\":100,\"skills\":{\"armor\":12}}";}
+static void tracker()throws Exception{String B="\"buyerId\":\"ME\",\"sellerId\":\"u\",",S="\"sellerId\":\"ME\",\"buyerId\":\"u\",",N="";List<JSONObject> r=new ArrayList<>();
+ for(int i=0;i<20;i++)r.add(rec("itemMarket","10:"+(10+i),B,"2",piece("g"+i,"chest2",100)));for(int i=0;i<5;i++)r.add(rec("itemMarket","11:1"+i,B,"6",piece("r"+i,"chest3",100)));
+ for(int i=0;i<20;i++)r.add(rec("dismantleItem","12:"+(10+i),N,"0",piece("g"+i,"chest2",100)));for(int i=0;i<5;i++)r.add(rec("dismantleItem","13:1"+i,N,"0",piece("r"+i,"chest3",100)));
+ r.add(rec("dismantleItem","13:30",N,"0",piece("won","chest4",100)));
+ r.add(rec("trading","09:00",S,"100","\"itemCode\":\"scraps\",\"quantity\":500"));r.add(rec("trading","14:00",S,"60","\"itemCode\":\"scraps\",\"quantity\":400"));r.add(rec("trading","14:05",S,"99","\"itemCode\":\"iron\",\"quantity\":400"));r.add(rec("trading","14:06",B,"99","\"itemCode\":\"scraps\",\"quantity\":400"));
+ List<JSONObject> mixed=new ArrayList<>();for(int i=0;i<r.size();i++)mixed.add(r.get(i*7%r.size()));JSONObject f=Core.flips(mixed,"ME");Core.Flips a=Core.sum(f.getJSONArray("done"),0,0),g=Core.sum(f.getJSONArray("done"),2,0),b=Core.sum(f.getJSONArray("done"),3,0);
+ eq(a.n+" "+a.scraps+" "+g.scraps+" "+b.scraps,"25 630.0 360.0 270.0","20 uncommon and 5 rare: 20x18 and 5x54, without the piece that was won");
+ eq(f.getInt("other")+" "+f.getInt("bare"),"1 0","the piece that was won is counted apart");eq(a.sold+" "+Math.round(a.got*100)+" "+a.left(),"400.0 6000 230.0","only scraps sold after scrapping, and only sales of scraps");
+ eq(g.sold+" "+b.sold+" "+Math.round(g.profit()*100)+" "+Math.round(b.profit()*100),"360.0 40.0 1400 156","oldest first, with the cost of what was sold");
+ r.add(rec("trading","15:00",S,"300","\"itemCode\":\"scraps\",\"quantity\":1500"));a=Core.sum(Core.flips(r,"ME").getJSONArray("done"),0,0);eq(a.sold+" "+Math.round(a.got*100)+" "+Math.round(a.profit()*100),"630.0 10600 3600","never more than came from bought pieces");
+ List<JSONObject> q=new ArrayList<>();q.add(rec("itemMarket","10:00",B,"5",piece("x","boots3",40)));q.add(rec("itemMarket","10:01",B,"5",piece("y","boots3",100)));q.add(rec("itemMarket","10:02",B,"7",piece("z","boots3",100)));q.add(rec("itemMarket","10:30",S,"9",piece("y","boots3",100)));q.add(rec("dismantleItem","11:00",N,"0",piece("x","boots3",40)));
+ f=Core.flips(q,"ME");eq(f.getJSONArray("done").length()+" "+f.getJSONArray("done").getJSONArray(0).getDouble(3)+" "+f.getInt("open")+" "+f.getDouble("openPaid"),"1 32.0 1 7.0","a resold piece is no flip, a worn one gives fewer scraps, one is still there");
+ q.clear();q.add(rec("itemMarket","10:00",B,"5",piece("x","boots2",100)));q.add(rec("dismantleItem","11:00",N,"0","\"itemCode\":\"scraps\",\"quantity\":16,"+piece("x","boots2",100)));eq(Core.flips(q,"ME").getJSONArray("done").getJSONArray(0).getDouble(3),16.0,"the game's own number of scraps counts if it gives one");
+ q.add(q.get(0));eq(Core.flips(q,"ME").getInt("open"),0,"the same record twice counts once");eq(Core.sum(f.getJSONArray("done"),0,Core.parseTime("2027-01-01T00:00:00")).n,0,"only since a time");eq(Core.flips(new ArrayList<JSONObject>(),"ME").getInt("open"),0,"no records");}
 static void holding()throws Exception{JSONObject h=new JSONObject().put("r1",new JSONObject().put("i","boots3"));String[][] w={{"r1","gloves3","500","false"},{"r1","boots3","0","false"},{"r1","pants2","9","false"},{"r1","helmet4","500","true"},{"b1","gloves3","500","true"},{"b1","gloves3","0","false"}};
  for(String[] x:w)eq(Core.open(new JSONObject().put("k",x[0]).put("i",x[1]).put("d",Long.parseLong(x[2])),h)+"",x[3],"suggested beside held rare boots: "+x[1]+" in "+x[0]+" for "+x[2]);
  eq(Core.heldBeside(new JSONObject().put("k","r1"),h)+"/"+Core.heldBeside(new JSONObject().put("k","b1"),h),"boots3/","the prize that would be replaced");
@@ -229,7 +245,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("Weekly league #1 x\n#3 1994 4.99k 75\n1994\n165\n#4 user_38JCEJ","me").toString(),"[1994, user_38JCEJ]","a name of digits counts beside its place");
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
- enemies();holding();
+ enemies();holding();tracker();
  eq(Core.exact(16.800000000000104)+" "+Core.exact(29.999)+" "+Core.exact(1.399999999999999)+" "+Core.exact(30)+" "+Core.exact(30.25)+" "+Core.exact(16.799999999999997)+" "+Core.most(130)+" "+Core.most(5.5),"16.8 29.99 1.4 30.0 30.25 16.8 130 5.5","bars keep their decimals and are never rounded up");
  copies();tongue();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");

@@ -36,7 +36,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, dealBox, floorBox, missedBox;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, flipBox, dealBox, floorBox, missedBox;
     private ScrollView scroll;
     private Chart chart;
     private int current;
@@ -734,7 +734,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (current == SNIPES) renderSnipes(p, Scanner.player(p));
         else if (current == BATTLES) renderBattles(p);
         else if (current == LEAGUE) renderLeague(p);
-        else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderMissed(p); renderCases(p); renderCrafting(p); }
+        else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCases(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
         else if (current == ECONOMY) { renderFactories(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
         else renderSettings(p);
@@ -1473,6 +1473,10 @@ public class MainActivity extends Activity implements Worker.Screen {
             catch (android.content.ActivityNotFoundException e) { say("No app can open the game's site"); }
         } }), below(8));
         floorBox = column(); missedBox = column();
+        LinearLayout track = panel(pages[GEAR], "Flip: bought and scrapped", GREEN);
+        choose(track, null, new String[]{"24 h", "7 days", "All"}, new int[]{1, 7, 0}, "flipDays", 7, new int[]{TEXT}, new Runnable() { public void run() { renderFlips(p); } });
+        flipBox = column();
+        track.addView(flipBox);
         panel(pages[GEAR], "Flip: buy below", GOLD).addView(floorBox);
         panel(pages[GEAR], "Flip: missed bargains", RED).addView(missedBox);
     }
@@ -1511,6 +1515,59 @@ public class MainActivity extends Activity implements Worker.Screen {
         else if (!full) note(dealBox, "Type its stats to compare with sales.", DIM);
         else note(dealBox, "Too few recent sales are close to these stats, so only the scraps count.", DIM);
         if (sold != null && sold.optDouble("d") > 0) note(dealBox, "About " + Math.round(sold.optDouble("d")) + " are sold a day, with any stats.", DIM);
+    }
+
+    /** Gear that was bought, scrapped and sold as scraps, from the player's own records. */
+    private void renderFlips(final SharedPreferences p) {
+        flipBox.removeAllViews();
+        if (!p.contains("apiKey")) { note(flipBox, "This needs an API key, which you can add in Settings.", DIM); return; }
+        String user = p.getString("userId", "");
+        JSONObject o = Scanner.json(Scanner.log(this), "flips:" + user), past = Scanner.json(Scanner.log(this), "past:" + user);
+        if (past.has("bad")) note(flipBox, past.optString("bad"), RED);
+        JSONArray done = o.optJSONArray("done");
+        if (done == null) { if (!past.has("bad")) note(flipBox, "Reading your gear records", GOLD); return; }
+        int days = p.getInt("flipDays", 7);
+        long since = days == 0 ? 0 : System.currentTimeMillis() - days * Core.DAY;
+        double scrap = Scanner.scrapNow(p);
+        Core.Flips all = Core.sum(done, 0, since);
+        if (all.n == 0) note(flipBox, "No piece you bought was scrapped in this time.", TEXT);
+        else {
+            LinearLayout sum = across();
+            fact(sum, "Profit so far", (all.profit() > 0 ? "+" : "") + close(all.profit()), all.profit() >= 0 ? GREEN : RED);
+            fact(sum, "Paid", close(all.paid), TEXT);
+            fact(sum, "Sold for", close(all.got), GOLD);
+            flipBox.addView(sum, below(8));
+            LinearLayout h = across();
+            h.addView(label("Pieces", 12, DIM), share(1));
+            cell(label("Scraps", 12, DIM), h, 64); cell(label("Paid", 12, DIM), h, 64); cell(label("Profit", 12, DIM), h, 72);
+            flipBox.addView(h);
+            for (int k = 1; k <= 6; k++) {
+                Core.Flips f = Core.sum(done, k, since);
+                if (f.n == 0) continue;
+                line(flipBox, 3, 3);
+                LinearLayout r = across();
+                r.setMinimumHeight(dp(36));
+                r.addView(label(f.n + " " + Core.RARITY[k], 14, RARITY_COLOR[k]), share(1));
+                cell(number(Core.need(Math.round(f.scraps)), 14, TEXT), r, 64);
+                cell(number(close(f.paid), 14, DIM), r, 64);
+                cell(f.sold > 0 ? number((f.profit() > 0 ? "+" : "") + close(f.profit()), 14, f.profit() >= 0 ? GREEN : RED) : number("-", 14, DIM), r, 72);
+                flipBox.addView(r);
+            }
+            line(flipBox, 3, 3);
+            note(flipBox, Core.need(Math.round(all.sold)) + " of " + Core.need(Math.round(all.scraps)) + " scraps sold" + (all.sold > 0 ? ", at " + String.format("%.3f", all.got / all.sold) + " each. The pieces they came from cost " + close(all.cost) : "") + ".", TEXT);
+            if (Math.round(all.left()) > 0 && scrap > 0) {
+                double more = all.left() * scrap - (all.paid - all.cost);
+                note(flipBox, Core.need(Math.round(all.left())) + " scraps are not sold yet. Now they would bring " + close(all.left() * scrap) + ", a profit of " + (more > 0 ? "+" : "") + close(more) + ".", GOLD);
+            }
+        }
+        int open = o.optInt("open");
+        if (open > 0) note(flipBox, open + (open == 1 ? " piece you bought is" : " pieces you bought are") + " neither scrapped nor resold. Paid: " + close(o.optDouble("openPaid")) + ".", DIM);
+        int other = o.optInt("other"), bare = o.optInt("bare");
+        if (other > 0) note(flipBox, other + (other == 1 ? " other scrapped piece was" : " other scrapped pieces were") + " not found among your purchases, so left out.", DIM);
+        if (bare > 0) note(flipBox, bare + (bare == 1 ? " scrapping record did" : " scrapping records did") + " not say which piece it was about.", GOLD);
+        note(flipBox, "Only counts pieces you bought, then scrapped, then sold as scraps. When you sell scraps, the ones from bought pieces count as sold first, never more than you had. Scraps you used for crafting still show as not sold.", DIM);
+        note(flipBox, "Read at " + Scanner.time(o.optLong("at")) + "." + (o.optBoolean("cut") ? " There are more records than the app reads, so old flips may be missing." : ""), DIM);
+        flipBox.addView(button("Read my records again", new View.OnClickListener() { public void onClick(View v) { p.edit().putBoolean("pastWanted", true).apply(); reread(false); } }), below(8));
     }
 
     private void renderFloors(SharedPreferences p) {

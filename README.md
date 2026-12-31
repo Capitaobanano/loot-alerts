@@ -67,7 +67,7 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `itemTrading.getPrices` | Market prices |
 | `tradingOrder.getTopOrders` | The best offer for scraps |
 | `gameConfig.getGameConfig` | Recipes |
-| `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, recent case openings, and your own records of gear won, bought, crafted, sold and scrapped |
+| `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, recent case openings, and your own records of gear won, bought, crafted, sold and scrapped, and of scraps sold |
 
 All of them are in the [official API documentation](https://api2.warera.io/docs/). The app reads the limit the game reports with each answer. It sends up to four requests a second while most of the allowance is unused, slows down after that, and always leaves the last 20 for the game itself. It never asks for the same thing twice in one round. All of it is done by one worker, in `Worker.java`, and the screens only show what it saved. While the app is open it does a round every minute and a half, reading only what is due. About every 15 minutes, if you allow it in Settings, it also loads slowly while closed: one request every two seconds for at most eight minutes, leaving at least half the allowance unused. Tapping a battle, or the simulator button, opens a link in your browser.
 

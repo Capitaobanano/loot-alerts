@@ -1,5 +1,11 @@
 # Changes
 
+## 5.3 (31 December 2026)
+
+- New in Gear: "Flip: bought and scrapped" tracks the gear you buy to scrap. It follows each piece through your own records: bought on the market, then scrapped, then the scraps sold, and shows what you paid, what the scraps brought and your profit, by rarity, for 24 hours, 7 days or all of them.
+- Only scraps from bought pieces count, not those from gear you won or crafted. Scraps not sold yet are shown apart, with what they would bring now.
+- It needs the optional API key, and reads one more list with it: your sales of scraps.
+
 ## 5.2 (31 December 2026)
 
 - Fixed: a prize you already hold could also appear as a suggested snipe, in the plan, on the widget or in the Battles tab. The app now checks your held prizes everywhere before it suggests one.

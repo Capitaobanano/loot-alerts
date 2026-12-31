@@ -290,7 +290,7 @@ final class Worker {
         SharedPreferences p = Scanner.prefs(c), g = Scanner.log(c);
         long now = System.currentTimeMillis();
         JSONObject past = Scanner.json(g, "past:" + user);
-        if (p.getBoolean("pastWanted", false) || past.optInt("tryVer") < 2 || now - past.optLong("at") > 3 * 60 * Scanner.MIN && now - past.optLong("tried") > 30 * Scanner.MIN) {
+        if (p.getBoolean("pastWanted", false) || past.optInt("tryVer") < 3 || now - past.optLong("at") > 3 * 60 * Scanner.MIN && now - past.optLong("tried") > 30 * Scanner.MIN) {
             p.edit().putBoolean("pastWanted", false).apply();
             doing = "Reading your gear records";
             tell();
@@ -302,8 +302,11 @@ final class Worker {
                 for (String type : Core.GEAR_RECORDS) whole &= core.records(user, type, 10, all);
                 for (JSONObject t : all) if (t.optString("transactionType").matches("craftItem|dismantleItem") && Core.gearIn(t).isEmpty()) bare++;
                 o = new JSONObject().put("at", now).put("items", Core.stillOwned(all, user)).put("n", all.size()).put("bare", bare).put("cut", !whole);
+                boolean every = core.scrapSales(user, 5, all);
+                String flips = Core.flips(all, user).put("at", now).put("cut", !whole || !every).toString();
+                synchronized (Scanner.LOG) { g.edit().putString("flips:" + user, flips).apply(); }
             } catch (Exception e) { serious(e); o = past.put("bad", "Could not read your records: " + why(e)); }
-            synchronized (Scanner.LOG) { g.edit().putString("past:" + user, o.put("tried", now).put("tryVer", 2).toString()).apply(); }
+            synchronized (Scanner.LOG) { g.edit().putString("past:" + user, o.put("tried", now).put("tryVer", 3).toString()).apply(); }
             tell();
         }
         if (!enough(started) && now - p.getLong("caseOddsAt", 0) > 24 * 60 * Scanner.MIN) try {
