@@ -8,6 +8,7 @@ An unofficial Android app for players of War Era. It reads the game's public API
 - **Gear**: whether each piece is worth more as scraps or on the market, whether to open or sell cases, and what crafting costs and sells for
 - **Economy**: what your factories earn, and whether a finished good is worth making compared with its raw material
 - **Trainer** (in Economy): which training card or trait earns most for an employee you describe
+- **Flipping** (in Gear): whether a piece you found in the market is worth buying, and which pieces have sold too cheaply
 - **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave
 - **Alerts**: optional notifications before a round closes, when a prize you hold is in danger or lost, when a bar or factory storage is about to fill, and when a price passes your limit
 - **Widget**: the next snipe that pays, on your home screen
@@ -38,6 +39,7 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `inventory.fetchCurrentEquipment` | Your equipped gear and ammo, for the cost of a hit, and what league rivals wear |
 | `company.getCompanies`, `company.getById` | Your factories |
 | `itemTrading.getPrices` | Market prices |
+| `tradingOrder.getTopOrders` | The best offer for scraps |
 | `gameConfig.getGameConfig` | Recipes |
 | `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, recent case openings, and your own records of gear won, bought, crafted, sold and scrapped |
 

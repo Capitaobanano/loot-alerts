@@ -1,5 +1,12 @@
 # Changes
 
+## 4.1 (31 December 2026)
+
+- New: flipping, in the Gear tab. War Era's public data does not list gear that is for sale, so the app helps you judge what you find in the market.
+- Deal checker: choose a piece, type its stats and price, and it says BUY, MAYBE or SKIP with the profit. A button opens that piece in the game's market.
+- Buy below: the price under which any piece of a rarity earns by scrapping it, from the best offer for scraps right now.
+- Missed bargains: recent sales below what the piece was worth, so you know which ones to watch. This and the market part of the deal checker need an API key.
+
 ## 4.0 (30 December 2026)
 
 - New: "Paste league" in the League tab. Copy the text of the game's League page, for example from a screenshot in Google Lens, and the app fills in your rivals' names and the group level. You check them before saving.

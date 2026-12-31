@@ -36,14 +36,14 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, dealBox, floorBox, missedBox;
     private ScrollView scroll;
     private Chart chart;
     private int current;
     private long drawn; private boolean waiting; // when the screen was last drawn, and whether a drawing is on its way
     private TextView status, strip, keyState, graphNote, loadState, playerName;
     private TextView maxNote; // the hit limit in damage
-    private EditText max, alertPrice, addStat, addCrit, rivals, leagueLevel;
+    private EditText max, alertPrice, addStat, addCrit, rivals, leagueLevel, dealStat, dealCrit, dealAsk;
     private String pastedNote = "";
     private Button check;
 
@@ -587,7 +587,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (current == SNIPES) renderSnipes(p, Scanner.player(p));
         else if (current == BATTLES) renderBattles(p);
         else if (current == LEAGUE) renderLeague(p);
-        else if (current == GEAR) { renderGear(p); renderCases(p); renderCrafting(p); }
+        else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderMissed(p); renderCases(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
         else if (current == ECONOMY) { renderFactories(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
         else renderSettings(p);
@@ -959,7 +959,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         SharedPreferences p = Scanner.prefs(this);
         java.util.List<String> names = Core.pasted(text, p.getString("name", ""));
         int level = Core.pastedLevel(text);
-        if (names.isEmpty()) pastedNote = "No names found in what you copied. Copy the text of the League page first, for example from a screenshot in Google Lens.";
+        if (names.isEmpty()) pastedNote = "No names found in what you copied. Copy the names, or the text of the League page, first.";
         else {
             StringBuilder s = new StringBuilder();
             for (String n : names) s.append(s.length() == 0 ? "" : ", ").append(n);
@@ -988,7 +988,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         JSONArray lost = o.optJSONArray("lost"), ask = o.optJSONArray("ask");
         java.util.List<Core.Rival> all = me == null ? new java.util.ArrayList<Core.Rival>() : Scanner.group(this, me, now);
         note(leagueNote, "War Era's public data does not say who is in your group, so type the names once a week, from the League tab on your profile in the game. Groups change every Monday at 00:00 UTC, and the list then starts empty.", DIM);
-        note(leagueNote, "Quicker: open a screenshot of that page in Google Lens, copy its text, and tap Paste league.", DIM);
+        note(leagueNote, "Quicker: copy the names, or the text of that page, and tap Paste league.", DIM);
         if (!pastedNote.isEmpty()) note(leagueNote, pastedNote, GOLD);
         if (ask != null && ask.length() > 0) note(leagueNote, "Looking up " + ask.length() + (ask.length() == 1 ? " name…" : " names…"), GOLD);
         for (int i = 0; lost != null && i < lost.length(); i++) note(leagueNote, "No player is called \"" + lost.optString(i) + "\". Check the spelling: 0 and O, or I and l, are easy to mix up.", RED);
@@ -1158,6 +1158,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             render();
         } }), gap);
         add.addView(st, below(8));
+        buildFlips(p);
         cases = column(); crafting = column();
         pages[GEAR].addView(cases); pages[GEAR].addView(crafting);
     }
@@ -1190,7 +1191,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         addStat.setHint(STAT_NAME[p.getInt("addPiece", 0)]);
         addCrit.setVisibility(p.getInt("addPiece", 0) == 0 ? View.VISIBLE : View.GONE);
         LinearLayout box = gearList;
-        double scrap = Scanner.price(p, "scraps");
+        double scrap = Scanner.scrapNow(p);
         java.util.List<Core.Piece> all = new java.util.ArrayList<Core.Piece>();
         int skipped = 0;
         for (JSONObject o : Scanner.gear(this)) {
@@ -1275,6 +1276,154 @@ public class MainActivity extends Activity implements Worker.Screen {
         return s.append(m.sales.size() == 1 ? "." : ". Market is the middle one.").toString();
     }
 
+    // ---- Flipping ----
+    private void buildFlips(final SharedPreferences p) {
+        LinearLayout box = panel(pages[GEAR], "Flip: deal checker", GREEN);
+        note(box, "War Era's public data does not list gear that is for sale. Find a piece in the game's market, then check its price here.", DIM);
+        final Runnable chosen = new Runnable() { public void run() {
+            p.edit().putString("dealCode", dealCode(p)).putLong("dealAt", System.currentTimeMillis()).apply();
+            Worker.wake(false);
+        } };
+        choose(box, null, new String[]{"Com", "Unc", "Rare", "Epic", "Leg", "Myth"}, new int[]{1, 2, 3, 4, 5, 6}, "dealRarity", 3, new int[]{TEXT, RARITY_COLOR[2], BLUE, PURPLE, GOLD, RED}, chosen);
+        choose(box, null, new String[]{"Weapon", "Helmet", "Chest"}, new int[]{0, 1, 2}, "dealPiece", 4, new int[]{TEXT}, chosen);
+        choose(box, null, new String[]{"Gloves", "Pants", "Boots"}, new int[]{3, 4, 5}, "dealPiece", 4, new int[]{TEXT}, chosen);
+        LinearLayout st = across();
+        dealStat = new EditText(this); dealCrit = new EditText(this); dealAsk = new EditText(this);
+        style(dealStat, "Armor", "Main stat of the piece for sale");
+        style(dealCrit, "Crit %", "Critical chance of the weapon for sale");
+        style(dealAsk, "Price", "Asking price");
+        dealStat.setInputType(InputType.TYPE_CLASS_NUMBER); dealCrit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        dealAsk.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        android.text.TextWatcher typed = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) { if (current == GEAR) renderDeal(p); }
+        };
+        for (EditText e : new EditText[]{dealStat, dealCrit, dealAsk}) {
+            LinearLayout.LayoutParams lp = share(1);
+            if (e != dealStat) lp.leftMargin = dp(8);
+            st.addView(e, lp);
+            e.addTextChangedListener(typed);
+        }
+        box.addView(st, below(8));
+        dealBox = column();
+        box.addView(dealBox);
+        box.addView(button("Open this piece in the market", new View.OnClickListener() { public void onClick(View v) {
+            chosen.run();
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://app.warera.io/market/equipments?item=" + dealCode(p)))); }
+            catch (android.content.ActivityNotFoundException e) { Toast.makeText(MainActivity.this, "No app can open the game's site", Toast.LENGTH_LONG).show(); }
+        } }), below(8));
+        floorBox = column(); missedBox = column();
+        panel(pages[GEAR], "Flip: buy below", GOLD).addView(floorBox);
+        panel(pages[GEAR], "Flip: missed bargains", RED).addView(missedBox);
+    }
+    private static String dealCode(SharedPreferences p) { return Core.pieces(p.getInt("dealRarity", 3))[p.getInt("dealPiece", 4)]; }
+    private static double typed(EditText e) { try { return Double.parseDouble(e.getText().toString().trim().replace(',', '.')); } catch (NumberFormatException x) { return 0; } }
+
+    private void renderDeal(SharedPreferences p) {
+        dealBox.removeAllViews();
+        int slot = p.getInt("dealPiece", 4), rarity = p.getInt("dealRarity", 3);
+        dealStat.setHint(STAT_NAME[slot]);
+        dealCrit.setVisibility(slot == 0 ? View.VISIBLE : View.GONE);
+        double scrap = Scanner.scrapNow(p), ask = typed(dealAsk);
+        if (scrap <= 0) { note(dealBox, "Prices are still loading.", DIM); return; }
+        String code = dealCode(p);
+        JSONObject sold = Scanner.sale(p, code);
+        JSONArray stats = new JSONArray().put((int) typed(dealStat));
+        if (slot == 0) stats.put((int) typed(dealCrit));
+        boolean full = typed(dealStat) > 0 && (slot != 0 || typed(dealCrit) > 0);
+        Core.Market m = sold == null || !full ? null : Core.market(sold.optJSONArray("p"), stats);
+        Core.Deal d = Core.deal(rarity, scrap, m, ask);
+        String name = Core.RARITY[rarity] + " " + Core.itemName(code);
+        if (ask > 0) {
+            boolean sure = d.does == Core.Deal.BUY && ask < d.scrapped;
+            LinearLayout r = across();
+            r.addView(label(d.does == Core.Deal.BUY ? "BUY" : d.does == Core.Deal.MAYBE ? "MAYBE" : "SKIP", 22, d.does == Core.Deal.BUY ? GREEN : d.does == Core.Deal.MAYBE ? GOLD : RED), share(1));
+            r.addView(number((d.profit(ask) > 0 ? "+" : "") + close(d.profit(ask)), 18, d.profit(ask) > 0 ? GREEN : RED));
+            dealBox.addView(r, below(8));
+            note(dealBox, d.does == Core.Deal.SKIP ? "It costs as much as it is worth, or more."
+                    : sure ? "Even as scraps it brings " + close(d.scrapped) + ", so " + close(d.scrapped - ask) + " more than you pay." + (d.asScraps() ? "" : " Selling it on may bring " + close(d.sold) + ".")
+                    : d.does == Core.Deal.BUY ? "You earn this only by selling it on. As scraps it brings " + close(d.scrapped) + "." : "The market price is an estimate, so look at the sales below first. As scraps it brings " + close(d.scrapped) + ".", TEXT);
+        }
+        note(dealBox, name + (full ? ", " + Core.statsText(code, stats) : "") + ": buy below " + close(d.value) + " (" + (d.asScraps() ? "its scraps" : "what it sells for") + "). Scraps: " + close(d.scrapped) + ".", ask > 0 ? DIM : TEXT);
+        if (m != null) note(dealBox, sales(code, m).trim(), DIM);
+        else if (!p.contains("apiKey")) note(dealBox, "Without an API key only the scrap value is known. Add one in Settings to compare with sales.", GOLD);
+        else if (sold == null || sold.optInt("ver") < 3) note(dealBox, "Reading its sales…", GOLD);
+        else if (!full) note(dealBox, "Type its stats to compare with sales.", DIM);
+        else note(dealBox, "Too few recent sales are close to these stats, so only the scraps count.", DIM);
+        if (sold != null && sold.optDouble("d") > 0) note(dealBox, "About " + Math.round(sold.optDouble("d")) + " are sold a day, with any stats.", DIM);
+    }
+
+    private void renderFloors(SharedPreferences p) {
+        floorBox.removeAllViews();
+        double scrap = Scanner.scrapNow(p);
+        if (scrap <= 0) { note(floorBox, "Prices are still loading.", DIM); return; }
+        LinearLayout h = across();
+        h.addView(label("Any piece", 12, DIM), share(1));
+        cell(label("Scraps", 12, DIM), h, 70); cell(label("Buy below", 12, DIM), h, 96);
+        floorBox.addView(h);
+        for (int k = 1; k <= 6; k++) {
+            line(floorBox, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(36));
+            r.addView(label(Core.RARITY[k], 14, RARITY_COLOR[k]), share(1));
+            cell(number(String.valueOf(Core.SCRAPS[k]), 14, DIM), r, 70);
+            cell(number(close(Core.SCRAPS[k] * scrap), 14, GREEN), r, 96);
+            floorBox.addView(r);
+        }
+        note(floorBox, "At 100% durability, any piece cheaper than this earns by scrapping it. Scraps at " + close(scrap) + ", the best offer from buyers. The game shows prices with your country's market tax in them, so compare with the price you see.", DIM);
+    }
+
+    private void renderMissed(SharedPreferences p) {
+        missedBox.removeAllViews();
+        if (!p.contains("apiKey")) { note(missedBox, "This needs an API key, which you can add in Settings.", DIM); return; }
+        JSONObject all = Scanner.sales(p);
+        final java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>(); // {code, bargains, profit a day}
+        int read = 0;
+        java.util.Iterator<String> it = all.keys();
+        while (it.hasNext()) {
+            String code = it.next();
+            JSONObject one = Scanner.sale(p, code), b = one == null ? null : one.optJSONObject("b");
+            if (b == null || !Core.isGear(code)) continue;
+            read++;
+            if (b.optInt("n") > 0) rows.add(new Object[]{code, b, b.optDouble("sum") / Math.max(1, b.optDouble("hours")) * 24});
+        }
+        java.util.Collections.sort(rows, new java.util.Comparator<Object[]>() { public int compare(Object[] a, Object[] b) { return Double.compare((Double) b[2], (Double) a[2]); } });
+        if (read < 36) note(missedBox, "Sales read for " + read + " of 36 pieces so far.", GOLD);
+        if (rows.isEmpty()) { if (read > 0) note(missedBox, "No recent sale was below what the piece was worth.", TEXT); return; }
+        note(missedBox, "Pieces that sold for less than they were worth. Watch the top ones in the market.", DIM);
+        for (int i = 0; i < Math.min(opened.contains("all missed") ? 36 : 8, rows.size()); i++) {
+            final String code = (String) rows.get(i)[0], key = "missed " + code;
+            JSONObject b = (JSONObject) rows.get(i)[1];
+            line(missedBox, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(48));
+            LinearLayout l = column();
+            l.addView(label(Core.RARITY[Core.rarity(code)] + " " + Core.itemName(code), 14, RARITY_COLOR[Core.rarity(code)]));
+            double hours = b.optDouble("hours");
+            l.addView(text(b.optInt("n") + " of " + b.optInt("of") + " sales in " + (hours < 48 ? amount(hours) + " h" : Math.round(hours / 24) + " days"), 12, DIM));
+            r.addView(l, share(1));
+            two(r, "+" + close(b.optDouble("sum") / b.optInt("n")), "each, average", 104, GREEN);
+            missedBox.addView(r);
+            final LinearLayout more = column();
+            JSONArray best = b.optJSONArray("best");
+            for (int j = 0; best != null && j < best.length(); j++) {
+                JSONArray q = best.optJSONArray(j), st = new JSONArray();
+                for (int k = 4; k < q.length(); k++) st.put(q.opt(k));
+                String stats = Core.statsText(code, st);
+                note(more, (stats.isEmpty() ? "" : stats + ": ") + "sold for " + close(q.optDouble(0)) + ", worth " + close(q.optDouble(1)) + (q.optInt(2) == 1 ? " as scraps" : " on the market") + (q.optLong(3) > 0 ? ", " + Scanner.day(q.optLong(3)) : "") + ".", DIM);
+            }
+            more.setVisibility(opened.contains(key) ? View.VISIBLE : View.GONE);
+            missedBox.addView(more);
+            r.setOnClickListener(new View.OnClickListener() { public void onClick(View x) {
+                boolean show = opened.add(key);
+                if (!show) opened.remove(key);
+                more.setVisibility(show ? View.VISIBLE : View.GONE);
+            } });
+        }
+        if (rows.size() > 8) missedBox.addView(button(opened.contains("all missed") ? "Show fewer" : "Show all " + rows.size(), new View.OnClickListener() { public void onClick(View v) { if (!opened.remove("all missed")) opened.add("all missed"); renderMissed(Scanner.prefs(MainActivity.this)); } }), below(8));
+        note(missedBox, "Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats. Tap a piece for its best ones. These are already sold, and other players look for them too.", DIM);
+    }
     /** What a case sells for against what one gives on average. */
     private void renderCases(SharedPreferences p) {
         cases.removeAllViews();

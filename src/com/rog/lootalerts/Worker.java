@@ -134,11 +134,16 @@ final class Worker {
             if (due(p.getLong("goodsAt", 0), now, hard, 300, 900)) try {
                 p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).remove("badGoods").apply();
             } catch (Exception e) { serious(e); p.edit().putString("badGoods", "Could not load prices: " + why(e)).apply(); }
+            if (due(p.getLong("scrapBidAt", 0), now, hard, 300, 3600)) try {
+                p.edit().putFloat("scrapBid", (float) core.bid("scraps")).putLong("scrapBidAt", now).apply();
+            } catch (Exception e) { serious(e); }
             if (me != null && me.fought != fought || due(p.getLong("wornAt", 0), now, hard, 180, 1800)) try {
                 p.edit().putString("worn", core.worn(user).toString()).putLong("wornAt", now).apply();
             } catch (Exception e) { serious(e); }
             tell();
 
+            // A piece just chosen in the deal checker is waited for.
+            if (p.contains("apiKey") && !Core.keyRefused && checking(p, now)) sale(p, core, p.getString("dealCode", ""), true, now);
             // With the League tab open or new names to find, the league goes before the long prize lists.
             JSONArray ask = Scanner.league(c).optJSONArray("ask");
             boolean first = leagueFirst || ask != null && ask.length() > 0;
@@ -268,6 +273,7 @@ final class Worker {
         } catch (Exception e) { serious(e); }
         // Sales: what is on screen first, then every piece, each at most twice a day, and the player's spare gear hourly.
         java.util.Set<String> codes = new java.util.LinkedHashSet<String>();
+        if (checking(p, now)) codes.add(p.getString("dealCode", ""));
         for (JSONObject o : Scanner.gear(c)) if (Core.comparable(o)) codes.add(o.optString("i"));
         java.util.Set<String> mine = new java.util.HashSet<String>(codes); // compared by stats, so read more often and further back
         JSONArray rows = Scanner.list(p, "snipes");
@@ -275,15 +281,23 @@ final class Worker {
         for (int r = 6; r >= 1; r--) codes.addAll(java.util.Arrays.asList(Core.pieces(r)));
         for (String code : codes) {
             if (enough(started)) return;
-            JSONObject saved = Scanner.json(p, "sales"), one = saved.optJSONObject(code);
-            boolean own = mine.contains(code);
-            if (one != null && one.optInt("ver") >= 2 && (!own || one.optBoolean("deep")) && now - one.optLong("at") < (own ? 1 : 12) * 60 * Scanner.MIN) continue;
-            doing = "Reading gear sales";
-            Core.Sales v;
-            try { v = core.sales(code, own ? Core.slot(code) == 0 ? 4 : 2 : 1, now); } catch (Exception e) { serious(e); return; }
-            p.edit().putString("sales", saved.put(code, new JSONObject().put("v", v.price).put("d", v.perDay).put("p", v.points).put("at", now).put("ver", 2).put("deep", own)).toString()).apply();
-            tell();
+            if (!sale(p, core, code, mine.contains(code), now)) return;
         }
+    }
+    /** Whether a piece was chosen in the deal checker during the last day. */
+    private static boolean checking(SharedPreferences p, long now) { return Core.isGear(p.getString("dealCode", "")) && now - p.getLong("dealAt", 0) < Core.DAY; }
+
+    /** Reads the sales of one piece if they are due. Deep: further back and hourly, for a piece compared by its stats. False if it failed. */
+    private static boolean sale(SharedPreferences p, Core core, String code, boolean deep, long now) throws Exception {
+        JSONObject saved = Scanner.json(p, "sales"), one = saved.optJSONObject(code);
+        if (one != null && one.optInt("ver") >= 3 && (!deep || one.optBoolean("deep")) && now - one.optLong("at") < (deep ? 1 : 12) * 60 * Scanner.MIN) return true;
+        doing = "Reading gear sales";
+        Core.Sales v;
+        try { v = core.sales(code, deep ? Core.slot(code) == 0 ? 4 : 2 : 1, now); } catch (Exception e) { serious(e); return false; }
+        p.edit().putString("sales", saved.put(code, new JSONObject().put("v", v.price).put("d", v.perDay).put("p", v.points).put("at", now).put("ver", 3).put("deep", deep)
+                .put("b", Core.bargains(code, v.points, v.times, Scanner.scrapNow(p), now))).toString()).apply();
+        tell();
+        return true;
     }
 
     /**

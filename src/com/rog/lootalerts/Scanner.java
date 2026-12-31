@@ -40,16 +40,20 @@ final class Scanner {
     /** The saved sales, read from text only when they changed. Never change what this returns. */
     private static final class Read { final String text; final JSONObject json; Read(String t, JSONObject j) { text = t; json = j; } }
     private static volatile Read salesRead;
-    private static JSONObject sale(SharedPreferences p, String code) {
-        if (!p.contains("apiKey")) return null;
+    static JSONObject sale(SharedPreferences p, String code) {
+        JSONObject one = sales(p).optJSONObject(code);
+        return one == null || System.currentTimeMillis() - one.optLong("at") > 7L * 24 * 60 * MIN ? null : one;
+    }
+    /** All of them, by piece. Empty without a key. */
+    static JSONObject sales(SharedPreferences p) {
+        if (!p.contains("apiKey")) return new JSONObject();
         String text = p.getString("sales", "{}");
         Read r = salesRead;
         if (r == null || !r.text.equals(text)) {
-            try { r = new Read(text, new JSONObject(text)); } catch (org.json.JSONException e) { return null; }
+            try { r = new Read(text, new JSONObject(text)); } catch (org.json.JSONException e) { return new JSONObject(); }
             salesRead = r;
         }
-        JSONObject one = r.json.optJSONObject(code);
-        return one == null || System.currentTimeMillis() - one.optLong("at") > 7L * 24 * 60 * MIN ? null : one;
+        return r.json;
     }
 
     /** Sales a day of a piece of gear, or -1 if not read. */
@@ -95,6 +99,11 @@ final class Scanner {
         try { return new JSONArray(p.getString(key, "[]")); } catch (org.json.JSONException e) { return new JSONArray(); }
     }
     static double price(SharedPreferences p, String code) { return json(p, "goods").optDouble(code, 0); }
+    /** What scraps sell for at once: the best buy order, or the listing price if there is no recent one. */
+    static double scrapNow(SharedPreferences p) {
+        double bid = p.getFloat("scrapBid", 0), price = price(p, "scraps");
+        return bid > 0 && (price <= 0 || Math.abs(bid / price - 1) < 0.2) ? bid : price;
+    }
     /** Coins one hit costs now, in ammo and wear. */
     static double hitCost(SharedPreferences p, Core.Player me) { return Core.hitCost(json(p, "worn"), json(p, "goods"), me.dodge, worths(p)); }
 

@@ -720,7 +720,7 @@ final class Core {
     }
     JSONObject prices() throws IOException, JSONException { return (JSONObject) call("itemTrading.getPrices", new JSONObject()); }
 
-    static final class Sales { double price, perDay; JSONArray points; }
+    static final class Sales { double price, perDay; JSONArray points; List<Long> times = new ArrayList<Long>(); /* when each point was sold */ }
     static final int SALES_READ = 100;
 
     /** Recent market sales of one piece of gear. Needs an API key. */
@@ -733,13 +733,14 @@ final class Core {
         Sales s = new Sales();
         s.price = middlePrice(items); // near-new pieces, like a prize or a fresh craft
         s.perDay = perDay(items, now);
-        s.points = points(items);
+        s.points = points(items, s.times);
         if (pages > 1 && items != null && items.length() >= SALES_READ) {
             List<JSONObject> more = new ArrayList<JSONObject>();
             records(null, "itemMarket", code, pages, more); // its first page is the one just read, remembered for the round
             JSONArray all = new JSONArray();
             for (JSONObject o : more) all.put(o);
-            s.points = points(all);
+            s.times.clear();
+            s.points = points(all, s.times);
         }
         return s;
     }
@@ -921,7 +922,8 @@ final class Core {
     }
 
     /** {condition, price, stats...} of each sale, newest first. */
-    static JSONArray points(JSONArray sales) throws JSONException {
+    static JSONArray points(JSONArray sales) throws JSONException { return points(sales, null); }
+    static JSONArray points(JSONArray sales, List<Long> times) throws JSONException {
         JSONArray out = new JSONArray();
         for (int i = 0; sales != null && i < sales.length(); i++) {
             JSONObject s = sales.optJSONObject(i), item = s == null ? null : s.optJSONObject("item");
@@ -930,6 +932,7 @@ final class Core {
             JSONArray q = new JSONArray().put(condition(item)).put(Math.round(each * 1000)), st = stats(item.has("code") ? item : new JSONObject(item, new String[]{"skills"}).put("code", s.optString("itemCode")));
             for (int k = 0; k < st.length(); k++) q.put(st.get(k));
             out.put(q);
+            if (times != null) times.add(parseTime(s.optString("createdAt")));
         }
         return out;
     }
@@ -962,6 +965,77 @@ final class Core {
 
     /** Sell whenever the market pays more than the scraps, scrap otherwise. UNKNOWN only when a price is missing. */
     static int sellOrScrap(double scrapped, double sold) { return sold <= 0 || scrapped <= 0 ? UNKNOWN : sold > scrapped ? SELL : SCRAP; }
+
+    // ---- flipping ----
+    /** What buyers offer for one now, or 0. The listing price of a good is a little more than that. */
+    double bid(String code) throws IOException, JSONException {
+        Object d = call("tradingOrder.getTopOrders", new JSONObject().put("itemCode", code));
+        JSONArray buy = d instanceof JSONObject ? ((JSONObject) d).optJSONArray("buyOrders") : null;
+        double best = 0;
+        for (int i = 0; buy != null && i < buy.length(); i++) best = Math.max(best, buy.getJSONObject(i).optDouble("price", 0));
+        return best;
+    }
+
+    /** Whether a new piece offered at a price is worth buying: as scraps, which always sell, or to sell on. */
+    static final class Deal {
+        static final int SKIP = 0, BUY = 1, MAYBE = 2; // MAYBE: only an estimated market price says so
+        double scrapped, sold, value; boolean real; int does; Market market;
+        double profit(double ask) { return value - ask; }
+        boolean asScraps() { return scrapped >= sold; }
+    }
+    static Deal deal(int rarity, double scrap, Market m, double ask) {
+        Deal d = new Deal();
+        d.scrapped = SCRAPS[rarity] * scrap; d.market = m;
+        if (m != null) { d.sold = m.price; d.real = m.exact; }
+        d.value = Math.max(d.scrapped, d.sold);
+        d.does = ask <= 0 || ask >= d.value ? Deal.SKIP : ask < d.scrapped || d.real ? Deal.BUY : Deal.MAYBE;
+        return d;
+    }
+
+    /**
+     * Sales of new pieces below what they were worth: under their scraps, or 5% under the middle price of at least three other
+     * sales with the same stats. {n: how many, of: new pieces sold, hours, sum: profit missed, best: [[price, worth, scraps?, time, stats...]]}.
+     */
+    static JSONObject bargains(String code, JSONArray points, List<Long> times, double scrap, long now) throws JSONException {
+        Map<String, List<Integer>> alike = new HashMap<String, List<Integer>>();
+        int of = 0; long oldest = now;
+        for (int i = 0; i < points.length(); i++) {
+            JSONArray q = points.getJSONArray(i);
+            if (times.get(i) > 0) oldest = Math.min(oldest, times.get(i));
+            if (q.optInt(0) < 100) continue;
+            of++;
+            if (q.length() < 3) continue;
+            String k = q.optInt(2) + "/" + q.optInt(3);
+            if (!alike.containsKey(k)) alike.put(k, new ArrayList<Integer>());
+            alike.get(k).add(i);
+        }
+        List<JSONArray> found = new ArrayList<JSONArray>();
+        double floor = SCRAPS[rarity(code)] * scrap, sum = 0;
+        for (int i = 0; i < points.length(); i++) {
+            JSONArray q = points.getJSONArray(i);
+            if (q.optInt(0) < 100) continue;
+            double price = q.optDouble(1) / 1000, sells = 0;
+            List<Integer> same = q.length() < 3 ? null : alike.get(q.optInt(2) + "/" + q.optInt(3));
+            if (same != null && same.size() >= 4) {
+                List<Double> v = new ArrayList<Double>();
+                for (int j : same) if (j != i) v.add(points.getJSONArray(j).optDouble(1) / 1000);
+                Collections.sort(v);
+                int c = v.size();
+                sells = c % 2 == 1 ? v.get(c / 2) : (v.get(c / 2 - 1) + v.get(c / 2)) / 2;
+            }
+            boolean resale = price < sells * 0.95;
+            if (price >= floor && !resale) continue;
+            double worth = Math.max(floor, resale ? sells : 0);
+            sum += worth - price;
+            JSONArray b = new JSONArray().put(price).put(worth).put(worth == floor ? 1 : 0).put(times.get(i));
+            for (int k = 2; k < q.length(); k++) b.put(q.get(k));
+            found.add(b);
+        }
+        Collections.sort(found, new Comparator<JSONArray>() { public int compare(JSONArray a, JSONArray b) { return Double.compare(b.optDouble(1) - b.optDouble(0), a.optDouble(1) - a.optDouble(0)); } });
+        JSONArray best = new JSONArray();
+        for (int i = 0; i < Math.min(5, found.size()); i++) best.put(found.get(i));
+        return new JSONObject().put("n", found.size()).put("of", of).put("hours", Math.max(0.1, (now - oldest) / (double) HOUR)).put("sum", sum).put("best", best);
+    }
 
     /** The scrap calculator is only about spare pieces at full durability. Worn ones give fewer scraps and sell differently. */
     static boolean comparable(JSONObject piece) { return !"worn".equals(piece.optString("from")) && piece.optInt("s") >= 100; }
@@ -1472,7 +1546,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/4.0 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.1 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
