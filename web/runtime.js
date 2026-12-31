@@ -136,6 +136,8 @@ $L.HashSet = class extends $L.Object { constructor() { super(); this.s = new Set
 $L.LinkedHashSet = class extends $L.HashSet { };
 $L.HashMap = class extends $L.Object { constructor() { super(); this.m = new Map(); } containsKey$1(k) { return this.m.has(k); } get$1(k) { const v = this.m.get(k); return v === undefined ? null : v; } isEmpty$0() { return this.m.size === 0; } put$2(k, v) { const o = this.get$1(k); this.m.set(k, v); return o; } size$0() { return this.m.size; } values$0() { const l = new $L.ArrayList(); l.a = [...this.m.values()]; return l; } };
 $L.LinkedHashMap = class extends $L.HashMap { };
+/** Only for whole numbers as keys. */
+$L.TreeMap = class extends $L.HashMap { order() { return [...this.m.keys()].sort((a, b) => a - b); } lastKey$0() { return this.order().pop(); } remove$1(k) { const v = this.get$1(k); this.m.delete(k); return v; } entrySet$0() { return this.order().map(k => ({ getKey$0: () => k, getValue$0: () => this.m.get(k) })); } };
 $L.Collections = { reverseOrder$0: () => ({ compare$2: (a, b) => -$J.cmp(a, b) }), sort$1: l => { l.a.sort($J.cmp); }, sort$2: (l, c) => { l.a.sort((a, b) => c.compare$2(a, b)); } };
 
 // ---- JSON, with Android's rules ----

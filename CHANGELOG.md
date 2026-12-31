@@ -1,5 +1,11 @@
 # Changes
 
+## 4.2 (31 December 2026)
+
+- New: "Copy to another device" in Settings. Save a copy to a file on one device and open it on another, for example from your phone to the web version on your computer, or back.
+- A copy holds your settings, growth history, battle log, gear you added and this week's league names. Your API key is never in it.
+- Opening a copy asks first. Its settings replace the ones on that device, and its history is added to what is already there.
+
 ## Web version of 4.1 (31 December 2026)
 
 - New: Loot Alerts in a browser, for computers, with the same tabs and rules. See "In a browser" in the README. The Android app is unchanged.

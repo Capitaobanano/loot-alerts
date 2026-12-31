@@ -23,6 +23,7 @@ The same app also runs on a computer: **https://capitaobanano.github.io/loot-ale
 
 - Alerts come only while that tab is open. There is no widget.
 - Your settings, history and optional API key stay in that browser, separate from the phone app. The key is sent only to the game's API, and the page is not allowed to connect anywhere else.
+- To bring your phone's history along, use "Copy to another device" in Settings on both sides.
 - A web page cannot see how much of the game's request limit is left, so it sends at most 60 requests a minute and loads more slowly than the phone app.
 - `docs/app.js` is made from the phone app's own code: `web/ToJs.java` translates it, `web/runtime.js` stands in for Android, and `web/page.js` holds the browser's own parts. `web/build.sh` builds it and `web/test.sh` runs the app's checks on it.
 
@@ -34,6 +35,8 @@ The same app also runs on a computer: **https://capitaobanano.github.io/loot-ale
 - It does not send data anywhere except the requests below. Your settings, growth history, profit log and gear list stay on your phone.
 
 The clipboard is read only when you tap "Paste league", to fill in the names of your league group.
+
+A file is written or read only when you tap "Save a copy" or "Open a copy" and choose it. The copy never contains your API key.
 
 ## Every request it makes
 

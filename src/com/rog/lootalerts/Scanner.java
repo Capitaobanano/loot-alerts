@@ -283,6 +283,13 @@ final class Scanner {
         } catch (org.json.JSONException ignored) { } }
     }
 
+    /** Follows another player from now on. What was read for the last one goes. */
+    static void become(SharedPreferences p, String id, String name) {
+        p.edit().putString("userId", id).putString("name", name)
+                .remove("player").remove("alerted").remove("list").remove("snipes").remove("reads").remove("snipesAt").remove("factories").remove("factoriesAt").remove("own")
+                .remove("holds").remove("watched").remove("toldFull").remove("worn").remove("wornAt").remove("pools").putBoolean("pastWanted", true).apply();
+    }
+
     // ---- weekly league ----
     /** {week, rivals: [{id, name}], ask: [names to look up], lost: [names not found], data: {id: {p, week, at, r: readings, gear}}}. A new week starts empty, because the groups change. */
     static JSONObject league(Context c) {

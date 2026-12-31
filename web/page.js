@@ -77,6 +77,15 @@ class WebApp extends MainActivity {
   getSystemService$1(name) { return name === 'power' ? new Proxy({}, { get: (t, k) => k === 'isIgnoringBatteryOptimizations$1' ? () => $can() === 'granted' : $nothing[k] }) : $nothing; }
   appSettings$0() { $ask(); }
   isFinishing$0() { return false; }
+  recreate$0() { location.reload(); }
+  saveCopy$0() {
+    if (Scanner.prefs$1(this).getString$2('userId', null) == null) { this.askName$1(null); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([this.copyText$0()], { type: 'application/json' })); a.download = MainActivity.copyName$0(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  openCopy$0() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,.txt,application/json';
+    i.onchange = async () => { const f = i.files[0]; if (!f) return; if (f.size > 5e6) this.useCopy$1(''); else this.useCopy$1(await f.text()); }; i.click();
+  }
   async pasteLeague$0() { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { $L.Toast.makeText$3(null, 'The browser did not allow reading what you copied. Paste it into the names box instead.').show$0(); return; } this.fillLeague$1(s); }
 }
 let $app;

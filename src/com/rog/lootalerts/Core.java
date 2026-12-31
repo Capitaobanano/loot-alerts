@@ -1468,6 +1468,99 @@ final class Core {
         return out;
     }
 
+    // ---- copies from another device: only what fits the app's own records is taken ----
+    /** Two growth histories as one, in order of time and thinned like any other. */
+    static JSONArray mergeReadings(JSONArray here, JSONArray more, long now) throws JSONException {
+        java.util.TreeMap<Long, double[]> all = new java.util.TreeMap<Long, double[]>();
+        for (JSONArray from : new JSONArray[]{more, here}) for (int i = 0; from != null && i < from.length(); i++) {
+            JSONArray r = from.optJSONArray(i);
+            long t = r == null ? 0 : r.optLong(0);
+            if (t <= 0 || t > now || r.length() < 2) continue;
+            double[] f = new double[GROWN.length];
+            for (int k = 0; k < f.length; k++) { double v = r.optDouble(k + 1, 0); f[k] = Math.abs(v) < 1e15 ? v : 0; }
+            all.put(t, f);
+        }
+        if (all.isEmpty()) return new JSONArray();
+        long last = all.lastKey();
+        double[] end = all.remove(last);
+        JSONArray rest = new JSONArray();
+        for (Map.Entry<Long, double[]> e : all.entrySet()) {
+            long t = e.getKey();
+            JSONArray r = new JSONArray().put(t);
+            for (double v : e.getValue()) r.put(v);
+            rest.put(r);
+        }
+        return addReading(rest, last, end);
+    }
+
+    /** A piece of gear from a copy, or null. */
+    private static JSONObject goodPiece(JSONObject o, String key) throws JSONException {
+        if (o == null || !isGear(o.optString("i")) || !o.optString(key).matches("[0-9A-Za-z/_-]{1,60}")) return null;
+        JSONArray st = new JSONArray(), was = o.optJSONArray("st");
+        for (int i = 0; was != null && i < was.length() && i < 2; i++) st.put(Math.max(0, Math.min(9999, was.optInt(i))));
+        JSONObject out = new JSONObject().put(key, o.getString(key)).put("i", o.getString("i")).put("s", Math.max(0, Math.min(100, o.optInt("s", 100)))).put("st", st);
+        return o.has("w") ? out.put("w", o.optBoolean("w")) : out;
+    }
+
+    /** Two battle logs as one. Of a battle in both, the later reading counts. At most 400, the newest. */
+    static JSONObject mergeFights(JSONObject here, JSONObject more) throws JSONException {
+        java.util.Iterator<String> it = more == null ? new JSONObject().keys() : more.keys();
+        while (it.hasNext()) {
+            String id = it.next();
+            JSONObject o = more.optJSONObject(id), mine = here.optJSONObject(id);
+            if (o == null || !id.matches("[0-9a-f]{24}") || o.optLong("at") <= 0 || mine != null && mine.optLong("read") >= o.optLong("read")) continue;
+            JSONObject f = new JSONObject().put("t", o.optString("t").length() > 90 ? "" : o.optString("t")).put("done", o.optBoolean("done"));
+            for (String k : new String[]{"hits", "c1", "c2"}) f.put(k, Math.max(0, o.optInt(k)));
+            for (String k : new String[]{"dmg", "money", "cost", "hp"}) { double v = o.optDouble(k, 0); f.put(k, v >= 0 && v < 1e15 ? v : 0); }
+            for (String k : new String[]{"at", "read", "ended"}) if (o.optLong(k) > 0) f.put(k, o.optLong(k));
+            JSONArray loot = new JSONArray(), was = o.optJSONArray("loot");
+            for (int i = 0; was != null && i < was.length(); i++) { JSONObject g = goodPiece(was.optJSONObject(i), "id"); if (g != null) loot.put(g); }
+            here.put(id, f.put("loot", loot));
+        }
+        List<long[]> ages = new ArrayList<long[]>();
+        it = here.keys();
+        while (it.hasNext()) { JSONObject o = here.optJSONObject(it.next()); ages.add(new long[]{o == null ? 0 : o.optLong("at")}); }
+        if (ages.size() <= 400) return here;
+        Collections.sort(ages, new Comparator<long[]>() { public int compare(long[] a, long[] b) { return Long.compare(b[0], a[0]); } });
+        long oldest = ages.get(399)[0];
+        it = here.keys();
+        while (it.hasNext()) { JSONObject o = here.optJSONObject(it.next()); if (o == null || o.optLong("at") < oldest) it.remove(); }
+        return here;
+    }
+
+    /** Gear added by hand, from both. */
+    static JSONArray mergeItems(JSONArray here, JSONArray more) throws JSONException {
+        java.util.Set<String> known = new java.util.HashSet<String>();
+        for (int i = 0; i < here.length(); i++) known.add(here.getJSONObject(i).optString("k"));
+        for (int i = 0; more != null && i < more.length() && here.length() < 500; i++) {
+            JSONObject o = goodPiece(more.optJSONObject(i), "k");
+            if (o != null && known.add(o.getString("k"))) here.put(o);
+        }
+        return here;
+    }
+
+    static JSONArray goodPrices(JSONArray a) throws JSONException {
+        JSONArray out = new JSONArray();
+        for (int i = 0; a != null && i < a.length() && out.length() < 30; i++) {
+            JSONObject o = a.optJSONObject(i);
+            double v = o == null ? 0 : o.optDouble("v", 0);
+            if (v > 0 && v < 1e9 && o.optString("i").matches("[0-9A-Za-z]{1,40}")) out.put(new JSONObject().put("i", o.getString("i")).put("up", o.optBoolean("up")).put("v", v).put("armed", o.optBoolean("armed", true)));
+        }
+        return out;
+    }
+
+    /** The names in a copied league, if it is this week's. */
+    static List<String> rivalNames(JSONObject league, long week) {
+        List<String> out = new ArrayList<String>();
+        if (league == null || league.optLong("week") != week) return out;
+        JSONArray known = league.optJSONArray("rivals"), ask = league.optJSONArray("ask");
+        for (int i = 0; known != null && i < known.length(); i++) if (known.optJSONObject(i) != null) out.add(known.optJSONObject(i).optString("name"));
+        for (int i = 0; ask != null && i < ask.length(); i++) out.add(ask.optString(i));
+        List<String> good = new ArrayList<String>();
+        for (String n : out) for (String s : names(n)) if (s.length() <= 60 && !good.contains(s) && good.size() < 15) good.add(s);
+        return good;
+    }
+
     /** The player's own API key, or null. Sent only to the game's API, and never written to messages or logs. */
     static volatile String apiKey;
     static volatile boolean keyRefused;
@@ -1546,7 +1639,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/4.1 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.2 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

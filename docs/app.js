@@ -136,6 +136,8 @@ $L.HashSet = class extends $L.Object { constructor() { super(); this.s = new Set
 $L.LinkedHashSet = class extends $L.HashSet { };
 $L.HashMap = class extends $L.Object { constructor() { super(); this.m = new Map(); } containsKey$1(k) { return this.m.has(k); } get$1(k) { const v = this.m.get(k); return v === undefined ? null : v; } isEmpty$0() { return this.m.size === 0; } put$2(k, v) { const o = this.get$1(k); this.m.set(k, v); return o; } size$0() { return this.m.size; } values$0() { const l = new $L.ArrayList(); l.a = [...this.m.values()]; return l; } };
 $L.LinkedHashMap = class extends $L.HashMap { };
+/** Only for whole numbers as keys. */
+$L.TreeMap = class extends $L.HashMap { order() { return [...this.m.keys()].sort((a, b) => a - b); } lastKey$0() { return this.order().pop(); } remove$1(k) { const v = this.get$1(k); this.m.delete(k); return v; } entrySet$0() { return this.order().map(k => ({ getKey$0: () => k, getValue$0: () => this.m.get(k) })); } };
 $L.Collections = { reverseOrder$0: () => ({ compare$2: (a, b) => -$J.cmp(a, b) }), sort$1: l => { l.a.sort($J.cmp); }, sort$2: (l, c) => { l.a.sort((a, b) => c.compare$2(a, b)); } };
 
 // ---- JSON, with Android's rules ----
@@ -322,6 +324,66 @@ return this;}
 class R$xml extends $L.Object {
 $c$0(){super.$c();
 return this;}
+}
+class Copy extends $L.Object {
+$c$0(){super.$c();
+return this;}
+static make$2(c,now){let p=Scanner.prefs$1(c);
+let g=Scanner.log$1(c);
+let user=p.getString$2("userId","");
+let s=new $L.JSONObject().$c();
+for(let k of Copy._SWITCHES){if(p.contains$1(k)){s.put$2(k,p.getBoolean$2(k,true));
+}}for(let n of Copy._NUMBERS){if(p.contains$1(n[0])){s.put$2(n[0],p.getInt$2(n[0],0));
+}}for(let k of Copy._TRAINER){if(p.contains$1(k)){s.put$2(k,($L.Math.round$1((p.getFloat$2(k,0)*1000))/1000));
+}}let week=Core.weekStart$1(now);
+for(let k of Copy._LEAGUE){if((p.getLong$2((k+"At"),0)===week)){s.put$2(k,p.getInt$2(k,0));
+}}return new $L.JSONObject().$c().put$2("app","Loot Alerts").put$2("copy",1).put$2("at",now).put$2("user",user).put$2("name",p.getString$2("name","")).put$2("settings",s).put$2("prices",Scanner.list$2(p,"priceAlerts")).put$2("growth",Scanner.history$1(c)).put$2("fights",Scanner.json$2(g,("fights:"+user))).put$2("items",Scanner.list$2(g,("items:"+user))).put$2("gone",Scanner.json$2(g,("gone:"+user))).put$2("league",new $L.JSONObject().$c().put$2("week",week).put$2("rivals",Copy.names$1(c)));
+}
+static names$1(c){let out=new $L.JSONArray().$c();
+for(let n of Core.rivalNames$2(Scanner.league$1(c),Scanner.league$1(c).optLong$1("week"))){out.put$1(new $L.JSONObject().$c().put$2("name",n));
+}return out;
+}
+static read$1(text){let o=new $L.JSONObject().$c(text);
+if((!$S.equals$1(o.optString$1("app"),"Loot Alerts")||(o.optInt$1("copy")!==1))){throw new $L.JSONException().$c("Not a copy from Loot Alerts");
+}if(((!$S.matches$1(o.optString$1("user"),"[0-9a-f]{24}")||$S.isEmpty$0(o.optString$1("name")))||($S.length$0(o.optString$1("name"))>60))){throw new $L.JSONException().$c("No player in this copy");
+}return o;
+}
+static use$3(c,o,now){let p=Scanner.prefs$1(c);
+let g=Scanner.log$1(c);
+let h=Scanner.growth$1(c);
+let user=o.getString$1("user");
+if(!$S.equals$1(user,p.getString$2("userId",""))){Scanner.become$3(p,user,o.getString$1("name"));
+}let e=p.edit$0();
+let s=o.optJSONObject$1("settings");
+let league=o.optJSONObject$1("league");
+if((s===null)){s=new $L.JSONObject().$c();
+}for(let k of Copy._SWITCHES){if(s.has$1(k)){e.putBoolean$2(k,s.optBoolean$2(k,true));
+}}for(let n of Copy._NUMBERS){let low=n[1];
+let v=s.optInt$2(n[0],(low-1));
+if(((v>=low)&&(v<=n[2]))){e.putInt$2(n[0],v);
+}}
+for(let k of Copy._TRAINER){let v=s.optDouble$2(k,(-1));
+if(((v>=0)&&(v<100000))){e.putFloat$2(k,v);
+}}
+if(((league!==null)&&(league.optLong$1("week")===Core.weekStart$1(now)))){for(let k of Copy._LEAGUE){let v=s.optInt$1(k);
+if(((v>0)&&(v<100000))){e.putInt$2(k,v).putLong$2((k+"At"),Core.weekStart$1(now));
+}}
+}let prices=Core.goodPrices$1(o.optJSONArray$1("prices"));
+if((prices.length$0()>0)){e.putString$2("priceAlerts",prices.toString$0());
+}e.remove$1("alerted").apply$0();
+{h.edit$0().putString$2(user,Core.mergeReadings$3(Scanner.history$1(c),o.optJSONArray$1("growth"),now).toString$0()).apply$0();
+}
+{let gone=Scanner.json$2(g,("gone:"+user));
+let more=o.optJSONObject$1("gone");
+let it=((more===null)?new $L.JSONObject().$c().keys$0():more.keys$0());
+while(it.hasNext$0()){let k=it.next$0();
+if((($S.length$0(k)<=60)&&(gone.length$0()<2000))){gone.put$2(k,1);
+}}
+g.edit$0().putString$2(("fights:"+user),Core.mergeFights$2(Scanner.json$2(g,("fights:"+user)),o.optJSONObject$1("fights")).toString$0()).putString$2(("items:"+user),Core.mergeItems$2(Scanner.list$2(g,("items:"+user)),o.optJSONArray$1("items")).toString$0()).putString$2(("gone:"+user),gone.toString$0()).apply$0();
+let names=Core.rivalNames$2(league,Core.weekStart$1(now));
+if(!names.isEmpty$0()){Scanner.leagueNames$2(c,names);
+}}
+}
 }
 class Core extends $L.Object {
 constructor(){super();this._http=null;}
@@ -1292,6 +1354,93 @@ out.add$1(one);
 }
 return out;
 }
+static mergeReadings$3(here,more,now){let all=new $L.TreeMap().$c();
+for(let from of [more,here]){for(let i=0;((from!==null)&&(i<from.length$0()));i++){let r=from.optJSONArray$1(i);
+let t=((r===null)?0:r.optLong$1(0));
+if((((t<=0)||(t>now))||(r.length$0()<2))){continue;
+}let f=$J.arr([Core._GROWN.length],0);
+for(let k=0;(k<f.length);k++){let v=r.optDouble$2((k+1),0);
+f[k]=(($L.Math.abs$1(v)<1.0E15)?v:0);
+}
+all.put$2(t,f);
+}
+}if(all.isEmpty$0()){return new $L.JSONArray().$c();
+}let last=all.lastKey$0();
+let end=all.remove$1(last);
+let rest=new $L.JSONArray().$c();
+for(let e of all.entrySet$0()){let t=e.getKey$0();
+let r=new $L.JSONArray().$c().put$1(t);
+for(let v of e.getValue$0()){r.put$1(v);
+}rest.put$1(r);
+}
+return Core.addReading$3(rest,last,end);
+}
+static goodPiece$2(o,key){if((((o===null)||!Core.isGear$1(o.optString$1("i")))||!$S.matches$1(o.optString$1(key),"[0-9A-Za-z/_-]{1,60}"))){return null;
+}let st=new $L.JSONArray().$c();
+let was=o.optJSONArray$1("st");
+for(let i=0;(((was!==null)&&(i<was.length$0()))&&(i<2));i++){st.put$1($L.Math.max$2(0,$L.Math.min$2(9999,was.optInt$1(i))));
+}let out=new $L.JSONObject().$c().put$2(key,o.getString$1(key)).put$2("i",o.getString$1("i")).put$2("s",$L.Math.max$2(0,$L.Math.min$2(100,o.optInt$2("s",100)))).put$2("st",st);
+return (o.has$1("w")?out.put$2("w",o.optBoolean$1("w")):out);
+}
+static mergeFights$2(here,more){let it=((more===null)?new $L.JSONObject().$c().keys$0():more.keys$0());
+while(it.hasNext$0()){let id=it.next$0();
+let o=more.optJSONObject$1(id);
+let mine=here.optJSONObject$1(id);
+if(((((o===null)||!$S.matches$1(id,"[0-9a-f]{24}"))||(o.optLong$1("at")<=0))||((mine!==null)&&(mine.optLong$1("read")>=o.optLong$1("read"))))){continue;
+}let f=new $L.JSONObject().$c().put$2("t",(($S.length$0(o.optString$1("t"))>90)?"":o.optString$1("t"))).put$2("done",o.optBoolean$1("done"));
+for(let k of ["hits","c1","c2"]){f.put$2(k,$L.Math.max$2(0,o.optInt$1(k)));
+}for(let k of ["dmg","money","cost","hp"]){let v=o.optDouble$2(k,0);
+f.put$2(k,(((v>=0)&&(v<1.0E15))?v:0));
+}
+for(let k of ["at","read","ended"]){if((o.optLong$1(k)>0)){f.put$2(k,o.optLong$1(k));
+}}let loot=new $L.JSONArray().$c();
+let was=o.optJSONArray$1("loot");
+for(let i=0;((was!==null)&&(i<was.length$0()));i++){let g=Core.goodPiece$2(was.optJSONObject$1(i),"id");
+if((g!==null)){loot.put$1(g);
+}}
+here.put$2(id,f.put$2("loot",loot));
+}
+let ages=new $L.ArrayList().$c();
+it=here.keys$0();
+while(it.hasNext$0()){let o=here.optJSONObject$1(it.next$0());
+ages.add$1([((o===null)?0:o.optLong$1("at"))]);
+}
+if((ages.size$0()<=400)){return here;
+}$L.Collections.sort$2(ages,new (class extends $L.Object {
+compare$2(a,b){return $L.Long.compare$2(b[0],a[0]);
+}
+})().$c());
+let oldest=ages.get$1(399)[0];
+it=here.keys$0();
+while(it.hasNext$0()){let o=here.optJSONObject$1(it.next$0());
+if(((o===null)||(o.optLong$1("at")<oldest))){it.remove$0();
+}}
+return here;
+}
+static mergeItems$2(here,more){let known=new $L.HashSet().$c();
+for(let i=0;(i<here.length$0());i++){known.add$1(here.getJSONObject$1(i).optString$1("k"));
+}for(let i=0;(((more!==null)&&(i<more.length$0()))&&(here.length$0()<500));i++){let o=Core.goodPiece$2(more.optJSONObject$1(i),"k");
+if(((o!==null)&&known.add$1(o.getString$1("k")))){here.put$1(o);
+}}
+return here;
+}
+static goodPrices$1(a){let out=new $L.JSONArray().$c();
+for(let i=0;(((a!==null)&&(i<a.length$0()))&&(out.length$0()<30));i++){let o=a.optJSONObject$1(i);
+let v=((o===null)?0:o.optDouble$2("v",0));
+if((((v>0)&&(v<1000000000))&&$S.matches$1(o.optString$1("i"),"[0-9A-Za-z]{1,40}"))){out.put$1(new $L.JSONObject().$c().put$2("i",o.getString$1("i")).put$2("up",o.optBoolean$1("up")).put$2("v",v).put$2("armed",o.optBoolean$2("armed",true)));
+}}
+return out;
+}
+static rivalNames$2(league,week){let out=new $L.ArrayList().$c();
+if(((league===null)||(league.optLong$1("week")!==week))){return out;
+}let known=league.optJSONArray$1("rivals");
+let ask=league.optJSONArray$1("ask");
+for(let i=0;((known!==null)&&(i<known.length$0()));i++){if((known.optJSONObject$1(i)!==null)){out.add$1(known.optJSONObject$1(i).optString$1("name"));
+}}for(let i=0;((ask!==null)&&(i<ask.length$0()));i++){out.add$1(ask.optString$1(i));
+}let good=new $L.ArrayList().$c();
+for(let n of out){for(let s of Core.names$1(n)){if(((($S.length$0(s)<=60)&&!good.contains$1(s))&&(good.size$0()<15))){good.add$1(s);
+}}}return good;
+}
 static validKey$1(k){return ((k!==null)&&$S.matches$1(k,"[\\x21-\\x7e]{8,400}"));
 }
 static gap$3(limit,left,resetMs){if(((limit<=0)||(left<0))){return 1000;
@@ -1815,6 +1964,8 @@ else {Scanner.log$1(c).edit$0().putString$2(("gone:"+user),Scanner.json$2(Scanne
 catch($e14){$e14=$J.ex($e14);if($e14 instanceof $L.JSONException){let ignored=$e14;{}
 }else throw $e14;}
 }
+}
+static become$3(p,id,name$){p.edit$0().putString$2("userId",id).putString$2("name",name$).remove$1("player").remove$1("alerted").remove$1("list").remove$1("snipes").remove$1("reads").remove$1("snipesAt").remove$1("factories").remove$1("factoriesAt").remove$1("own").remove$1("holds").remove$1("watched").remove$1("toldFull").remove$1("worn").remove$1("wornAt").remove$1("pools").putBoolean$2("pastWanted",true).apply$0();
 }
 static league$1(c){let o=Scanner.json$2(Scanner.log$1(c),("league:"+Scanner.prefs$1(c).getString$2("userId","")));
 return ((o.optLong$1("week")===Core.weekStart$1($L.System.currentTimeMillis$0()))?o:new $L.JSONObject().$c());
@@ -3495,6 +3646,21 @@ gear.addView$2(this.button$2("Open the simulator",new (class extends $L.Object {
 onClick$1(v){self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1("https://sim.warera.app/battleintel")));
 }
 })().$c()),this.below$1(8));
+let copy=this.panel$3(page,"Copy to another device",(-12723049));
+this.note$3(copy,"Save a file here, send it to your computer or phone, and open it there on this same screen. It holds your settings, growth history, battle log, gear you added and this week's league names. Your API key is not in it.",(-7102284));
+let copyRow=this.across$0();
+copyRow.addView$2(this.button$2("Save a copy",new (class extends $L.Object {
+onClick$1(v){self$1.save$0();
+self$1.saveCopy$0();
+}
+})().$c()),MainActivity.share$1(1));
+let apart=MainActivity.share$1(1);
+apart.leftMargin=this.dp$1(8);
+copyRow.addView$2(this.button$2("Open a copy",new (class extends $L.Object {
+onClick$1(v){self$1.openCopy$0();
+}
+})().$c()),apart);
+copy.addView$2(copyRow,this.below$1(8));
 let about=this.panel$3(page,"About these numbers",(-7102284));
 this.note$3(about,"Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer. Closing times are the earliest possible: a round runs longer if the losing side scores. Your growth history is kept only on this phone, and removing the app deletes it.",(-7102284));
 this.note$3(about,"Loot Alerts is unofficial. It uses the game's public data and never signs in.",(-7102284));
@@ -3502,6 +3668,73 @@ about.addView$2(this.button$2("Battery and app settings",new (class extends $L.O
 onClick$1(v){self$1.appSettings$0();
 }
 })().$c()),this.below$1(8));
+}
+saveCopy$0(){if((Scanner.prefs$1(this).getString$2("userId",null)===null)){this.askName$1(null);
+return;
+}
+this.ask$2(new $L.Intent().$c("android.intent.action.CREATE_DOCUMENT").setType$1("application/json").putExtra$2("android.intent.extra.TITLE",MainActivity.copyName$0()),21);
+}
+static copyName$0(){return (("loot-alerts-"+new $L.SimpleDateFormat().$c("yyyy-MM-dd",$L.Locale.ENGLISH).format$1(new $L.Date().$c()))+".json");
+}
+openCopy$0(){this.ask$2(new $L.Intent().$c("android.intent.action.OPEN_DOCUMENT").setType$1("*/*"),22);
+}
+ask$2(i,what){try{this.startActivityForResult$2(i.addCategory$1("android.intent.category.OPENABLE"),what);
+}
+catch($e54){$e54=$J.ex($e54);if($e54 instanceof $L.ActivityNotFoundException){let e=$e54;{this.say$1("This phone has no app for choosing files");
+}
+}else throw $e54;}
+}
+say$1(s){$L.Toast.makeText$3(this,s,1).show$0();
+}
+onActivityResult$3(what,how,got){super.onActivityResult$3(what,how,got);
+let at=(((how===(-1))&&(got!==null))?got.getData$0():null);
+if((at===null)){return;
+}try{if((what===21)){let out=this.getContentResolver$0().openOutputStream$2(at,"wt");
+try{out.write$1($S.getBytes$1(this.copyText$0(),"UTF-8"));
+}
+finally{out.close$0();
+}
+this.say$1("Copy saved. Open it on the other device in Settings.");
+}
+else if((what===22)){let in$=this.getContentResolver$0().openInputStream$1(at);
+let all=new $L.ByteArrayOutputStream().$c();
+try{let b=$J.arr([16384],0);
+for(let n;(((n=in$.read$1(b))>0)&&(all.size$0()<5000000));){all.write$3(b,0,n);
+}}
+finally{in$.close$0();
+}
+this.useCopy$1(all.toString$1("UTF-8"));
+}
+}
+catch($e55){$e55=$J.ex($e55);if($e55 instanceof $L.Exception){let e=$e55;{this.say$1(((what===21)?"The copy could not be saved there. Try another folder.":"That file could not be read."));
+}
+}else throw $e55;}
+}
+copyText$0(){return Copy.make$2(this,$L.System.currentTimeMillis$0()).toString$0();
+}
+useCopy$1(text){const self$1=this;let o;
+try{o=Copy.read$1(text);
+}
+catch($e56){$e56=$J.ex($e56);if($e56 instanceof $L.JSONException){let e=$e56;{this.say$1("That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json.");
+return;
+}
+}else throw $e56;}
+let growth=o.optJSONArray$1("growth");
+let fights=o.optJSONObject$1("fights");
+let mine=Scanner.prefs$1(this).getString$2("userId","");
+let name$=o.optString$1("name");
+new $L.AlertDialog$Builder().$c(this).setTitle$1("Use this copy?").setMessage$1((((((((((("From "+name$)+", saved ")+new $L.SimpleDateFormat().$c("d MMM HH:mm",$L.Locale.ENGLISH).format$1(new $L.Date().$c(o.optLong$1("at"))))+", with ")+(((growth===null)?0:growth.length$0())))+" growth readings and ")+(((fights===null)?0:fights.length$0())))+" battles.\n\n")+((($S.isEmpty$0(mine)||$S.equals$1(mine,o.optString$1("user")))?"":(((("The app will then follow "+name$)+" instead of ")+Scanner.prefs$1(this).getString$2("name",""))+".\n\n"))))+"Its settings replace the ones here. Its history is added to what is already here.")).setNegativeButton$2("Cancel",null).setPositiveButton$2("Use it",new (class extends $L.Object {
+onClick$2(d,w){self$1.takeCopy$1(o);
+}
+})().$c()).show$0();
+}
+takeCopy$1(o){try{Copy.use$3(this,o,$L.System.currentTimeMillis$0());
+}
+catch($e57){$e57=$J.ex($e57);if($e57 instanceof $L.JSONException){let e=$e57;{this.say$1("Part of that copy is damaged, so not all of it was taken.");
+}
+}else throw $e57;}
+this._max.setText$1($L.String.valueOf$1(Scanner.prefs$1(this).getInt$2("hits",5)));
+this.recreate$0();
 }
 toggle$3(key,start,about){const self$1=this;let p=Scanner.prefs$1(this);
 let sw=new $L.Switch().$c(this);
@@ -3521,9 +3754,9 @@ appSettings$0(){this.open$1(new $L.Intent().$c("android.settings.APPLICATION_DET
 }
 open$1(i){try{this.startActivity$1(i);
 }
-catch($e54){$e54=$J.ex($e54);if($e54 instanceof $L.ActivityNotFoundException){let e=$e54;{$L.Toast.makeText$3(this,"No app can open this",1).show$0();
+catch($e58){$e58=$J.ex($e58);if($e58 instanceof $L.ActivityNotFoundException){let e=$e58;{$L.Toast.makeText$3(this,"No app can open this",1).show$0();
 }
-}else throw $e54;}
+}else throw $e58;}
 }
 opens$1(link){const self$1=this;return new (class extends $L.Object {
 onClick$1(v){self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(link)));
@@ -3534,9 +3767,9 @@ save$0(){let p=Scanner.prefs$1(this);
 let m;
 try{m=$L.Math.max$2(1,$L.Math.min$2(999,$L.Integer.parseInt$1($S.trim$0(this._max.getText$0().toString$0()))));
 }
-catch($e55){$e55=$J.ex($e55);if($e55 instanceof $L.NumberFormatException){let e=$e55;{m=5;
+catch($e59){$e59=$J.ex($e59);if($e59 instanceof $L.NumberFormatException){let e=$e59;{m=5;
 }
-}else throw $e55;}
+}else throw $e59;}
 if((m!==p.getInt$2("hits",5))){p.edit$0().putInt$2("hits",m).apply$0();
 this.settingsChanged$0();
 }
@@ -3564,8 +3797,8 @@ new $L.Thread().$c(new (class extends $L.Object {
 async run$0(){const self$2=this;let got=null;
 try{got=(await new Core().$c$1(Core._NET).findPlayers$1(name$));
 }
-catch($e56){$e56=$J.ex($e56);if($e56 instanceof $L.Exception){let ignored=$e56;{}
-}else throw $e56;}
+catch($e60){$e60=$J.ex($e60);if($e60 instanceof $L.Exception){let ignored=$e60;{}
+}else throw $e60;}
 let found=got;
 self$1.runOnUiThread$1(new (class extends $L.Object {
 run$0(){if((self$1.isFinishing$0()||self$1.isDestroyed$0())){return;
@@ -3589,7 +3822,7 @@ onClick$2(d,w){self$1.askName$1(null);
 }
 })().$c()).show$0();
 }
-use$1(player){Scanner.prefs$1(this).edit$0().putString$2("userId",player[0]).putString$2("name",player[1]).remove$1("player").remove$1("alerted").remove$1("list").remove$1("snipes").remove$1("reads").remove$1("snipesAt").remove$1("factories").remove$1("factoriesAt").remove$1("own").remove$1("holds").remove$1("watched").remove$1("toldFull").remove$1("worn").remove$1("wornAt").remove$1("pools").putBoolean$2("pastWanted",true).apply$0();
+use$1(player){Scanner.become$3(Scanner.prefs$1(this),player[0],player[1]);
 this.render$0();
 this.reread$1(false);
 }
@@ -3733,9 +3966,9 @@ if((((left<((-2)*60000))||(Core.rarity$1(o.getString$1("i"))<rarity))||(((within
 }else {far.add$1(o);
 }}
 }
-catch($e57){$e57=$J.ex($e57);if($e57 instanceof $L.JSONException){let e=$e57;{return;
+catch($e61){$e61=$J.ex($e61);if($e61 instanceof $L.JSONException){let e=$e61;{return;
 }
-}else throw $e57;}
+}else throw $e61;}
 let order=new (class extends $L.Object {
 compare$2(x,y){if((sort===2)){return $L.Long.compare$2(x.optLong$1("c"),y.optLong$1("c"));
 }if((sort===0)){let k=$L.Double.compare$2((Scanner.worth$2(p,y.optString$1("i"))/me.hitsFor$1(y.optLong$1("d"))),(Scanner.worth$2(p,x.optString$1("i"))/me.hitsFor$1(x.optLong$1("d"))));
@@ -3762,9 +3995,9 @@ for(let i=0;(i<pools.length$0());i++){let h=holds.optJSONObject$1(pools.optJSONO
 if(((h===null)||!h.has$1("t"))){continue;
 }try{h.put$2("c",pools.optJSONObject$1(i).optLong$1("c"));
 }
-catch($e58){$e58=$J.ex($e58);if($e58 instanceof $L.JSONException){let e=$e58;{continue;
+catch($e62){$e62=$J.ex($e62);if($e62 instanceof $L.JSONException){let e=$e62;{continue;
 }
-}else throw $e58;}
+}else throw $e62;}
 if((h.optLong$1("c")>(now-(10*60000)))){all.add$1(h);
 }}
 if(all.isEmpty$0()){return;
@@ -3990,8 +4223,8 @@ box.addView$1(r);
 }
 if(first){this.note$3(box,"Battles appear here once they are loaded.",(-7102284));
 }}
-catch($e59){$e59=$J.ex($e59);if($e59 instanceof $L.JSONException){let ignored=$e59;{}
-}else throw $e59;}
+catch($e63){$e63=$J.ex($e63);if($e63 instanceof $L.JSONException){let ignored=$e63;{}
+}else throw $e63;}
 this.note$3(this._list,"The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.",(-7102284));
 }
 buildLeague$1(p){const self$1=this;this._leagueBox=this.column$0();
@@ -4236,10 +4469,10 @@ let stats=new $L.JSONArray().$c();
 try{stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addStat.getText$0().toString$0())));
 if((slot===0)){stats.put$1($L.Integer.parseInt$1($S.trim$0(self$1._addCrit.getText$0().toString$0())));
 }}
-catch($e60){$e60=$J.ex($e60);if($e60 instanceof $L.NumberFormatException){let e=$e60;{$L.Toast.makeText$3(self$1,((slot===0)?"Type its attack and crit first":"Type its stat first"),1).show$0();
+catch($e64){$e64=$J.ex($e64);if($e64 instanceof $L.NumberFormatException){let e=$e64;{$L.Toast.makeText$3(self$1,((slot===0)?"Type its attack and crit first":"Type its stat first"),1).show$0();
 return;
 }
-}else throw $e60;}
+}else throw $e64;}
 Scanner.addGear$4(self$1,Core.pieces$1(p.getInt$2("addRarity",3))[slot],100,stats);
 self$1._addStat.setText$1("");
 self$1._addCrit.setText$1("");
@@ -4407,9 +4640,9 @@ box.addView$2(this.button$2("Open this piece in the market",new (class extends $
 onClick$1(v){chosen.run$0();
 try{self$1.startActivity$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1(("https://app.warera.io/market/equipments?item="+MainActivity.dealCode$1(p)))));
 }
-catch($e61){$e61=$J.ex($e61);if($e61 instanceof $L.ActivityNotFoundException){let e=$e61;{$L.Toast.makeText$3(self$1,"No app can open the game's site",1).show$0();
+catch($e65){$e65=$J.ex($e65);if($e65 instanceof $L.ActivityNotFoundException){let e=$e65;{$L.Toast.makeText$3(self$1,"No app can open the game's site",1).show$0();
 }
-}else throw $e61;}
+}else throw $e65;}
 }
 })().$c()),this.below$1(8));
 this._floorBox=this.column$0();
@@ -4421,9 +4654,9 @@ static dealCode$1(p){return Core.pieces$1(p.getInt$2("dealRarity",3))[p.getInt$2
 }
 static typed$1(e){try{return $L.Double.parseDouble$1($S.replace$2($S.trim$0(e.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e62){$e62=$J.ex($e62);if($e62 instanceof $L.NumberFormatException){let x=$e62;{return 0;
+catch($e66){$e66=$J.ex($e66);if($e66 instanceof $L.NumberFormatException){let x=$e66;{return 0;
 }
-}else throw $e62;}
+}else throw $e66;}
 }
 renderDeal$1(p){this._dealBox.removeAllViews$0();
 let slot=p.getInt$2("dealPiece",4);
@@ -4617,9 +4850,9 @@ for(let i=0;(i<$L.Math.min$2(8,last.size$0()));i++){let o=last.get$1(i);
 let one=new $L.JSONObject().$c();
 try{one.put$2("x",o);
 }
-catch($e63){$e63=$J.ex($e63);if($e63 instanceof $L.JSONException){let e=$e63;{continue;
+catch($e67){$e67=$J.ex($e67);if($e67 instanceof $L.JSONException){let e=$e67;{continue;
 }
-}else throw $e63;}
+}else throw $e67;}
 let b=Core.log$5$JSONObject$long$Priced$double$double(one,0,Scanner.priced$1(p),Scanner.price$2(p,"case1"),Scanner.price$2(p,"case2"));
 this.line$3(this._logBox,3,3);
 let r=this.across$0();
@@ -4680,16 +4913,16 @@ r.addView$2(this.button$2("Add alert",new (class extends $L.Object {
 onClick$1(v){let d;
 try{d=$L.Double.parseDouble$1($S.replace$2($S.trim$0(self$1._alertPrice.getText$0().toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e64){$e64=$J.ex($e64);if($e64 instanceof $L.NumberFormatException){let e=$e64;{d=0;
+catch($e68){$e68=$J.ex($e68);if($e68 instanceof $L.NumberFormatException){let e=$e68;{d=0;
 }
-}else throw $e64;}
+}else throw $e68;}
 if(!((d>0))){$L.Toast.makeText$3(self$1,"Type a price first",1).show$0();
 return;
 }
 {try{p.edit$0().putString$2("priceAlerts",Scanner.list$2(p,"priceAlerts").put$1(new $L.JSONObject().$c().put$2("i",codes.get$1(good.getSelectedItemPosition$0())).put$2("up",(p.getInt$2("alertUp",1)===1)).put$2("v",d)).toString$0()).apply$0();
 }
-catch($e65){$e65=$J.ex($e65);if($e65 instanceof $L.JSONException){let ignored=$e65;{}
-}else throw $e65;}
+catch($e69){$e69=$J.ex($e69);if($e69 instanceof $L.JSONException){let ignored=$e69;{}
+}else throw $e69;}
 }
 self$1._alertPrice.setText$1("");
 Scanner.start$1(self$1);
@@ -4845,9 +5078,9 @@ static coins$1(v){return $L.String.format$2(((v<1)?"%.4f":((v<10)?"%.3f":"%.2f")
 }
 static allGoods$1(p){try{return Core.goods$2(new $L.JSONObject().$c(p.getString$2("recipes","{}")),new $L.JSONObject().$c(p.getString$2("goods","{}")));
 }
-catch($e66){$e66=$J.ex($e66);if($e66 instanceof $L.JSONException){let e=$e66;{return new $L.ArrayList().$c();
+catch($e70){$e70=$J.ex($e70);if($e70 instanceof $L.JSONException){let e=$e70;{return new $L.ArrayList().$c();
 }
-}else throw $e66;}
+}else throw $e70;}
 }
 decimal$4(p,key,start,about){const self$1=this;let e=this.field$5(0,"0",about,6,null);
 e.setInputType$1((2|8192));
@@ -4859,8 +5092,8 @@ onTextChanged$4(s,a,b,c){}
 afterTextChanged$1(s){let v=0;
 try{v=$L.Float.parseFloat$1($S.replace$2($S.trim$0(s.toString$0()),String.fromCharCode(44),String.fromCharCode(46)));
 }
-catch($e67){$e67=$J.ex($e67);if($e67 instanceof $L.NumberFormatException){let ignored=$e67;{}
-}else throw $e67;}
+catch($e71){$e71=$J.ex($e71);if($e71 instanceof $L.NumberFormatException){let ignored=$e71;{}
+}else throw $e71;}
 p.edit$0().putFloat$2(key,v).apply$0();
 if((self$1._current===5)){self$1.renderTrainer$1(p);
 }}
@@ -5021,9 +5254,9 @@ let days=((gain>0)?(cost/gain):1.7976931348623157E308);
 if(((g!==null)&&(g!==best))){box.addView$1(this.text$3(((days<=14)?(((((((Core.goodName$1(best._code)+" earns ")+$L.String.format$2("%.1f",[gain]))+" more a day. Changing costs about ")+$L.String.format$2("%.0f",[cost]))+" coins and pays back in ")+$J.toInt($L.Math.ceil$1(days)))+(((days<=1)?" day":" days"))):(((("Keep it. "+Core.goodName$1(best._code))+" earns only ")+$L.String.format$2("%.2f",[gain]))+" more a day")),12,((days<=14)?(-1001909):(-7102284))));
 }}
 }
-catch($e68){$e68=$J.ex($e68);if($e68 instanceof $L.JSONException){let e=$e68;{return;
+catch($e72){$e72=$J.ex($e72);if($e72 instanceof $L.JSONException){let e=$e72;{return;
 }
-}else throw $e68;}
+}else throw $e72;}
 this.line$3(box,6,4);
 this.note$3(box,(("All engines: about "+$L.String.format$2("%.1f",[total]))+" coins a day. Your own work and your employees add to this. Wages, tax and employee bonuses are not counted, and changing a good may reset those bonuses."),(-7102284));
 }
@@ -5035,9 +5268,9 @@ try{let g=new $L.JSONObject().$c(p.getString$2("goods","{}"));
 scrap=g.optDouble$2("scraps",0);
 steel=g.optDouble$2("steel",0);
 }
-catch($e69){$e69=$J.ex($e69);if($e69 instanceof $L.JSONException){let e=$e69;{return;
+catch($e73){$e73=$J.ex($e73);if($e73 instanceof $L.JSONException){let e=$e73;{return;
 }
-}else throw $e69;}
+}else throw $e73;}
 if((!((scrap>0))||!((steel>0)))){this.note$3(box,"Crafting costs appear here once they are loaded.",(-7102284));
 return;
 }
@@ -5148,6 +5381,10 @@ Core$Deal._SKIP=0;
 Core$Deal._BUY=0;
 Core$Deal._MAYBE=0;
 Trainer$Man._POINTS=0;
+Copy._SWITCHES=null;
+Copy._NUMBERS=null;
+Copy._TRAINER=null;
+Copy._LEAGUE=null;
 Core._API=null;
 Core._LINK=null;
 Core._TICK_MS=0;
@@ -5267,6 +5504,8 @@ MainActivity._GROWTH=0;
 MainActivity._ECONOMY=0;
 MainActivity._SETTINGS=0;
 MainActivity._TAB_WIDTH=null;
+MainActivity._SAVE_COPY=0;
+MainActivity._OPEN_COPY=0;
 MainActivity._RISK=null;
 MainActivity._RISK_COLOR=null;
 MainActivity._HITS_W=0;
@@ -5296,6 +5535,10 @@ Core$Deal._SKIP=0;
 Core$Deal._BUY=1;
 Core$Deal._MAYBE=2;
 Trainer$Man._POINTS=(24/4);
+Copy._SWITCHES=["on","slip","league","barsFull","storageFull","flip"];
+Copy._NUMBERS=[["hits",1,999],["lead",10,60],["quiet",0,3],["rarity",2,6],["filterRarity",2,6],["filterCloses",0,60],["filterSort",0,2],["filterDamage",0,999999999],["planHealth",0,9999],["gear2",0,999999],["gear3",0,999999],["gear4",0,999999],["gear5",0,999999],["gear6",0,999999],["logDays",(-1),30],["graph",0,4],["graphDays",0,30],["trTier",0,4]];
+Copy._TRAINER=["trProd","trBonus","trPay","trHappy","trLuck","trAge","trWith","trLeft"];
+Copy._LEAGUE=["leagueLevel","leagueFirst"];
 Core._API="https://api2.warera.io/trpc/";
 Core._LINK="https://app.warera.io/battle/";
 Core._TICK_MS=120000;
@@ -5406,6 +5649,8 @@ MainActivity._GROWTH=4;
 MainActivity._ECONOMY=5;
 MainActivity._SETTINGS=6;
 MainActivity._TAB_WIDTH=[49,55,51,42,55,40,40];
+MainActivity._SAVE_COPY=21;
+MainActivity._OPEN_COPY=22;
 MainActivity._RISK=["CHECKING","SAFE","WATCH","DANGER"];
 MainActivity._RISK_COLOR=[(-7102284),(-12723049),(-1001909),(-887189)];
 MainActivity._HITS_W=74;
@@ -5495,6 +5740,15 @@ class WebApp extends MainActivity {
   getSystemService$1(name) { return name === 'power' ? new Proxy({}, { get: (t, k) => k === 'isIgnoringBatteryOptimizations$1' ? () => $can() === 'granted' : $nothing[k] }) : $nothing; }
   appSettings$0() { $ask(); }
   isFinishing$0() { return false; }
+  recreate$0() { location.reload(); }
+  saveCopy$0() {
+    if (Scanner.prefs$1(this).getString$2('userId', null) == null) { this.askName$1(null); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([this.copyText$0()], { type: 'application/json' })); a.download = MainActivity.copyName$0(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  openCopy$0() {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,.txt,application/json';
+    i.onchange = async () => { const f = i.files[0]; if (!f) return; if (f.size > 5e6) this.useCopy$1(''); else this.useCopy$1(await f.text()); }; i.click();
+  }
   async pasteLeague$0() { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { $L.Toast.makeText$3(null, 'The browser did not allow reading what you copied. Paste it into the names box instead.').show$0(); return; } this.fillLeague$1(s); }
 }
 let $app;

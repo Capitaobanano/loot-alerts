@@ -448,10 +448,74 @@ public class MainActivity extends Activity implements Worker.Screen {
             open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://sim.warera.app/battleintel")));
         } }), below(8));
 
+        LinearLayout copy = panel(page, "Copy to another device", GREEN);
+        note(copy, "Save a file here, send it to your computer or phone, and open it there on this same screen. It holds your settings, growth history, battle log, gear you added and this week's league names. Your API key is not in it.", DIM);
+        LinearLayout copyRow = across();
+        copyRow.addView(button("Save a copy", new View.OnClickListener() { public void onClick(View v) { save(); saveCopy(); } }), share(1));
+        LinearLayout.LayoutParams apart = share(1); apart.leftMargin = dp(8);
+        copyRow.addView(button("Open a copy", new View.OnClickListener() { public void onClick(View v) { openCopy(); } }), apart);
+        copy.addView(copyRow, below(8));
+
         LinearLayout about = panel(page, "About these numbers", DIM);
         note(about, "Hits are an average of your attack, precision and crits, with no battle bonus counted, so you may need fewer. Closing times are the earliest possible: a round runs longer if the losing side scores. Your growth history is kept only on this phone, and removing the app deletes it.", DIM);
         note(about, "Loot Alerts is unofficial. It uses the game's public data and never signs in.", DIM);
         about.addView(button("Battery and app settings", new View.OnClickListener() { public void onClick(View v) { appSettings(); } }), below(8));
+    }
+
+    // ---- copies for another device ----
+    private static final int SAVE_COPY = 21, OPEN_COPY = 22;
+    private void saveCopy() {
+        if (Scanner.prefs(this).getString("userId", null) == null) { askName(null); return; }
+        ask(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, copyName()), SAVE_COPY);
+    }
+    static String copyName() { return "loot-alerts-" + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ENGLISH).format(new java.util.Date()) + ".json"; }
+    private void openCopy() { ask(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), OPEN_COPY); }
+    private void ask(Intent i, int what) {
+        try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), what); } catch (ActivityNotFoundException e) { say("This phone has no app for choosing files"); }
+    }
+    private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+
+    @Override protected void onActivityResult(int what, int how, Intent got) {
+        super.onActivityResult(what, how, got);
+        Uri at = how == RESULT_OK && got != null ? got.getData() : null;
+        if (at == null) return;
+        try {
+            if (what == SAVE_COPY) {
+                java.io.OutputStream out = getContentResolver().openOutputStream(at, "wt");
+                try { out.write(copyText().getBytes("UTF-8")); } finally { out.close(); }
+                say("Copy saved. Open it on the other device in Settings.");
+            } else if (what == OPEN_COPY) {
+                java.io.InputStream in = getContentResolver().openInputStream(at);
+                java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+                try {
+                    byte[] b = new byte[16384];
+                    for (int n; (n = in.read(b)) > 0 && all.size() < 5000000; ) all.write(b, 0, n);
+                } finally { in.close(); }
+                useCopy(all.toString("UTF-8"));
+            }
+        } catch (Exception e) { say(what == SAVE_COPY ? "The copy could not be saved there. Try another folder." : "That file could not be read."); }
+    }
+    private String copyText() throws org.json.JSONException { return Copy.make(this, System.currentTimeMillis()).toString(); }
+
+    /** Shows what a copy holds, and takes it over only after a yes. */
+    private void useCopy(String text) {
+        final JSONObject o;
+        try { o = Copy.read(text); } catch (org.json.JSONException e) { say("That is not a copy from Loot Alerts. Its name starts with loot-alerts and ends in .json."); return; }
+        JSONArray growth = o.optJSONArray("growth");
+        JSONObject fights = o.optJSONObject("fights");
+        String mine = Scanner.prefs(this).getString("userId", ""), name = o.optString("name");
+        new android.app.AlertDialog.Builder(this).setTitle("Use this copy?")
+                .setMessage("From " + name + ", saved " + new java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH).format(new java.util.Date(o.optLong("at")))
+                        + ", with " + (growth == null ? 0 : growth.length()) + " growth readings and " + (fights == null ? 0 : fights.length()) + " battles.\n\n"
+                        + (mine.isEmpty() || mine.equals(o.optString("user")) ? "" : "The app will then follow " + name + " instead of " + Scanner.prefs(this).getString("name", "") + ".\n\n")
+                        + "Its settings replace the ones here. Its history is added to what is already here.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Use it", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { takeCopy(o); } }).show();
+    }
+    private void takeCopy(JSONObject o) {
+        try { Copy.use(this, o, System.currentTimeMillis()); } catch (org.json.JSONException e) { say("Part of that copy is damaged, so not all of it was taken."); }
+        max.setText(String.valueOf(Scanner.prefs(this).getInt("hits", 5))); // or leaving the screen would save the old number
+        recreate(); // draws every field again with the new values
     }
 
     private Switch toggle(final String key, boolean start, String about) {
@@ -533,9 +597,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     private void use(String[] player) {
-        Scanner.prefs(this).edit().putString("userId", player[0]).putString("name", player[1])
-                .remove("player").remove("alerted").remove("list").remove("snipes").remove("reads").remove("snipesAt").remove("factories").remove("factoriesAt").remove("own")
-                .remove("holds").remove("watched").remove("toldFull").remove("worn").remove("wornAt").remove("pools").putBoolean("pastWanted", true).apply();
+        Scanner.become(Scanner.prefs(this), player[0], player[1]);
         render();
         reread(false);
     }

@@ -2,6 +2,17 @@ package com.rog.lootalerts;
 import java.util.*;import org.json.*;
 public class T{static int bad=0;static Core[] CC={null};static void eq(Object a,Object b,String n){boolean ok=a.equals(b);if(!ok)bad++;System.out.println((ok?"ok   ":"FAIL ")+n+" "+a+(ok?"":" expected "+b));}
 static String item(int rank,int v,String u,String code){return "{\"user\":\""+u+"\",\"value\":"+v+",\"rank\":"+rank+(code==null?"":",\"lootItem\":{\"code\":\""+code+"\"}")+"}";}
+static void copies()throws Exception{long N=1000000L*3600000,H=3600000;JSONArray a=new JSONArray(),b=new JSONArray();for(int i=1;i<=5;i++){a.put(new JSONArray().put(N-i*2*H).put(100-i).put(1));b.put(new JSONArray().put(N-i*2*H-H).put(50-i).put(2));}
+  JSONArray m=Core.mergeReadings(a,b,N);boolean order=true;for(int i=1;i<m.length();i++)order&=m.getJSONArray(i).getLong(0)>m.getJSONArray(i-1).getLong(0);
+  eq(m.length()+" "+order+" "+(long)m.getJSONArray(9).getDouble(1),"10 true 99","two histories become one, in order");eq(Core.mergeReadings(m,m,N).toString(),m.toString(),"the same copy twice adds nothing");
+  eq(Core.mergeReadings(a,new JSONArray("[5,\"x\",[-1,2],["+(N+H)+",3],[],{\"a\":1}]"),N).length(),5,"damaged and future readings are left out");eq(Core.mergeReadings(new JSONArray(),null,N).length(),0,"nothing and nothing");
+  String A="aaaaaaaaaaaaaaaaaaaaaaaa",B="bbbbbbbbbbbbbbbbbbbbbbbb";JSONObject here=new JSONObject().put(A,new JSONObject().put("at",5).put("read",9).put("hits",3));
+  JSONObject more=new JSONObject().put(A,new JSONObject().put("at",5).put("read",8).put("hits",1)).put(B,new JSONObject().put("at",6).put("read",7).put("hits",4).put("dmg",12.5).put("x","y").put("loot",new JSONArray("[{\"id\":\"q1\",\"i\":\"rifle\",\"s\":100,\"st\":[87,13],\"w\":true},{\"id\":\"q2\",\"i\":\"nonsense\"},7]"))).put("../bad",new JSONObject().put("at",6)).put("c",3);
+  JSONObject f=Core.mergeFights(here,more);eq(f.length()+" "+f.getJSONObject(A).getInt("hits")+" "+f.getJSONObject(B).getInt("hits")+" "+f.getJSONObject(B).has("x")+" "+f.getJSONObject(B).getJSONArray("loot").length(),"2 3 4 false 1","battles are joined, the later reading counts, and odd entries are left out");
+  JSONObject many=new JSONObject();for(int i=0;i<450;i++)many.put(String.format("%024x",i),new JSONObject().put("at",1000+i).put("read",1));f=Core.mergeFights(new JSONObject(),many);eq(f.length()+" "+f.has(String.format("%024x",49))+" "+f.has(String.format("%024x",50)),"400 false true","only the newest 400 battles stay");
+  JSONArray it=Core.mergeItems(new JSONArray("[{\"k\":\"m1/0\",\"i\":\"knife\"}]"),new JSONArray("[{\"k\":\"m1/0\",\"i\":\"knife\"},{\"k\":\"m2/1\",\"i\":\"pants4\",\"s\":500},{\"k\":\"<b>\",\"i\":\"pants4\"}]"));eq(it.length()+" "+it.getJSONObject(1).getInt("s"),"2 100","added gear is joined once");
+  eq(Core.goodPrices(new JSONArray("[{\"i\":\"steel\",\"up\":true,\"v\":2.1},{\"i\":\"st eel\",\"v\":2},{\"i\":\"iron\",\"v\":-1},4]")).length(),1,"price alerts are checked");
+  JSONObject lg=new JSONObject("{\"week\":7,\"rivals\":[{\"name\":\"1994\"},{\"name\":\"Al\"}],\"ask\":[\"Bo\",\"Al\"]}");eq(Core.rivalNames(lg,7)+" "+Core.rivalNames(lg,8)+" "+Core.rivalNames(null,8),"[1994, Al, Bo] [] []","league names only for the same week");}
 public static void main(String[] x)throws Exception{
  // one-sided rounds, where only the leader has scored
  int[][] s={{0,368},{93,182},{272,20},{186,82},{134,134},{60,248}};
@@ -187,6 +198,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("Weekly league #1 x\n#3 1994 4.99k 75\n1994\n165\n#4 user_38JCEJ","me").toString(),"[1994, user_38JCEJ]","a name of digits counts beside its place");
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
+ copies();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");
  final List<String> got=new ArrayList<>();com.sun.net.httpserver.HttpServer sv=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
  sv.createContext("/",new com.sun.net.httpserver.HttpHandler(){public void handle(com.sun.net.httpserver.HttpExchange x)throws java.io.IOException{String k=x.getRequestHeaders().getFirst("X-API-Key"),pth=x.getRequestURI().getPath();got.add(pth+" "+k);int code="bad-key-123".equals(k)?401:pth.equals("/api/move")?302:200;if(code==302)x.getResponseHeaders().add("Location","/other/x");x.sendResponseHeaders(code,2);x.getResponseBody().write("ok".getBytes());x.close();}});sv.start();
