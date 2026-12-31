@@ -127,6 +127,6 @@ MIT. See `LICENSE`.
 
 ## Releases
 
-Each version that reaches the `main` branch is published under [Releases](https://github.com/Capitaobanano/loot-alerts/releases) by `.github/workflows/build.yml`, once the owner has added the signing key. The tests must pass, and the app must carry the owner's signature, or nothing is published. A version is published once: to make a new release, raise `versionCode` and `versionName` in `AndroidManifest.xml` and add its notes to `CHANGELOG.md`.
+Each version that reaches the `main` branch is published under [Releases](https://github.com/Capitaobanano/loot-alerts/releases) by `.github/workflows/build.yml`, once the owner has added the signing key. The tests must pass, and the app must carry the owner's signature, or nothing is published. Only the current version can be downloaded: older releases become drafts, which only the owner sees. A version is published once: to make a new release, raise `versionCode` and `versionName` in `AndroidManifest.xml` and add its notes to `CHANGELOG.md`.
 
 The key is a repository secret named `SIGNING_KEY`: the `key.jks` file as base64 text. Never commit it.
