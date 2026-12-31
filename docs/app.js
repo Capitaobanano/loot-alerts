@@ -1341,6 +1341,10 @@ async findPlayers$1(typed){let out=(await this.search$2(typed,typed));
 if((out.isEmpty$0()&&($S.length$0(typed)>5))){out=(await this.search$2($S.substring$2(typed,0,$L.Math.max$2(4,($S.length$0(typed)-3))),typed));
 }return out;
 }
+static home$1(players){let out=new $L.ArrayList().$c();
+for(let p of players){if(($S.isEmpty$0(p[2])||Core._HOME.contains$1(p[2]))){out.add$1(p);
+}}return out;
+}
 async search$2(text,exact){let out=new $L.ArrayList().$c();
 let d=(await this.call$2("search.searchAnything",new $L.JSONObject().$c().put$2("searchText",text)));
 let ids=d.optJSONArray$1("userIds");
@@ -4050,10 +4054,12 @@ self$1.runOnUiThread$1(new (class extends $L.Object {
 run$0(){if((self$1.isFinishing$0()||self$1.isDestroyed$0())){return;
 }self$1.render$0();
 if((found===null)){self$1.askName$1("Could not reach the game. Check your connection and try again.");
-}else if(found.isEmpty$0()){self$1.askName$1((("No player found called "+name$)+"."));
 }else if(((found.size$0()===1)&&$S.equalsIgnoreCase$1(found.get$1(0)[1],name$))){self$1.use$1(found.get$1(0));
-}else {self$1.choose$1(found);
+}else {let close$=Core.home$1(found);
+if(close$.isEmpty$0()){self$1.askName$1((("No player found called "+name$)+"."));
+}else {self$1.choose$1(close$);
 }}
+}
 })().$c());
 }
 })().$c()).start$0();

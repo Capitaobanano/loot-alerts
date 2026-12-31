@@ -1461,6 +1461,13 @@ final class Core {
         return out;
     }
 
+    /** Only the players whose country can use the app, or is not known. */
+    static List<String[]> home(List<String[]> players) {
+        List<String[]> out = new ArrayList<String[]>();
+        for (String[] p : players) if (p[2].isEmpty() || HOME.contains(p[2])) out.add(p);
+        return out;
+    }
+
     private List<String[]> search(String text, String exact) throws IOException, JSONException {
         List<String[]> out = new ArrayList<String[]>();
         JSONObject d = (JSONObject) call("search.searchAnything", new JSONObject().put("searchText", text));
@@ -1647,7 +1654,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/4.7 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/4.8 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

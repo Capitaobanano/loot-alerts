@@ -1,5 +1,9 @@
 # Changes
 
+## 4.8 (31 December 2026)
+
+- When no player has exactly the name you typed, the list of similar names shows only players whose country can use the app.
+
 ## 4.7 (31 December 2026)
 
 - Player names of 2 letters can now be searched for. Before, a name needed at least 3.

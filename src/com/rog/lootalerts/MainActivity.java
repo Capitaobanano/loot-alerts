@@ -658,9 +658,11 @@ public class MainActivity extends Activity implements Worker.Screen {
                 if (isFinishing() || isDestroyed()) return;
                 render();
                 if (found == null) askName("Could not reach the game. Check your connection and try again.");
-                else if (found.isEmpty()) askName("No player found called " + name + ".");
                 else if (found.size() == 1 && found.get(0)[1].equalsIgnoreCase(name)) use(found.get(0));
-                else choose(found);
+                else {
+                    java.util.List<String[]> close = Core.home(found); // so nobody taps a player of another country by mistake
+                    if (close.isEmpty()) askName("No player found called " + name + "."); else choose(close);
+                }
             } });
         } }).start();
     }
