@@ -21,7 +21,11 @@ final class Worker {
     interface Screen { void changed(); }
 
     private static final Object ROUND = new Object(), BELL = new Object();
-    private static final long EVERY = 90000, LONGEST = 8 * Scanner.MIN;
+    private static final long EVERY = 90000, LONGEST = 8 * Scanner.MIN, GLANCE = 20000;
+    /** When a round last finished, or 0 if it was cut short. Coming back to the app within EVERY starts no new one. */
+    private static volatile long done;
+    private static volatile boolean cut, back;
+    private static long restLeft() { return Math.max(0, Math.min(EVERY, done + EVERY - System.currentTimeMillis())); }
     private static volatile Screen screen;
     private static volatile boolean again, strict, stop;
     private static Thread front;
@@ -36,6 +40,7 @@ final class Worker {
         final Context app = c.getApplicationContext();
         synchronized (BELL) {
             screen = s;
+            back = true;
             if (front != null) { BELL.notifyAll(); return; }
             front = new Thread(new Runnable() { public void run() { rounds(app); } });
             front.start();
@@ -59,23 +64,45 @@ final class Worker {
 
     private static void rounds(Context c) {
         while (true) {
+            boolean look = false, rest = false;
             synchronized (BELL) {
                 if (!inFront()) { front = null; return; }
-                again = false;
+                if (again || restLeft() == 0) again = false;
+                else if (back) look = true;
+                else {
+                    rest = true;
+                    try { BELL.wait(restLeft() + 1); } catch (InterruptedException e) { front = null; return; }
+                }
+                back = false;
             }
+            if (rest || look && !fought(c)) continue;
+            done = System.currentTimeMillis(); // also for a round that ends early, such as with no player chosen
             try { synchronized (ROUND) { round(c); } }
-            catch (RuntimeException e) { doing = ""; } // one bad answer must not end the updates
-            synchronized (BELL) {
-                if (!again && inFront()) try { BELL.wait(EVERY); } catch (InterruptedException e) { front = null; return; }
-            }
+            catch (RuntimeException e) { doing = ""; done = System.currentTimeMillis(); } // one bad answer must not end the updates
         }
+    }
+
+    /** After a short absence only the player is read again, one request, to see whether they fought in the game meanwhile. */
+    private static boolean fought(Context c) {
+        SharedPreferences p = Scanner.prefs(c);
+        String user = p.getString("userId", null);
+        Core.Player me = Scanner.player(p);
+        long now = System.currentTimeMillis();
+        if (user == null || me == null || !user.equals(me.id) || !me.welcome() || now - me.at < GLANCE) return false;
+        Scanner.useKey(p);
+        try {
+            double before = me.fought;
+            me = Scanner.refreshPlayer(c, new Core(Core.NET), user, now);
+            tell();
+            return me.fought != before;
+        } catch (Exception e) { return false; } // the next round reads it anyway
     }
 
     /** One round while the app is closed. It waits for a round that is already under way instead of doing the same twice. */
     static void background(Context c) {
         stop = false;
         synchronized (ROUND) {
-            if (stop || inFront() || Scanner.loading(Scanner.prefs(c)) == Scanner.LOAD_OFF) return;
+            if (stop || inFront() || Scanner.loading(Scanner.prefs(c)) == Scanner.LOAD_OFF || restLeft() > 0) return;
             again = false;
             round(c);
         }
@@ -115,10 +142,11 @@ final class Worker {
         strict = false;
         final long started = System.currentTimeMillis(), bytes = Core.received.get();
         long now = started;
+        cut = false;
         Core.Progress progress = new Core.Progress() {
-            private int done, total;
-            public void at(int d, int t, Core.Pool read) { done = d; total = t; doing = "Updating prizes: " + d + " of " + t + " lists"; tell(); }
-            public void waiting(int seconds) { doing = (total == 0 ? "" : "Updating prizes: " + done + " of " + total + " lists. ") + "Pausing " + seconds + " seconds for the game's request limit"; tell(); }
+            private int read, total;
+            public void at(int d, int t, Core.Pool pool) { read = d; total = t; doing = "Updating prizes: " + d + " of " + t + " lists"; tell(); }
+            public void waiting(int seconds) { doing = (total == 0 ? "" : "Updating prizes: " + read + " of " + total + " lists. ") + "Pausing " + seconds + " seconds for the game's request limit"; tell(); }
         };
         Scanner.useKey(p);
         Core core = new Core(http(progress));
@@ -187,9 +215,11 @@ final class Worker {
             }
             if (!first && !enough(started)) league(c, core, me, hard);
             if (p.contains("apiKey") && !Core.keyRefused) withKey(c, core, user, started);
+            cut = enough(started);
             said = "Last loaded at " + Scanner.time(System.currentTimeMillis());
-        } catch (Stopped e) { said = "Paused at " + Scanner.time(System.currentTimeMillis()) + " because the phone stopped it"; }
-        catch (Exception e) { said = "Stopped at " + Scanner.time(System.currentTimeMillis()) + ": " + why(e); }
+        } catch (Stopped e) { cut = true; said = "Paused at " + Scanner.time(System.currentTimeMillis()) + " because the phone stopped it"; }
+        catch (Exception e) { cut = !inFront(); said = "Stopped at " + Scanner.time(System.currentTimeMillis()) + ": " + why(e); }
+        done = cut ? 0 : System.currentTimeMillis();
         doing = "";
         if (!opened) {
             String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ENGLISH).format(new Date(started));

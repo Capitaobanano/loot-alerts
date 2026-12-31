@@ -1,5 +1,10 @@
 # Changes
 
+## 5.1 (31 December 2026)
+
+- Fixed: switching away from the app or its browser tab and back no longer starts loading everything again. If the last update is less than 90 seconds old, the app only checks whether you fought in the game meanwhile, with one request at most every 20 seconds, and loads the battles again only if you did.
+- Leaving in the middle of an update no longer starts a second one after it.
+
 ## 5.0 (31 December 2026)
 
 - The app is now open to players of every country except Portugal's enemies in the game: countries at war with Portugal, the members of a rival alliance, and the players who dealt the most damage against Portugal in its latest battles, mercenaries included.
