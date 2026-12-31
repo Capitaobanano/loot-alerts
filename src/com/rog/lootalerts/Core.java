@@ -1151,6 +1151,7 @@ final class Core {
      * Pieces that were worn when scrapped are kept apart: they were bought to be used, and the game scraps them by itself in the end.
      * {done: [[code, paid, when scrapped, scraps, scraps sold, coins for them]], worn: the same for worn pieces, open: pieces bought and still there, openPaid: what they cost}.
      */
+    static final int FLIPS = 4000; // the latest ones, which is what the app keeps
     static JSONObject flips(List<JSONObject> records, String userId) throws JSONException {
         List<JSONObject> order = new ArrayList<JSONObject>();
         java.util.Set<String> seen = new java.util.HashSet<String>();
@@ -1189,11 +1190,11 @@ final class Core {
             }
         }
         JSONArray a = new JSONArray(), old = new JSONArray();
-        for (int i = Math.max(0, done.size() - 600); i < done.size(); i++) a.put(done.get(i));
+        for (int i = Math.max(0, done.size() - FLIPS); i < done.size(); i++) a.put(done.get(i));
         for (int i = Math.max(0, worn.size() - 300); i < worn.size(); i++) old.put(worn.get(i));
         double paid = 0;
         for (JSONObject b : bought) paid += b.getDouble("paid");
-        return new JSONObject().put("done", a).put("worn", old).put("open", bought.size()).put("openPaid", paid).put("other", other).put("bare", bare);
+        return new JSONObject().put("done", a).put("worn", old).put("open", bought.size()).put("openPaid", paid).put("other", other).put("bare", bare).put("more", done.size() > FLIPS);
     }
     /** The bought piece itself. Without its id, one of the same kind, stats and condition. */
     private static JSONObject same(List<JSONObject> bought, JSONObject g) {
@@ -2053,7 +2054,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.5 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

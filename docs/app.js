@@ -1161,11 +1161,11 @@ if((step===1)){(((g.optInt$1("s")>=100)?done:worn)).add$1(new $L.JSONArray().$c(
 }
 let a=new $L.JSONArray().$c();
 let old=new $L.JSONArray().$c();
-for(let i=$L.Math.max$2(0,(done.size$0()-600));(i<done.size$0());i++){a.put$1(done.get$1(i));
+for(let i=$L.Math.max$2(0,(done.size$0()-4000));(i<done.size$0());i++){a.put$1(done.get$1(i));
 }for(let i=$L.Math.max$2(0,(worn.size$0()-300));(i<worn.size$0());i++){old.put$1(worn.get$1(i));
 }let paid=0;
 for(let b of bought){paid=(paid+b.getDouble$1("paid"));
-}return new $L.JSONObject().$c().put$2("done",a).put$2("worn",old).put$2("open",bought.size$0()).put$2("openPaid",paid).put$2("other",other).put$2("bare",bare);
+}return new $L.JSONObject().$c().put$2("done",a).put$2("worn",old).put$2("open",bought.size$0()).put$2("openPaid",paid).put$2("other",other).put$2("bare",bare).put$2("more",(done.size$0()>4000));
 }
 static same$2(bought,g){let id=g.optString$1("id");
 for(let b of bought){if((!$S.isEmpty$0(id)&&$S.equals$1(id,b.optString$1("id")))){return b;
@@ -3545,7 +3545,7 @@ o=money.put$2("bad",("Could not read your money records: "+Worker.why$1(e)));
 Worker.tell$0();
 }
 let past=Scanner.json$2(g,("past:"+user));
-if(((p.getBoolean$2("pastWanted",false)||(past.optInt$1("tryVer")<4))||(((now-past.optLong$1("at"))>(Math.imul(3,60)*60000))&&((now-past.optLong$1("tried"))>(30*60000))))){p.edit$0().putBoolean$2("pastWanted",false).apply$0();
+if(((p.getBoolean$2("pastWanted",false)||(past.optInt$1("tryVer")<5))||(((now-past.optLong$1("at"))>(Math.imul(3,60)*60000))&&((now-past.optLong$1("tried"))>(30*60000))))){p.edit$0().putBoolean$2("pastWanted",false).apply$0();
 Worker._doing="Reading your gear records";
 Worker.tell$0();
 let o;
@@ -3556,7 +3556,8 @@ for(let type of Core._GEAR_RECORDS){whole=!!(whole&(await core.records$4(user,ty
 }for(let t of all){if(($S.matches$1(t.optString$1("transactionType"),"craftItem|dismantleItem")&&Core.gearIn$1(t).isEmpty$0())){bare++;
 }}o=new $L.JSONObject().$c().put$2("at",now).put$2("items",Core.stillOwned$2(all,user)).put$2("n",all.size$0()).put$2("bare",bare).put$2("cut",!whole);
 let every=(await core.scrapSales$3(user,5,all));
-let flips=Core.flips$2(all,user).put$2("at",now).put$2("cut",(!whole||!every)).toString$0();
+let f=Core.flips$2(all,user);
+let flips=f.put$2("at",now).put$2("cut",((!whole||!every)||f.optBoolean$1("more"))).toString$0();
 {g.edit$0().putString$2(("flips:"+user),flips).apply$0();
 }
 }
@@ -3564,7 +3565,7 @@ catch($e53){$e53=$J.ex($e53);if($e53 instanceof $L.Exception){let e=$e53;{Worker
 o=past.put$2("bad",("Could not read your records: "+Worker.why$1(e)));
 }
 }else throw $e53;}
-{g.edit$0().putString$2(("past:"+user),o.put$2("tried",now).put$2("tryVer",4).toString$0()).apply$0();
+{g.edit$0().putString$2(("past:"+user),o.put$2("tried",now).put$2("tryVer",5).toString$0()).apply$0();
 }
 Worker.tell$0();
 }
@@ -6462,6 +6463,7 @@ Core._SELL=0;
 Core._SCRAP=0;
 Core._EITHER=0;
 Core._SCRAP_SALES=null;
+Core._FLIPS=0;
 Core._BY_RARITY=0;
 Core._BY_SCRAPS=0;
 Core._BY_MARKET=0;
@@ -6650,6 +6652,7 @@ Core._SELL=1;
 Core._SCRAP=2;
 Core._EITHER=3;
 Core._SCRAP_SALES="trading";
+Core._FLIPS=4000;
 Core._BY_RARITY=1;
 Core._BY_SCRAPS=2;
 Core._BY_MARKET=3;

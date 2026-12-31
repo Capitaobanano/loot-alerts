@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6 (31 December 2026)
+
+- Fixed: the flip tracker kept only the latest 600 flips, so players who flip a lot saw too low a total. It now keeps 4,000, and says so if there are more.
+
 ## 5.5 (31 December 2026)
 
 - New in Economy: "Sell now or wait". Pick a good and type how many you have. The app reads the open orders and shows what you would get now, what a sell order would bring instead, how much is already offered at that price, and which of the two it suggests. Works without an API key. With one, it also shows how much all players trade a day and the least time an order would take.
