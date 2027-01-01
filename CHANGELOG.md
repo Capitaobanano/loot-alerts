@@ -1,5 +1,13 @@
 # Changes
 
+## 5.6.2 (1 January 2027)
+
+- The money diary is now "My accounts": real double-entry books with four views. Profit shows income, expenses and what you only turned into something else you own. Capital shows what you own, your own capital and why it changed. Ledger shows every account with its debit and credit. Coins is the diary as before.
+- Steel and concrete put into a factory are now an investment, not an expense. The app works out how much is inside your factories from their upgrade levels and adds it to them at the price you paid.
+- Gear and goods count at what you paid until you sell, scrap or wear them out. What your factories make and battles give counts as income when sold.
+- It reads your records once more after this update, which can take a minute or two, and only what is new after that.
+- Fixed: the flip tracker counted pieces you bought and resold as still there.
+
 ## 5.6.1 (31 December 2026)
 
 - New Christmas icon, on the phone and in the browser version: a scope on a present.

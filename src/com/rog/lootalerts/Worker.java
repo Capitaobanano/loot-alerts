@@ -203,10 +203,10 @@ final class Worker {
             tell();
 
             now = System.currentTimeMillis();
-            if (!enough(started) && due(p.getLong("recipesAt", 0), now, false, 86400, 86400)) try {
-                p.edit().putString("recipes", core.recipes().toString()).putLong("recipesAt", now).apply();
+            if (!enough(started) && (!p.contains("upgrades") || due(p.getLong("recipesAt", 0), now, false, 86400, 86400))) try {
+                p.edit().putString("recipes", core.recipes().toString()).putString("upgrades", core.upgradeCosts().toString()).putLong("recipesAt", now).apply();
             } catch (Exception e) { serious(e); p.edit().putString("badGoods", "Could not load recipes: " + why(e)).apply(); }
-            if (!enough(started) && due(p.getLong("factoriesAt", 0), now, hard, 600, 3600)) try {
+            if (!enough(started) && (due(p.getLong("factoriesAt", 0), now, hard, 600, 3600) || p.getString("factories", "").contains("itemCode") && !p.getString("factories", "").contains("concrete\":"))) try {
                 p.edit().putString("factories", core.factories(user, now).toString()).putLong("factoriesAt", now).remove("badFactories").apply();
             } catch (Exception e) { serious(e); p.edit().putString("badFactories", "Could not load your factories: " + why(e)).apply(); }
             tell();
@@ -292,15 +292,17 @@ final class Worker {
         SharedPreferences p = Scanner.prefs(c), g = Scanner.log(c);
         long now = System.currentTimeMillis();
         JSONObject money = Scanner.json(g, "diary:" + user);
-        if (p.getBoolean("moneyWanted", false) || now - money.optLong("tried") > (inFront() ? 10 : 60) * Scanner.MIN) {
+        // The books start from what is inside the factories, so those are read first.
+        double[] built = !p.contains("upgrades") || p.getLong("factoriesAt", 0) == 0 ? null : Scanner.list(p, "factories").length() == 0 ? new double[2] : Books.built(Scanner.list(p, "factories"), Scanner.json(p, "upgrades"));
+        if (built != null || money.has("books")) if (p.getBoolean("moneyWanted", false) || money.optInt("v") < Core.DIARY && !money.has("bad") || now - money.optLong("tried") > (inFront() ? 10 : 60) * Scanner.MIN) {
             p.edit().putBoolean("moneyWanted", false).apply();
             doing = "Reading your money records";
             tell();
             JSONObject o;
             try {
                 List<JSONObject> all = new ArrayList<JSONObject>();
-                boolean whole = core.moneyRecords(user, Core.diarySince(money), 30, all);
-                o = Core.addMoney(money, all, user, whole, now);
+                boolean whole = core.moneyRecords(user, Core.diarySince(money), 60, all);
+                o = Core.addMoney(money, all, user, whole, built, Scanner.scrapNow(p), now);
             } catch (Exception e) { serious(e); o = money.put("bad", "Could not read your money records: " + why(e)); }
             synchronized (Scanner.LOG) { g.edit().putString("diary:" + user, o.put("tried", now).toString()).apply(); }
             tell();

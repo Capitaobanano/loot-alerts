@@ -754,7 +754,7 @@ final class Core {
         JSONArray ids = ((JSONObject) call("company.getCompanies", new JSONObject().put("userId", userId).put("perPage", 20))).optJSONArray("items"), out = new JSONArray();
         for (int i = 0; ids != null && i < ids.length(); i++) {
             JSONObject o = (JSONObject) call("company.getById", new JSONObject().put("companyId", ids.getString(i)));
-            out.put(new JSONObject().put("name", o.optString("name")).put("itemCode", o.optString("itemCode"))
+            out.put(new JSONObject().put("name", o.optString("name")).put("itemCode", o.optString("itemCode")).put("concrete", o.optDouble("concreteInvested", 0))
                     .put("production", o.optDouble("production", 0)).putOpt("activeUpgradeLevels", o.optJSONObject("activeUpgradeLevels")).put("at", now));
         }
         return out;
@@ -819,6 +819,17 @@ final class Core {
             JSONObject o = items.optJSONObject(code);
             if (o == null || !o.has("productionPoints")) continue;
             out.put(code, new JSONObject().put("productionPoints", o.get("productionPoints")).putOpt("productionNeeds", o.optJSONObject("productionNeeds")));
+        }
+        return out;
+    }
+    /** Steel each level of a factory upgrade takes: {kind: [0, level 1, level 2, ...]}. Asks the same as recipes(). */
+    JSONObject upgradeCosts() throws IOException, JSONException {
+        JSONObject all = ((JSONObject) call("gameConfig.getGameConfig", new JSONObject())).getJSONObject("upgradesConfig"), out = new JSONObject();
+        for (String kind : Books.UPGRADES) {
+            JSONObject levels = all.getJSONObject(kind).getJSONObject("levels");
+            JSONArray a = new JSONArray().put(0);
+            for (int k = 1; levels.has(String.valueOf(k)); k++) a.put(levels.getJSONObject(String.valueOf(k)).optDouble("steelCost", 0));
+            out.put(kind, a);
         }
         return out;
     }
@@ -1182,7 +1193,7 @@ final class Core {
             if (step == 0 && !userId.equals(t.optString("sellerId"))) continue;
             double said = step == 1 && t.optString("itemCode").equals("scraps") ? t.optDouble("quantity", 0) / gear.size() : 0; // if the game says how many
             for (JSONObject g : gear) {
-                JSONObject b = same(bought, g);
+                JSONObject b = same(bought, g, step == 0);
                 if (b == null) { if (step == 1) other++; continue; } // won or crafted, so not a flip
                 bought.remove(b);
                 if (step == 1) (g.optInt("s") >= 100 ? done : worn).add(new JSONArray().put(g.getString("i")).put(b.getDouble("paid")).put(parseTime(t.optString("createdAt")))
@@ -1196,11 +1207,11 @@ final class Core {
         for (JSONObject b : bought) paid += b.getDouble("paid");
         return new JSONObject().put("done", a).put("worn", old).put("open", bought.size()).put("openPaid", paid).put("other", other).put("bare", bare).put("more", done.size() > FLIPS);
     }
-    /** The bought piece itself. Without its id, one of the same kind, stats and condition. */
-    private static JSONObject same(List<JSONObject> bought, JSONObject g) {
+    /** The bought piece itself. Without its id, or when sold, because the game gives it a new one then: one of the same kind, stats and condition. */
+    private static JSONObject same(List<JSONObject> bought, JSONObject g, boolean sold) {
         String id = g.optString("id");
         for (JSONObject b : bought) if (!id.isEmpty() && id.equals(b.optString("id"))) return b;
-        for (JSONObject b : bought) if ((id.isEmpty() || b.optString("id").isEmpty()) && b.optString("i").equals(g.optString("i")) && b.optInt("s") == g.optInt("s") && String.valueOf(b.opt("st")).equals(String.valueOf(g.opt("st")))) return b;
+        for (JSONObject b : bought) if ((sold || id.isEmpty() || b.optString("id").isEmpty()) && b.optString("i").equals(g.optString("i")) && b.optInt("s") == g.optInt("s") && String.valueOf(b.opt("st")).equals(String.valueOf(g.opt("st")))) return b;
         return null;
     }
 
@@ -1441,8 +1452,9 @@ final class Core {
     }
 
     // ---- money diary ----
-    /** The records that move coins. Cases and crafts are left out: what goes into them was already paid for. */
-    static final String[] PAYS = {"trading", "itemMarket", "wage", "donation", "articleTip", "applicationFee"};
+    /** The records that move coins, and for the books also those that turn one thing into another. */
+    static final String[] PAYS = {"trading", "itemMarket", "wage", "donation", "articleTip", "applicationFee", "openCase", "craftItem", "dismantleItem"};
+    static final int DIARY = 2; // older diaries hold no books, so they are read again
     private static final long OVERLAP = 600000; // records this much older than the newest known one are looked at again
 
     /** Reads the player's money records, newest first, back to a time. True if it got there or to the very first one. */
@@ -1468,10 +1480,10 @@ final class Core {
         return false;
     }
     /** Where the next reading has to go back to. */
-    static long diarySince(JSONObject diary) { return diary.optLong("last") <= 0 ? 0 : diary.optLong("last") - OVERLAP; }
+    static long diarySince(JSONObject diary) { return diary.optInt("v") < DIARY ? 0 : diary.optLong("last") <= 0 ? 0 : diary.optLong("last") - OVERLAP; }
 
     /** Whether the player only acted for their country or military unit, with its coins. */
-    private static boolean ours(JSONObject t, String side) { return !t.isNull(side + "MuId") || !t.isNull(side + "CountryId") || !t.isNull(side + "PartyId"); }
+    static boolean ours(JSONObject t, String side) { return !t.isNull(side + "MuId") || !t.isNull(side + "CountryId") || !t.isNull(side + "PartyId"); }
 
     /** Which line of the diary a record belongs to: a good's code, or "gear", "wage", "donation"... */
     static String moneyKind(JSONObject t) {
@@ -1488,7 +1500,9 @@ final class Core {
      * The buyer pays and the seller is paid: for a wage the worker is the seller, and for a gift the giver is the buyer.
      * A record already counted is not counted again. whole: whether the reading got back to where the last one ended.
      */
-    static JSONObject addMoney(JSONObject diary, List<JSONObject> records, String userId, boolean whole, long now) throws JSONException {
+    static JSONObject addMoney(JSONObject diary, List<JSONObject> records, String userId, boolean whole, long now) throws JSONException { return addMoney(diary, records, userId, whole, null, 0, now); }
+    static JSONObject addMoney(JSONObject diary, List<JSONObject> records, String userId, boolean whole, double[] built, double scrap, long now) throws JSONException {
+        diary = diary.optInt("v") < DIARY ? new JSONObject() : new JSONObject(diary.toString()); // a copy, so a failure leaves nothing half done
         JSONObject days = diary.optJSONObject("days") == null ? new JSONObject() : diary.getJSONObject("days");
         java.util.Set<String> seen = new java.util.HashSet<String>();
         Map<String, Long> times = new HashMap<String, Long>();
@@ -1530,7 +1544,8 @@ final class Core {
         java.util.Iterator<String> it = days.keys();
         while (it.hasNext()) { String k = it.next(); if (k.compareTo(end) < 0) gone.add(k); }
         for (String k : gone) days.remove(k);
-        return new JSONObject().put("days", days).put("last", last).put("ids", near).put("from", from).put("odd", odd).put("at", now);
+        JSONObject books = Books.add(diary.optJSONObject("books"), fresh, userId, built, scrap, now);
+        return new JSONObject().put("v", DIARY).put("books", books).put("days", days).put("last", last).put("ids", near).put("from", from).put("odd", odd).put("at", now);
     }
 
     /** One line of the diary. */
@@ -2054,7 +2069,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.1 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.2 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

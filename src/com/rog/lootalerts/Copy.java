@@ -17,7 +17,7 @@ final class Copy {
             {"hits", 1, 999}, {"lead", 10, 60}, {"quiet", 0, 3}, {"rarity", 2, 6},
             {"filterRarity", 2, 6}, {"filterCloses", 0, 60}, {"filterSort", 0, 2}, {"filterDamage", 0, 999999999}, {"planHealth", 0, 9999},
             {"gear2", 0, 999999}, {"gear3", 0, 999999}, {"gear4", 0, 999999}, {"gear5", 0, 999999}, {"gear6", 0, 999999},
-            {"logDays", -1, 30}, {"diaryDays", 0, 30}, {"graph", 0, 4}, {"graphDays", 0, 30}, {"trTier", 0, 4}};
+            {"logDays", -1, 30}, {"diaryDays", 0, 30}, {"booksView", 0, 3}, {"graph", 0, 4}, {"graphDays", 0, 30}, {"trTier", 0, 4}};
     static final String[] TRAINER = {"trProd", "trBonus", "trPay", "trHappy", "trLuck", "trAge", "trWith", "trLeft"};
 
     static final String[] LEAGUE = {"leagueLevel", "leagueFirst"}; // what was typed for this week's group

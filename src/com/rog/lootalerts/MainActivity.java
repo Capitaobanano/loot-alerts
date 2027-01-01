@@ -1855,11 +1855,106 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     // ---- Money diary ----
+    private static final int PROFIT = 0, CAPITAL = 1, LEDGER = 2, COINS = 3;
     private void buildDiary(final SharedPreferences p) {
-        LinearLayout box = panel(pages[ECONOMY], "Money diary", GOLD);
+        LinearLayout box = panel(pages[ECONOMY], "My accounts", GOLD);
+        choose(box, null, new String[]{"Profit", "Capital", "Ledger", "Coins"}, new int[]{PROFIT, CAPITAL, LEDGER, COINS}, "booksView", PROFIT, new int[]{GREEN, BLUE, PURPLE, GOLD}, null);
         choose(box, null, new String[]{"Today", "Yesterday", "7 days", "30 days"}, new int[]{0, 1, 7, 30}, "diaryDays", 0, new int[]{TEXT}, null);
         diaryBox = column();
         box.addView(diaryBox);
+    }
+    static final String[][] ACCOUNTS = {
+            {Books.CASH, "Coins"}, {Books.STOCK, "Goods"}, {Books.GEAR, "Gear"}, {Books.FACTORIES, "Factories"},
+            {Books.MADE, "Goods made and sold"}, {Books.PRIZES, "Prizes sold"}, {Books.TRADE, "Flips and resales"}, {Books.PAY, "Tips and wages"},
+            {Books.USED, "Food, ammo and pills"}, {Books.WEAR, "Gear worn out"}, {Books.CASES, "Cases opened"}, {Books.GIFTS, "Gifts"}, {Books.FEES, "Wages and fees paid"}};
+    private static String account(String code) { for (String[] a : ACCOUNTS) if (a[0].equals(code)) return a[1]; return code; }
+
+    /** One line: a name and an amount. */
+    private void entry(String name, String value, int nameColor, int color, int size) {
+        LinearLayout r = across();
+        r.setMinimumHeight(dp(28));
+        r.addView(label(name, size, nameColor), share(1));
+        r.addView(number(value, size, color));
+        diaryBox.addView(r);
+    }
+
+    /** Income, expenses, and what was only turned into something else the player owns. */
+    private void renderProfit(java.util.Map<String, double[]> a) {
+        double in = Books.income(a), out = Books.expenses(a), profit = in - out;
+        LinearLayout sum = across();
+        fact(sum, "Income", much(in), GREEN); fact(sum, "Expenses", much(out), RED); fact(sum, "Profit", signed(profit), profit >= 0 ? GREEN : RED);
+        diaryBox.addView(sum, below(8));
+        line(diaryBox, 8, 4);
+        for (String k : Books.INCOME) { double v = -Books.net(a, k); if (v != 0) entry(account(k), signed(v), TEXT, v >= 0 ? GREEN : RED, 14); }
+        for (String k : Books.EXPENSE) { double v = -Books.net(a, k); if (v != 0) entry(account(k), signed(v), TEXT, v >= 0 ? GREEN : RED, 14); }
+        if (in == 0 && out == 0) note(diaryBox, "No income or expenses in this time.", DIM);
+        diaryBox.addView(label("Turned into things you own", 12, BLUE), below(12));
+        line(diaryBox, 4, 4);
+        double steel = Books.net(a, Books.STEEL), concrete = Books.net(a, Books.CONCRETE);
+        entry("Factories", signed(Books.net(a, Books.FACTORIES)), TEXT, BLUE, 14);
+        if (steel > 0 || concrete > 0) diaryBox.addView(text("Put in: " + (steel > 0 ? Core.need(Math.round(steel)) + " steel" : "") + (steel > 0 && concrete > 0 ? " + " : "") + (concrete > 0 ? Core.need(Math.round(concrete)) + " concrete" : ""), 12, DIM));
+        entry("Goods", signed(Books.net(a, Books.STOCK)), TEXT, BLUE, 14);
+        entry("Gear", signed(Books.net(a, Books.GEAR)), TEXT, BLUE, 14);
+        entry("Coins", signed(Books.net(a, Books.CASH)), TEXT, BLUE, 14);
+        line(diaryBox, 4, 4);
+        entry("Together, your profit", signed(profit), TEXT, profit >= 0 ? GREEN : RED, 14);
+        note(diaryBox, "Steel and concrete put into a factory are an investment, not an expense. Gear and goods count at what you paid, and become a gain or a loss when you sell, scrap or wear them out. What your factories make and battles give counts as income when sold.", DIM);
+    }
+
+    /** What the player owns now, whose it is, and why it changed. */
+    private void renderCapital(SharedPreferences p, java.util.Map<String, double[]> a, long start, long end, long now) {
+        Core.Player me = Scanner.player(p);
+        if (me == null || me.grown[Core.WORTH] <= 0) { note(diaryBox, "Your figures appear here once they are loaded.", DIM); return; }
+        double[] g = me.grown;
+        diaryBox.addView(label("What you own now", 12, BLUE), below(10));
+        line(diaryBox, 4, 4);
+        entry("Factories", much(g[Core.COMPANIES]), TEXT, TEXT, 14);
+        entry("Gear", much(g[Core.GEAR]), TEXT, TEXT, 14);
+        entry("Coins", much(g[Core.MONEY]), TEXT, TEXT, 14);
+        entry("Goods", much(g[Core.ITEMS]), TEXT, TEXT, 14);
+        line(diaryBox, 4, 4);
+        entry("Own capital", much(g[Core.WORTH]), TEXT, GREEN, 16);
+        entry("Debts", much(0), DIM, DIM, 14);
+        diaryBox.addView(label("Why it changed", 12, BLUE), below(12));
+        line(diaryBox, 4, 4);
+        JSONArray h = Scanner.history(this), first = Books.readingAt(h, start), last = end >= now ? null : Books.readingAt(h, end);
+        if (first == null || end < now && last == null) note(diaryBox, "The app has no reading of your wealth from the start of this time, so it cannot compare yet.", DIM);
+        else {
+            double from = first.optDouble(1), to = last == null ? g[Core.WORTH] : last.optDouble(1), profit = Books.income(a) - Books.expenses(a), rest = to - from - profit;
+            entry("Own capital at the start", much(from), TEXT, TEXT, 14);
+            entry("Profit in the books", signed(profit), TEXT, profit >= 0 ? GREEN : RED, 14);
+            entry("Not in the books", signed(rest), TEXT, rest >= 0 ? GREEN : RED, 14);
+            line(diaryBox, 4, 4);
+            entry("Own capital at the end", much(to), TEXT, GREEN, 14);
+        }
+        note(diaryBox, "The game has no loans, so all you own is your own capital. The game values it at today's prices. Not in the books: coins from missions, battles and level-ups, changes in prices, prizes and goods you have not sold, and wear on gear you still use.", DIM);
+    }
+
+    /** Every account with both its sides. */
+    private void renderLedger(java.util.Map<String, double[]> a) {
+        LinearLayout h = across();
+        h.addView(label("Account", 12, DIM), share(1));
+        cell(label("Debit", 12, DIM), h, 74); cell(label("Credit", 12, DIM), h, 74);
+        diaryBox.addView(h, below(10));
+        double debit = 0, credit = 0;
+        for (String[] k : ACCOUNTS) {
+            double[] v = a.get(k[0]);
+            if (v == null) continue;
+            debit += v[0]; credit += v[1];
+            line(diaryBox, 2, 2);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(32));
+            r.addView(label(k[1], 13, TEXT), share(1));
+            cell(number(v[0] > 0 ? much(v[0]) : "-", 13, v[0] > 0 ? TEXT : DIM), r, 74);
+            cell(number(v[1] > 0 ? much(v[1]) : "-", 13, v[1] > 0 ? TEXT : DIM), r, 74);
+            diaryBox.addView(r);
+        }
+        line(diaryBox, 4, 4);
+        LinearLayout r = across();
+        r.addView(label("Total", 14, TEXT), share(1));
+        cell(number(much(debit), 13, GREEN), r, 74); cell(number(much(credit), 13, GREEN), r, 74);
+        diaryBox.addView(r);
+        note(diaryBox, "Debit is where value went, credit is where it came from. Every entry has both, so the totals are always equal. Buying steel is a debit to goods and a credit to coins. Upgrading a factory with it is a debit to factories and a credit to goods.", DIM);
     }
     private static String flowName(String kind) {
         return kind.equals("gear") ? "Gear" : kind.equals("wage") ? "Wages" : kind.equals("donation") ? "Donations" : kind.equals("articleTip") ? "Article tips"
@@ -1875,7 +1970,21 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (!o.has("days")) { if (!o.has("bad")) note(diaryBox, Core.keyRefused ? "The game refuses your API key. Add it again in Settings." : "Reading your money records", GOLD); return; }
         int pick = p.getInt("diaryDays", 0), skip = pick == 1 ? 1 : 0, days = Math.max(1, pick);
         java.util.Calendar noon = java.util.Calendar.getInstance();
-        noon.set(java.util.Calendar.HOUR_OF_DAY, 12); // so that a change of clocks skips no day
+        noon.set(java.util.Calendar.HOUR_OF_DAY, 12); noon.set(java.util.Calendar.MINUTE, 0); noon.set(java.util.Calendar.SECOND, 0); // so that a change of clocks skips no day
+        int view = p.getInt("booksView", PROFIT);
+        long from = o.optLong("from"), start = noon.getTimeInMillis() - (skip + days - 1) * Core.DAY - 12 * Core.HOUR;
+        start -= start % 60000;
+        if (view != COINS) {
+            JSONObject books = o.optJSONObject("books");
+            if (books == null) { note(diaryBox, "Reading your money records", GOLD); return; }
+            java.util.Map<String, double[]> a = Books.sum(books, skip, days, noon.getTimeInMillis());
+            if (view == PROFIT) renderProfit(a);
+            else if (view == CAPITAL) renderCapital(p, a, start, start + days * Core.DAY, System.currentTimeMillis());
+            else renderLedger(a);
+            if (view == PROFIT) note(diaryBox, "The game does not say when you upgraded, so steel counts as put in when you bought it, up to what your factories hold.", DIM);
+            readAgain(p, o, from, start);
+            return;
+        }
         java.util.List<Core.Flow> rows = Core.flows(o, skip, days, noon.getTimeInMillis());
         double in = 0, out = 0;
         for (Core.Flow f : rows) { in += f.in; out += f.out; }
@@ -1912,10 +2021,12 @@ public class MainActivity extends Activity implements Worker.Screen {
                 more.setVisibility(show ? View.VISIBLE : View.GONE);
             } });
         }
-        long from = o.optLong("from"), start = noon.getTimeInMillis() - (skip + days - 1) * Core.DAY - 12 * Core.HOUR;
-        if (from > start) note(diaryBox, "The app has your records only since " + new java.text.SimpleDateFormat("d MMMM", Lang.locale()).format(new java.util.Date(from)) + ", so earlier coins are missing here.", GOLD);
         if (o.optInt("odd") > 0) note(diaryBox, o.optInt("odd") + (o.optInt("odd") == 1 ? " record could not be read and is left out." : " records could not be read and are left out."), GOLD);
-        note(diaryBox, "Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records. What you paid for gear and scraps you still have counts as out, so a single day can look worse than it was.", DIM);
+        note(diaryBox, "Only coins that moved, whatever they were for. Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records.", DIM);
+        readAgain(p, o, from, start);
+    }
+    private void readAgain(final SharedPreferences p, JSONObject o, long from, long start) {
+        if (from > start) note(diaryBox, "The app has your records only since " + new java.text.SimpleDateFormat("d MMMM", Lang.locale()).format(new java.util.Date(from)) + ", so earlier coins are missing here.", GOLD);
         note(diaryBox, "Read at " + Scanner.time(o.optLong("at")) + ".", DIM);
         diaryBox.addView(button("Read my money records again", new View.OnClickListener() { public void onClick(View v) { p.edit().putBoolean("moneyWanted", true).apply(); reread(false); } }), below(8));
     }
