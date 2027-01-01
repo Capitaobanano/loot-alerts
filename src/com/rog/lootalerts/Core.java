@@ -71,6 +71,7 @@ final class Core {
         double[] grown = new double[GROWN.length]; // see GROWN
         JSONObject cases = new JSONObject(); // what the player's own cases gave: {case1: {common: 42, ...}, ...}
         double week; // damage in this week's ranking
+        int manage; double work = 30; // level of Management, and the Production of one's own work
         long created; // when the account was made
         long at; // when the bars were read
 
@@ -110,6 +111,9 @@ final class Core {
             g[DAMAGE] = p.fought;
             JSONObject wk = ranks == null ? null : ranks.optJSONObject("weeklyUserDamages");
             p.week = wk == null ? 0 : wk.optDouble("value", 0);
+            JSONObject mg = s.optJSONObject("management");
+            p.manage = mg == null ? 0 : mg.optInt("level");
+            p.work = s.has("production") ? total(s, "production") : 30;
             g[XP] = lv == null ? 0 : lv.optDouble("totalXp", 0);
             g[WORKS] = st == null ? 0 : st.optDouble("worksCount", 0);
             g[CASES] = opened(st, "case1") + opened(st, "case2");
@@ -170,7 +174,7 @@ final class Core {
             return new JSONObject().put("id", id).put("name", name).put("country", country).put("unit", unit).put("level", level).put("attack", attack)
                     .put("precision", precision).put("crit", crit).put("critDamage", critDamage).put("armor", armor)
                     .put("dodge", dodge).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
-                    .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases).put("week", week);
+                    .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases).put("week", week).put("manage", manage).put("work", work);
         }
         private JSONArray saveGrown() throws JSONException { JSONArray a = new JSONArray(); for (double v : grown) a.put(v); return a; }
         private JSONArray saveBars() throws JSONException {
@@ -191,6 +195,7 @@ final class Core {
                 p.fought = o.optDouble("fought", 0);
                 p.created = o.optLong("created", 0);
                 p.week = o.optDouble("week", 0);
+                p.manage = o.optInt("manage", 0); p.work = o.optDouble("work", 30);
                 if (o.optJSONObject("cases") != null) p.cases = o.getJSONObject("cases");
                 JSONArray g = o.optJSONArray("grown");
                 for (int i = 0; g != null && i < p.grown.length; i++) p.grown[i] = g.optDouble(i, 0);
@@ -2219,7 +2224,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.19 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.20 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

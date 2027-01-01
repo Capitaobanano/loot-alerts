@@ -133,7 +133,7 @@ $L.ArrayList = class extends $L.Object {
   remove$1(x) { if (typeof x === 'number') return this.a.splice(this.ok(x, this.a.length), 1)[0]; const i = this.indexOf$1(x); if (i >= 0) this.a.splice(i, 1); return i >= 0; }
   subList$2(a, b) { if (a < 0 || b > this.a.length || a > b) $J.fail('IndexOutOfBoundsException'); const l = new $L.ArrayList(); l.a = this.a.slice(a, b); return l; } toString$0() { return '[' + this.a.map($J.str).join(', ') + ']'; }
 };
-$L.Arrays = { asList$1: a => { const l = new $L.ArrayList(); l.a = a.slice(); return l; }, fill$2: (a, v) => { a.fill(v); } };
+$L.Arrays = { equals$2: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), sort$1: a => { a.sort((x, y) => x - y); }, asList$1: a => { const l = new $L.ArrayList(); l.a = a.slice(); return l; }, fill$2: (a, v) => { a.fill(v); } };
 $L.HashSet = class extends $L.Object { constructor() { super(); this.s = new Set(); } $c(from) { if (from && typeof from === 'object') for (const x of from) this.s.add(x); return this; } [Symbol.iterator]() { return this.s[Symbol.iterator](); }
   add$1(x) { const n = this.s.size; this.s.add(x); return this.s.size > n; } addAll$1(c) { const n = this.s.size; for (const x of c) this.s.add(x); return this.s.size > n; } contains$1(x) { return this.s.has(x); } remove$1(x) { return this.s.delete(x); } clear$0() { this.s.clear(); } size$0() { return this.s.size; } isEmpty$0() { return this.s.size === 0; } };
 $L.LinkedHashSet = class extends $L.HashSet { };

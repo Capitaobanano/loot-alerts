@@ -7,8 +7,9 @@ import java.util.List;
 
 /**
  * What a training card or a trait is worth, in coins a day. Names and effects are copied from the game's own Traits and
- * Training pages (30 December 2026). The formulas are from players' guides, checked against one card: +4 Production
- * for +0.62 a day.
+ * Training pages (30 December 2026), and were checked one by one against the rules of sim.warera.app on 1 January 2027:
+ * every percentage adds to the others, happiness stops at 0 and 100, pay cannot be trained below 0.7, and some traits
+ * exclude each other.
  */
 final class Trainer {
     private Trainer() { }
@@ -21,21 +22,33 @@ final class Trainer {
         double price; // coins per point of work
         int engine = 1, storage = 1;
         boolean raw = true;
+        double market; // what a unit of work is paid on average, in coins; 0: as much as it earns here
+        int manage; // the employer's level of Management, which makes cards and recruits rarer
+        int spec = -1; // days counted towards the 20% for their good, or -1 if unknown
+        java.util.Set<String> has = new java.util.HashSet<String>(); // their traits
+        double paid() { return market > 0 ? market : price; }
         /** Days until they ask to retire, a year being a day. */
         int days() { return Math.max(5, 65 - age); }
         /** Points a day for each point of Production, before bonuses. */
         static final double POINTS = 24 / 4.0;
         double earns() { return POINTS * (production + extra) * bonus * price; }
-        double wage() { return POINTS * production * pay * price; }
+        double wage() { return POINTS * production * pay * paid(); }
         double profit() { return earns() - wage(); }
         /** Production from training raises the pay. */
-        double trained(double n) { return POINTS * n * price * (bonus - pay); }
+        double trained(double n) { return POINTS * n * (price * bonus - pay * paid()); }
         /** Production from a trait does not. */
         double free(double n) { return POINTS * n * price * bonus; }
-        double percent(double pc) { return earns() * pc / 100; }
-        /** Happiness is 1% of output for each point, on top of the other bonuses. */
-        double happiness(double n) { return earns() * n / Math.max(50, 50 + happy); }
-        double cheaper(double n) { return POINTS * production * price * Math.min(n, pay); }
+        /** Percentages add up in the game, so each counts on the output without bonuses. */
+        double percent(double pc) { return POINTS * (production + extra) * price * pc / 100; }
+        /** Happiness is 1% of output for each point, between 0 and 100. */
+        double happiness(double n) { return percent(Math.max(0, Math.min(100, happy + n)) - happy); }
+        /** Production and happiness at once: the happiness counts on the new Production too. */
+        double both(double n, double h) { return free(n) + happiness(h) + POINTS * n * price * (Math.max(0, Math.min(100, happy + h)) - happy) / 100; }
+        /** A lower pay, which training cannot bring below 0.7 of the market. */
+        double cheaper(double n) {
+            double ask = has.contains("Modest") ? 0.85 : has.contains("Greedy") ? 1.2 : 1;
+            return pay / ask - n < 0.695 ? 0 : POINTS * production * paid() * n * ask;
+        }
     }
 
     static final int GOOD = 1, SOMETIMES = 2, MIXED = 3, BAD = 4;
@@ -54,30 +67,30 @@ final class Trainer {
         t.add(new Trait("Talks to Machines", GOOD, with ? 0 : m.engine * 24 * m.price, with ? "Only when working alone" : "Doubles the engine, alone only"));
         t.add(new Trait("Quick Study", GOOD, average(m, new OnDay() { public double at(int d) { return m.percent(Math.min(20, 2 * d) - Math.min(20, d)); } }), "Reaches the 20% for one good twice as fast"));
         t.add(new Trait("Veteran", GOOD, average(m, new OnDay() { public double at(int d) { return d >= 30 ? m.percent(20) : 0; } }), "+20% after 30 days in one factory"));
-        t.add(new Trait("Diamond in the Rough", GOOD, average(m, new OnDay() { public double at(int d) { return m.free(Math.min(4, d / 10)); } }), "+1 every 10 days in one factory, up to 4. Counted as Production"));
+        t.add(new Trait("Diamond in the Rough", GOOD, average(m, new OnDay() { public double at(int d) { return m.free(Math.min(4, d / 10)); } }), "+1 to one stat every 10 days in one factory, up to 4. Counted as Production"));
         t.add(new Trait("Late Bloomer", GOOD, average(m, new OnDay() { public double at(int d) { return m.free(Math.max(0, Math.min(6, (m.age + d - 40) / 10 * 2))); } }), "+2 for every 10 years past 40"));
         t.add(new Trait("Early Bloomer", GOOD, average(m, new OnDay() { public double at(int d) { int a = m.age + d; return m.free(a < 40 ? 6 : a < 50 ? 4 : a < 60 ? 2 : 0); } }), "+6 until 40, then less"));
         t.add(new Trait("Modest", GOOD, m.wage() * 0.15, "15% less pay"));
         t.add(new Trait("Stockpiler", GOOD, 0, "Only helps when storage is full"));
-        t.add(new Trait("Salvager", GOOD, 0, "Only helps when storage is full"));
+        t.add(new Trait("Salvager", GOOD, 0, "Finds toolboxes while storage is full"));
         t.add(new Trait("Lucky Charm", GOOD, 0, "+3 Luck to coworkers, not in coins"));
-        t.add(new Trait("Recruiter", GOOD, 0, "Better recruits every day, not in coins"));
-        t.add(new Trait("Trainer", GOOD, 0, "2 more sessions a day for coworkers, not in coins"));
+        t.add(new Trait("Recruiter", GOOD, 0, "One free scout a day, as if Management were 5 higher. Not in coins"));
+        t.add(new Trait("Trainer", GOOD, 0, "Coworkers can train twice a day, not in coins"));
         t.add(new Trait("Old Friends", SOMETIMES, with ? m.percent(15) : 0, "Beside their friend"));
         t.add(new Trait("Girl Power", SOMETIMES, m.percent(15 * Math.min(2, c)), "Women, for each female coworker"));
         t.add(new Trait("Band of Brothers", SOMETIMES, m.percent(15 * Math.min(2, c)), "Men, for each male coworker"));
-        t.add(new Trait("Specialist", SOMETIMES, m.free(3) + m.happiness(5), "While making their good"));
-        t.add(new Trait("Craftsman", SOMETIMES, m.free(m.raw ? -1 : 3), "+3 on manufactured goods, -1 on raw ones"));
-        t.add(new Trait("Laborer", SOMETIMES, m.free(m.raw ? 3 : -1), "+3 on raw goods, -1 on manufactured ones"));
-        t.add(new Trait("Patriot", SOMETIMES, m.free(2) + m.happiness(10), "In their homeland"));
+        t.add(new Trait("Specialist", SOMETIMES, m.both(3, 5), "While making their good"));
+        t.add(new Trait("Craftsman", MIXED, m.free(m.raw ? -1 : 3), "+3 on manufactured goods, -1 on raw ones"));
+        t.add(new Trait("Laborer", MIXED, m.free(m.raw ? 3 : -1), "+3 on raw goods, -1 on manufactured ones"));
+        t.add(new Trait("Patriot", SOMETIMES, m.both(2, 10), "In their homeland"));
         t.add(new Trait("Expat", SOMETIMES, m.free(2), "Working abroad"));
         t.add(new Trait("Statist", SOMETIMES, m.happiness(6), "With employee tax at 20% or more"));
         // The rest, with what each does as listed on sim.warera.app on 1 January 2027.
         t.add(new Trait("Handy", SOMETIMES, m.percent(40), "While holding a tool"));
         t.add(new Trait("Improviser", SOMETIMES, m.percent(25), "While holding no tool"));
         t.add(new Trait("Foreman", GOOD, c * m.happiness(9), "+9 happiness for each coworker, taken as similar workers"));
-        t.add(new Trait("Comic", MIXED, m.free(-1) + c * m.happiness(10), "-1 Production, but +10 happiness for each coworker"));
-        t.add(new Trait("Mentor", MIXED, m.free(-1) + c * m.free(2), "-1 Production, but +2 for each weaker coworker. Counted as if all are"));
+        t.add(new Trait("Comic", MIXED, with ? m.free(-1) + c * m.happiness(10) : 0, "-1 Production, but +10 happiness for each coworker"));
+        t.add(new Trait("Mentor", MIXED, with ? m.free(-1) + c * m.free(2) : 0, "-1 Production, but +2 for each weaker coworker. Counted as if all are"));
         t.add(new Trait("Nationalist", SOMETIMES, with ? m.happiness(10) : 0, "When at least half the coworkers share their nationality"));
         t.add(new Trait("Cosmopolitan", SOMETIMES, m.free(Math.min(4, 2 * c)), "+2 for each foreign nationality beside them, up to 4"));
         t.add(new Trait("Loner", GOOD, with ? 0 : m.percent(100) + m.happiness(5), with ? "Only when working alone" : "Doubles their work, alone only"));
@@ -86,11 +99,11 @@ final class Trainer {
         t.add(new Trait("Prima Donna", MIXED, with ? m.percent(20) : 0, "While paid more than every coworker, or else 10 less happiness"));
         t.add(new Trait("Sweethearts", SOMETIMES, with ? m.percent(20) : 0, "Beside their sweetheart. Comes only from an office romance"));
         t.add(new Trait("Jinx", BAD, 0, "-2 Luck for coworkers, not in coins"));
-        t.add(new Trait("Loyal", MIXED, 0, "Half the happiness losses"));
-        t.add(new Trait("Anchor", MIXED, 0, "Never quits, but -50% below 30 happiness"));
+        t.add(new Trait("Loyal", GOOD, 0, "Half the happiness losses"));
+        t.add(new Trait("Anchor", MIXED, m.happy < 30 ? m.percent(-50) : 0, "Never quits, but -50% below 30 happiness"));
         t.add(new Trait("Scavenger", MIXED, m.percent(-25), "Twice the toolboxes, which are not in coins"));
         t.add(new Trait("Gambler", MIXED, m.percent(-15), "+3 Luck, which is not in coins"));
-        t.add(new Trait("Xenophobe", BAD, with ? m.free(-2) + m.happiness(-5) : 0, "With a foreign coworker"));
+        t.add(new Trait("Xenophobe", BAD, with ? m.both(-2, -5) : 0, "With a foreign coworker"));
         t.add(new Trait("Bully", BAD, with ? m.free(2) + c * m.happiness(-10) : 0, "+2, but -10 happiness for coworkers, taken as similar workers"));
         t.add(new Trait("Envious", BAD, m.happiness(-5 * Math.min(2, c)), "For each better-paid coworker"));
         t.add(new Trait("Nemesis", BAD, with ? m.percent(-15) : 0, "Beside their nemesis"));
@@ -98,21 +111,48 @@ final class Trainer {
         t.add(new Trait("Misogynist", BAD, m.percent(-15 * Math.min(2, c)), "Men, for each female coworker"));
         t.add(new Trait("Claustrophobe", BAD, m.storage >= 3 ? 0 : m.percent(-20), "Until storage is level 3"));
         t.add(new Trait("Creature of Habit", BAD, 0, "-30% for 3 days after each move"));
-        t.add(new Trait("Burnout", BAD, average(m, new OnDay() { public double at(int d) { return m.free(-Math.min(3, d / 20)); } }), "-1 to all stats every 20 days, up to 3"));
+        t.add(new Trait("Burnout", BAD, average(m, new OnDay() { public double at(int d) { int n = Math.min(3, d / 20); return m.both(-n, -3 * n); } }), "-1 to all stats every 20 days, up to 3"));
         t.add(new Trait("Worn Out", BAD, average(m, new OnDay() { public double at(int d) { return m.free(-Math.max(0, Math.min(6, (m.age + d - 50) / 10 * 2))); } }), "-2 for every 10 years past 50"));
-        t.add(new Trait("Homesick", BAD, m.free(-2) + m.happiness(-10), "Working abroad"));
-        t.add(new Trait("Tax-shy", BAD, m.percent(-10), "-1% for each 1% of employee tax, shown for 10%"));
+        t.add(new Trait("Homesick", BAD, m.both(-2, -10), "Working abroad"));
+        t.add(new Trait("Tax-shy", BAD, m.percent(-10), "-1% for each 1% of employee tax, up to 30%. Shown for 10%"));
         t.add(new Trait("Greedy", BAD, -m.wage() * 0.2, "20% more pay"));
         t.add(new Trait("Climber", BAD, -average(m, new OnDay() { public double at(int d) { return POINTS_PAY(m) * 0.02 * (d / 7); } }), "Pay rises every week"));
         t.add(new Trait("Flight Risk", BAD, 0, "Quits below 50 happiness"));
+        for (java.util.Iterator<Trait> it = t.iterator(); it.hasNext();) { Trait x = it.next(); if (!m.has.contains(x.name) && clash(m.has, x.name) != null) it.remove(); } // the game never deals these
         Collections.sort(t, new Comparator<Trait>() { public int compare(Trait a, Trait b) { return Double.compare(b.worth, a.worth); } });
         return t;
     }
     private static double POINTS_PAY(Man m) { return Man.POINTS * m.production * m.price; }
 
+    /** Traits that nobody can have together. */
+    static final String[][] PAIRS = {{"Handy", "Improviser"}, {"Loner", "Sociable"}, {"Cosmopolitan", "Xenophobe"}, {"Comic", "Bully"}, {"Craftsman", "Laborer"}, {"Expat", "Homesick"}, {"Statist", "Tax-shy"},
+            {"Diamond in the Rough", "Burnout"}, {"Greedy", "Modest"}, {"Flight Risk", "Anchor"}, {"Lucky Charm", "Jinx"}, {"Scavenger", "Handy"}, {"Nationalist", "Cosmopolitan"}, {"Loyal", "Flight Risk"},
+            {"Late Bloomer", "Worn Out"}, {"Early Bloomer", "Late Bloomer"}, {"Veteran", "Burnout"}, {"Foreman", "Bully"}, {"Mentor", "Bully"}, {"Prima Donna", "Modest"}, {"Climber", "Modest"}, {"Envious", "Modest"},
+            {"Patriot", "Expat"}, {"Xenophobe", "Expat"}, {"Stockpiler", "Claustrophobe"}, {"Loner", "Comic"}, {"Loner", "Foreman"}, {"Loner", "Mentor"}, {"Loner", "Trainer"}, {"Loner", "Lucky Charm"},
+            {"Talks to Machines", "Sociable"}, {"Talks to Machines", "Comic"}, {"Talks to Machines", "Foreman"}, {"Talks to Machines", "Mentor"}, {"Talks to Machines", "Trainer"}, {"Talks to Machines", "Lucky Charm"}};
+    /** The trait someone has that excludes another, or null. */
+    static String clash(java.util.Collection<String> has, String name) {
+        for (String[] p : PAIRS) { if (p[0].equals(name) && has.contains(p[1])) return p[1]; if (p[1].equals(name) && has.contains(p[0])) return p[0]; }
+        return null;
+    }
+    /** How often each trait comes with a recruit. Those about one certain coworker are never dealt on a card. */
+    static final Object[][] OFTEN = {{"Handy", 5}, {"Improviser", 5}, {"Nationalist", 10}, {"Xenophobe", 10}, {"Cosmopolitan", 10}, {"Loner", 5}, {"Sociable", 10}, {"Comic", 10}, {"Mentor", 2}, {"Foreman", 5}, {"Rival", 5}, {"Prima Donna", 5}, {"Bully", 5}, {"Envious", 10},
+            {"Girl Power", 5}, {"Band of Brothers", 5}, {"Misandrist", 5}, {"Misogynist", 5}, {"Specialist", 10}, {"Craftsman", 10}, {"Laborer", 10}, {"Quick Study", 10}, {"Stockpiler", 10}, {"Talks to Machines", 5}, {"Claustrophobe", 5}, {"Early Bloomer", 5}, {"Veteran", 5},
+            {"Creature of Habit", 10}, {"Diamond in the Rough", 2}, {"Burnout", 2}, {"Late Bloomer", 5}, {"Worn Out", 10}, {"Patriot", 10}, {"Homesick", 10}, {"Expat", 10}, {"Tax-shy", 10}, {"Statist", 10}, {"Greedy", 10}, {"Modest", 10}, {"Climber", 10}, {"Loyal", 5}, {"Flight Risk", 10},
+            {"Anchor", 5}, {"Scavenger", 2}, {"Salvager", 5}, {"Gambler", 10}, {"Lucky Charm", 5}, {"Jinx", 10}, {"Recruiter", 2}, {"Trainer", 5}};
+    private static boolean personal(String n) { return n.equals("Old Friends") || n.equals("Sweethearts") || n.equals("Nemesis"); }
+
     static final String[] TIERS = {"Common", "Uncommon", "Rare", "Epic", "Legendary"};
-    /** Chance of each tier, without the tilt from Management and Luck. */
-    static final double[] ODDS = {0.55, 0.25, 0.13, 0.05, 0.02};
+    /** Chance of each tier. Management and the employee's Luck move some from common to the others, as the game shows it. */
+    static double[] odds(double manage, double luck) {
+        double[] o = {55, 25, 13, 5, 2}, m = {0, 1, 0.6, 0.3, 0.1}, l = {0, 0.5, 0.3, 0.15, 0.05};
+        double moved = 0, all = 0;
+        for (int i = 1; i < 5; i++) { double v = m[i] * Math.max(0, manage) + l[i] * Math.max(0, luck); o[i] += v; moved += v; }
+        o[0] = Math.max(0, o[0] - moved);
+        for (double v : o) all += v;
+        for (int i = 0; i < 5; i++) o[i] /= all;
+        return o;
+    }
 
     static final class Card {
         final String name, note; final double worth;
@@ -127,7 +167,19 @@ final class Trainer {
         m.production = e.optDouble("p", 4); m.extra = e.optDouble("x", 0); m.bonus = 1 + e.optDouble("b", 0) / 100; m.pay = e.optDouble("w", 1); m.happy = e.optDouble("h", 50);
         m.luck = e.optInt("l", 1); m.age = age(e, System.currentTimeMillis()); m.left = e.optInt("s", 0); m.coworkers = coworkers;
         m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
+        org.json.JSONArray t = e.optJSONArray("t");
+        for (int i = 0; t != null && i < t.length(); i++) m.has.add(t.optString(i));
+        if (e.has("q")) { // the 20% for one good goes on growing after they were saved, a percent a day
+            m.spec = specNow(e, System.currentTimeMillis());
+            m.bonus += (m.spec - e.optInt("q")) / 100.0;
+        }
         return m;
+    }
+    static int specNow(org.json.JSONObject e, long now) {
+        org.json.JSONArray t = e.optJSONArray("t");
+        int step = 1;
+        for (int i = 0; t != null && i < t.length(); i++) if (t.optString(i).equals("Quick Study")) step = 2;
+        return (int) Math.min(20, e.optInt("q") + step * Math.max(0, (now - e.optLong("u", now)) / Core.DAY));
     }
     /** What one of the saved numbers may be, so that a file from elsewhere cannot break anything. */
     static org.json.JSONObject clean(org.json.JSONObject e) throws org.json.JSONException {
@@ -135,7 +187,7 @@ final class Trainer {
         String n = e.optString("n").trim(), f = e.optString("f");
         if (n.isEmpty() || n.length() > 60 || f.length() > 80) return null;
         o.put("n", n).put("f", f);
-        for (Object[] k : new Object[][]{{"p", 0, 60}, {"x", -20, 40}, {"b", -90, 400}, {"w", 0, 5}, {"h", 0, 200}, {"l", 0, 40}, {"a", 15, 120}, {"s", 0, 30}, {"m", 0, 40}, {"o", 0, 40}}) {
+        for (Object[] k : new Object[][]{{"p", 0, 60}, {"x", -20, 40}, {"b", -90, 400}, {"w", 0, 5}, {"h", 0, 200}, {"l", 0, 40}, {"a", 15, 120}, {"s", 0, 30}, {"m", 0, 40}, {"o", 0, 40}, {"g", 0, 200}, {"q", 0, 20}}) {
             double v = e.optDouble((String) k[0], Double.NaN);
             if (!Double.isNaN(v)) o.put((String) k[0], Math.max((Integer) k[1], Math.min((Integer) k[2], v)));
         }
@@ -195,11 +247,31 @@ final class Trainer {
             for (String k : known) if (rest.contains(" " + k.toUpperCase(java.util.Locale.ENGLISH) + " ")) t.put(k);
             org.json.JSONObject o = new org.json.JSONObject().put("f", firm).put("shown", Integer.parseInt(m.group(1))).put("h", Integer.parseInt(m.group(2))).put("b", Double.parseDouble(m.group(3).replace("+", "")))
                     .put("pf", Double.parseDouble(m.group(4).replace("+", ""))).put("o", Integer.parseInt(m.group(5))).put("m", Integer.parseInt(m.group(6))).put("t", t);
+            java.util.regex.Matcher tool = TOOL.matcher(rest);
+            o.put("g", tool.find() ? Integer.parseInt(tool.group(1)) : 0);
             if (out.size() > 0 || cut > 0) if (!name.isEmpty() && name.length() <= 40 && name.matches("[^0-9/+%]+")) o.put("n", name);
             if (!firm.isEmpty()) out.add(o);
             from = m.end();
         }
         return out;
+    }
+    private static final java.util.regex.Pattern TOOL = java.util.regex.Pattern.compile("TOOL ?[+]([0-9]+) ?%");
+    /**
+     * Days counted towards the 20% for their good: what is left of the whole bonus after the employer's part, happiness, the
+     * tool and the traits. -1 if it does not add up. Some traits work only at times, so they are tried both ways.
+     */
+    static int spec(double bonus, double happy, double tool, java.util.Collection<String> has, int coworkers, double company) {
+        double v = bonus - company - (happy - 50) - tool;
+        if (has.contains("Handy") && tool > 0) v -= 40;
+        if (has.contains("Improviser") && tool <= 0) v -= 25;
+        if (has.contains("Sociable")) v -= 25 * Math.min(2, coworkers);
+        if (has.contains("Loner") && coworkers == 0) v -= 100;
+        if (has.contains("Scavenger")) v += 25;
+        if (has.contains("Gambler")) v += 15;
+        double[] maybe = has.contains("Prima Donna") || has.contains("Veteran") || has.contains("Sweethearts") ? new double[]{0, 20} : has.contains("Old Friends") || has.contains("Girl Power") || has.contains("Band of Brothers") ? new double[]{0, 15, 30}
+                : has.contains("Misandrist") || has.contains("Misogynist") || has.contains("Nemesis") ? new double[]{0, -15, -30} : has.contains("Claustrophobe") ? new double[]{-20, 0} : new double[]{0};
+        for (double off : maybe) if (v - off > -1.5 && v - off < 21.5) return (int) Math.max(0, Math.min(20, Math.floor(v - off + 1e-6)));
+        return -1;
     }
     private static final java.util.regex.Pattern HEAD = java.util.regex.Pattern.compile(" ?[0-9] ?/ ?[0-9] ?([-+][0-9.]+)?");
 
@@ -223,7 +295,9 @@ final class Trainer {
      * The player's list after a copy: {list, kept, added: [names], gone: [names]}. Those recognised keep what the page does not
      * show, their name, age and luck. prices: coins for a unit of work by factory. raw: factories that make a raw good.
      */
-    static org.json.JSONObject merged(org.json.JSONArray old, List<org.json.JSONObject> read, java.util.Map<String, Double> prices, java.util.Set<String> raw, long now) throws org.json.JSONException {
+    static org.json.JSONObject merged(org.json.JSONArray old, List<org.json.JSONObject> read, java.util.Map<String, Double> prices, java.util.Set<String> raw, long now) throws org.json.JSONException { return merged(old, read, prices, raw, 0, 10, now); }
+    /** market: coins a unit of work is paid on average, or 0. company: percent the employer adds to everybody's output. */
+    static org.json.JSONObject merged(org.json.JSONArray old, List<org.json.JSONObject> read, java.util.Map<String, Double> prices, java.util.Set<String> raw, double market, double company, long now) throws org.json.JSONException {
         org.json.JSONObject[] who = new org.json.JSONObject[read.size()];
         boolean[] used = new boolean[old.length()];
         while (true) { // the surest pair first
@@ -251,20 +325,33 @@ final class Trainer {
             boolean r = raw.contains(f);
             double extra = adds(t, age, r) + (w == null ? 0 : w.optDouble("x") - adds(w.optJSONArray("t"), w.optInt("a", 30), r));
             double p = Math.max(0, shown - extra), work = Man.POINTS * shown * (1 + q.getDouble("b") / 100);
-            double price = prices.containsKey(f) ? prices.get(f) : 0, pay = p > 0 && price > 0 ? (work * price - q.getDouble("pf")) / (Man.POINTS * p * price) : -1;
+            double price = prices.containsKey(f) ? prices.get(f) : 0, pay = p > 0 && price > 0 ? (work * price - q.getDouble("pf")) / (Man.POINTS * p * (market > 0 ? market : price)) : -1;
             e.put("n", n).put("f", f).put("p", p).put("x", shown - p).put("b", q.getDouble("b")).put("h", q.getInt("h")).put("t", t).put("a", age).put("u", now)
                     .put("l", w == null ? 3 : w.optInt("l", 3)).put("s", Math.max(0, q.getInt("m") - q.getInt("o"))).put("m", q.getInt("m")).put("o", q.getInt("o"))
                     .put("w", Math.round((pay > 0 && pay < 3 ? pay : w == null ? 1 : w.optDouble("w", 1)) * 1000) / 1000.0);
+            e.put("g", q.optInt("g"));
+            java.util.Set<String> has = new java.util.HashSet<String>();
+            for (int k = 0; k < t.length(); k++) has.add(t.getString(k));
+            int beside = -1;
+            for (org.json.JSONObject x : read) if (x.getString("f").equals(f)) beside++;
+            int spec = spec(q.getDouble("b"), q.getInt("h"), q.optInt("g"), has, beside, company);
+            if (spec >= 0) e.put("q", spec);
             out.put(clean(e));
         }
         for (int j = 0; j < used.length; j++) if (!used[j]) gone.put(old.getJSONObject(j).getString("n"));
         return new org.json.JSONObject().put("list", out).put("kept", kept).put("added", added).put("gone", gone);
     }
 
-    /** Average worth of the traits a card could teach, at half for those that need a condition. */
-    static double usualTrait(List<Trait> all) {
+    /** Average worth of the good traits a card could teach, at half for those that need a condition. */
+    static double usualTrait(Man m, List<Trait> all) {
         double s = 0; int n = 0;
-        for (Trait t : all) if (t.kind == GOOD || t.kind == SOMETIMES) { s += t.kind == GOOD ? t.worth : t.worth / 2; n++; }
+        for (Trait t : all) if ((t.kind == GOOD || t.kind == SOMETIMES) && !personal(t.name) && !m.has.contains(t.name)) { s += t.kind == GOOD ? t.worth : t.worth / 2; n++; }
+        return n == 0 ? 0 : s / n;
+    }
+    /** The same for the bad ones. */
+    static double usualFlaw(Man m, List<Trait> all) {
+        double s = 0; int n = 0;
+        for (Trait t : all) if (t.kind == BAD && !personal(t.name) && !m.has.contains(t.name)) { s += Math.min(0, t.worth); n++; }
         return n == 0 ? 0 : s / n;
     }
 
@@ -273,7 +360,7 @@ final class Trainer {
         double[] w;
         if (tier == 0) w = new double[]{m.trained(1), m.cheaper(0.05), m.trained(3) - session, 0, longShot(m), 0, 0};
         else if (tier == 1) w = new double[]{m.trained(2), m.cheaper(0.1), 0, m.trained(3) + flaw, m.trained(1), m.cheaper(0.15)};
-        else if (tier == 2) w = new double[]{m.cheaper(0.2), m.trained(2) / 3, 0};
+        else if (tier == 2) w = new double[]{m.cheaper(0.2), wild(m, trait, flaw), 0};
         else if (tier == 3) w = new double[]{m.trained(3), trait, 0};
         else w = new double[]{m.trained(4), 2 * trait, 0};
         double s = 0; int n = 0;
@@ -283,27 +370,29 @@ final class Trainer {
     /** What one more training session is worth on average, from a given tier up. */
     static double session(Man m, int from) {
         List<Trait> traits = traits(m);
-        double trait = usualTrait(traits), flaw = 0, each = 0, out = 0;
-        int n = 0;
-        for (Trait t : traits) if (t.kind == BAD) { flaw += Math.min(0, t.worth); n++; }
+        double trait = usualTrait(m, traits), flaw = usualFlaw(m, traits), each = 0, out = 0;
+        double[] odds = odds(m.manage, m.luck);
         // Cram uses up a session, so the worth of a session depends on itself: it settles within a few rounds.
         for (int round = 0; round < 6; round++) {
             double s = 0, all = 0, whole = 0;
             for (int i = 0; i < 5; i++) {
-                double w = ODDS[i] * hand(m, i, trait, flaw / n, each);
+                double w = odds[i] * hand(m, i, trait, flaw, each);
                 whole += w;
-                if (i >= from) { s += w; all += ODDS[i]; }
+                if (i >= from) { s += w; all += odds[i]; }
             }
             each = whole; out = s / all;
         }
         return out;
     }
+    /** +2 to one of three stats, and a trait that is bad 3 times in 10. */
+    private static double wild(Man m, double trait, double flaw) { return m.trained(2) / 3 + 0.7 * trait + 0.3 * flaw; }
     private static double longShot(Man m) { return m.trained(3) * Math.min(40, 30 + m.luck) / 100; }
 
     /** The cards of a tier, best first. good and bad are the worth of the traits named on the cards. */
     static List<Card> cards(Man m, int tier, double good, int goods, double bad, int bads) {
         List<Card> c = new ArrayList<Card>();
         double s = session(m, 0);
+        List<Trait> all = traits(m);
         String more = "More sessions, at about " + String.format(java.util.Locale.ENGLISH, "%.2f", s) + " each. Each also costs 10 energy";
         if (tier == 0) {
             c.add(new Card("Drill +1", m.trained(1), "On Production"));
@@ -325,7 +414,7 @@ final class Trainer {
         } else if (tier == 2) {
             c.add(new Card("Negotiation -0.2", m.cheaper(0.2), "Lower pay"));
             c.add(new Card("Rehab", -bad, bads == 0 ? "Tap the bad trait below" : "Without the bad trait you chose", bads == 0));
-            c.add(new Card("Wild card", m.trained(2) / 3, "+2 to a random stat, and a trait that may be bad"));
+            c.add(new Card("Wild card", wild(m, usualTrait(m, all), usualFlaw(m, all)), "+2 to a random stat and a random trait, bad 3 times in 10"));
             c.add(new Card("Second wind +2", 2 * s, more));
         } else if (tier == 3) {
             c.add(new Card("Intensive drill +3", m.trained(3), "On Production"));
@@ -339,5 +428,77 @@ final class Trainer {
         }
         Collections.sort(c, new Comparator<Card>() { public int compare(Card a, Card b) { return a.needs != b.needs ? (a.needs ? 1 : -1) : Double.compare(b.worth, a.worth); } });
         return c;
+    }
+
+    // ---- keep or replace ----
+    /** Coins a day somebody brings from now until they retire, on average, with the sessions left and the energy those cost. */
+    static double future(Man m, org.json.JSONArray t, double energy) {
+        int n = m.days();
+        double s = 0, start = adds(t, m.age, m.raw);
+        int step = m.has.contains("Quick Study") ? 2 : 1, room = m.spec < 0 ? 0 : 20 - m.spec;
+        Man later = copy(m);
+        later.bonus += Math.min(room, n * step) / 100.0 * 0.7;
+        double one = m.left > 0 ? Math.max(0, session(later, 0)) : 0;
+        for (int d = 0; d < n; d++)
+            s += Man.POINTS * (m.production + m.extra + adds(t, m.age + d, m.raw) - start) * m.price * (m.bonus + Math.min(room, d * step) / 100.0) - m.wage() + one * Math.min(m.left, d);
+        return s / n - 10 * energy * m.left / n;
+    }
+    private static Man copy(Man m) {
+        Man o = new Man();
+        o.production = m.production; o.extra = m.extra; o.bonus = m.bonus; o.pay = m.pay; o.happy = m.happy; o.luck = m.luck; o.age = m.age; o.coworkers = m.coworkers; o.left = m.left;
+        o.price = m.price; o.market = m.market; o.raw = m.raw; o.engine = m.engine; o.storage = m.storage; o.manage = m.manage; o.spec = m.spec; o.has.addAll(m.has);
+        return o;
+    }
+    /** Numbers that look random but are the same each time, so a verdict does not change by itself. */
+    private static final class Dice { long x = 20270101; double next() { x = x * 16807 % 2147483647L; return x / 2147483647.0; } int of(int lo, int hi) { return lo + (int) (next() * (hi - lo + 1)); } }
+
+    /**
+     * What recruits would bring a day over their whole career, lowest first. Each is the best of a hand of three, as the game
+     * deals them, trained to the end. where says which factory; company is the percent the employer adds to all output.
+     */
+    static double[] recruits(Man where, double company, double energy, int hands) {
+        int[][] points = {{5, 6}, {7, 8}, {10, 11}, {13, 14}, {16, 17}}, potential = {{5, 8}, {5, 9}, {5, 9}, {6, 9}, {6, 10}};
+        double[] odds = odds(where.manage, 0), out = new double[hands];
+        Dice dice = new Dice();
+        for (int h = 0; h < hands; h++) {
+            double best = -1e9;
+            for (int c = 0; c < 3; c++) {
+                double r = dice.next();
+                int tier = 0;
+                while (tier < 4 && r >= odds[tier]) r -= odds[tier++];
+                int[] stat = {1, 1, 1}; // Production, Luck, Responsibility
+                for (int left = dice.of(points[tier][0], points[tier][1]) - 3; left > 0; left--) stat[dice.of(0, 2)]++;
+                Man m = copy(where);
+                m.has.clear(); m.extra = 0; m.spec = 0;
+                m.production = stat[0]; m.luck = stat[1]; m.happy = Math.min(100, 50 + 3 * stat[2]); m.age = dice.of(18, 45); m.left = dice.of(potential[tier][0], potential[tier][1]);
+                m.pay = 0.7 + 0.6 * dice.next(); m.bonus = 1 + (company + m.happy - 50) / 100;
+                best = Math.max(best, career(m, trait(dice, tier < 2), energy));
+            }
+            out[h] = best;
+        }
+        java.util.Arrays.sort(out);
+        return out;
+    }
+    private static String trait(Dice dice, boolean bad) {
+        String none = dice.next() < 0.5 ? "Girl Power Misandrist" : "Band of Brothers Misogynist"; // for the other sex only
+        double sum = 0;
+        for (Object[] o : OFTEN) if (!none.contains((String) o[0]) && (bad || !flawed((String) o[0]))) sum += (Integer) o[1];
+        double r = dice.next() * sum;
+        for (Object[] o : OFTEN) if (!none.contains((String) o[0]) && (bad || !flawed((String) o[0]))) { r -= (Integer) o[1]; if (r < 0) return (String) o[0]; }
+        return "Loyal";
+    }
+    private static final List<Trait> NAMES = traits(new Man());
+    private static boolean flawed(String name) { for (Trait t : NAMES) if (t.name.equals(name)) return t.kind == BAD; return false; }
+    /** One recruit from the first day to the last. */
+    private static double career(Man m, String trait, double energy) {
+        int n = m.days(), step = trait.equals("Quick Study") ? 2 : 1;
+        Man grown = copy(m);
+        grown.bonus += 0.17;
+        double worth = 0;
+        for (Trait t : traits(grown)) if (t.name.equals(trait)) worth = t.kind == SOMETIMES ? t.worth / 2 : t.worth;
+        grown.has.add(trait);
+        double one = Math.max(0, session(grown, 0)), s = 0;
+        for (int d = 0; d < n; d++) s += Man.POINTS * m.production * (m.price * (m.bonus + Math.min(20, d * step) / 100.0) - m.pay * m.paid()) + one * Math.min(m.left, d);
+        return s / n + worth - 10 * energy * (m.left + 1) / n; // hiring is counted like one session
     }
 }

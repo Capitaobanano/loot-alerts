@@ -1,5 +1,13 @@
 # Changes
 
+## 5.6.20 (1 January 2027)
+
+- New in Staff: **Keep or replace**. For each employee it compares what they bring from now until they retire with the best of a hand of three recruits, trained to the end, and says Keep, Below average or Replace.
+- The Trainer was checked trait by trait against the rules of sim.warera.app. Fixed: traits in percent and happiness were worth too much, because the game adds all percentages together. Happiness stops at 0 and 100, and pay cannot be trained below 0.7.
+- Traits that cannot go together are no longer shown for an employee, and the ones they have are marked.
+- Cards now count your Management and the employee's Luck, which make good cards more likely.
+- Wages are now counted at the market's rate instead of the factory's own, and the 20% for one good goes on growing after you paste. Paste your employees again to get both.
+
 ## 5.6.19 (1 January 2027)
 
 - Prizes you hold now show what each one cost in ammo and gear wear, what it leaves you if you keep it, and the total cost on top.

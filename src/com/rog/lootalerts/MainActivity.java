@@ -800,7 +800,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
         else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderPriceAlerts(p); renderGoods(p); }
-        else if (current == STAFF) { renderStaff(p); renderTrainer(p); }
+        else if (current == STAFF) { renderStaff(p); renderKeep(p); renderTrainer(p); }
         else renderSettings(p);
     }
 
@@ -2467,6 +2467,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         final java.util.Map<String, Integer> where = new java.util.HashMap<String, Integer>(), count = new java.util.HashMap<String, Integer>();
         for (int i = 0; i < mine.length(); i++) where.put(mine.optJSONObject(i).optString("name"), i);
         for (int i = 0; i < a.length(); i++) { String f = a.optJSONObject(i).optString("f"); count.put(f, (count.containsKey(f) ? count.get(f) : 0) + 1); }
+        Core.Player me = Scanner.player(p);
+        double market = market(by.values());
         final java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>(); // {employee, profit, worth of a session, sessions, place in the list}
         double sum = 0; int left = 0, lost = 0;
         for (int i = 0; i < a.length(); i++) {
@@ -2475,7 +2477,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             Core.Factory f = at == null ? null : Core.Factory.parse(mine.optJSONObject(at), 0);
             Core.Good g = f == null ? null : by.get(f.item);
             if (g == null) { rows.add(new Object[]{e, Double.NaN, 0.0, e.optInt("s"), i}); left += e.optInt("s"); lost++; continue; }
-            Trainer.Man m = Trainer.man(e, f, g, count.get(e.optString("f")) - 1);
+            Trainer.Man m = fit(Trainer.man(e, f, g, count.get(e.optString("f")) - 1), me, market);
             double one = m.left > 0 ? Trainer.session(m, 0) : 0;
             sum += m.profit(); left += m.left;
             rows.add(new Object[]{e, m.profit(), one, m.left, i});
@@ -2504,11 +2506,83 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (lost > 0) note(staffBox, lost + (lost == 1 ? " employee works" : " employees work") + " in a factory the app does not know, or its prices are still loading.", GOLD);
         note(staffBox, "Those who gain most from a session come first. Tap one to open them in the Trainer. The app cannot read employees from the game, so paste them again after a training.", DIM);
     }
+    /** What a unit of work is paid on average: about what the middle raw good earns. The game's own figure is not public. */
+    private static double market(java.util.Collection<Core.Good> goods) {
+        java.util.List<Double> raw = new java.util.ArrayList<Double>();
+        for (Core.Good g : goods) if (g.raw && g.perWork() > 0) raw.add(g.perWork());
+        java.util.Collections.sort(raw);
+        return raw.isEmpty() ? 0 : raw.get(raw.size() / 2);
+    }
+    private static Trainer.Man fit(Trainer.Man m, Core.Player me, double market) { m.market = market; m.manage = me == null ? 0 : me.manage; return m; }
+    /** Percent that Management adds to everybody's output. */
+    private static double company(Core.Player me) { return 2 * (1 + (me == null ? 0 : me.manage)); }
+
+    private static final java.util.Map<String, double[]> RECRUITS = new java.util.HashMap<String, double[]>();
+    /** Whether each employee brings more from now on than the best of three recruits would over a career. */
+    private void renderKeep(SharedPreferences p) {
+        keepBox.removeAllViews();
+        JSONArray a = staff(p), mine = Scanner.list(p, "factories");
+        java.util.Map<String, Core.Good> by = new java.util.HashMap<String, Core.Good>();
+        for (Core.Good g : allGoods(p)) by.put(g.code, g);
+        Core.Player me = Scanner.player(p);
+        if (a.length() == 0 || mine.length() == 0 || by.isEmpty() || me == null) { note(keepBox, a.length() == 0 ? "Paste your employees first." : "This needs your factories and prices, which are still loading.", DIM); return; }
+        java.util.Map<String, Integer> where = new java.util.HashMap<String, Integer>(), count = new java.util.HashMap<String, Integer>();
+        for (int i = 0; i < mine.length(); i++) where.put(mine.optJSONObject(i).optString("name"), i);
+        for (int i = 0; i < a.length(); i++) { String f = a.optJSONObject(i).optString("f"); count.put(f, (count.containsKey(f) ? count.get(f) : 0) + 1); }
+        double market = market(by.values()), best = 0;
+        for (int i = 0; i < mine.length(); i++) { Core.Good g = by.get(mine.optJSONObject(i).optString("itemCode")); if (g != null) best = Math.max(best, g.perWork()); }
+        double energy = me.work * best / 10; // coins that 10 energy of one's own work would bring, for each energy
+        java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>(); // {name, factory, from now on, a recruit, share of hands that are better}
+        if (RECRUITS.size() > 60) RECRUITS.clear();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject e = a.optJSONObject(i);
+            Integer at = where.get(e.optString("f"));
+            Core.Factory f = at == null ? null : Core.Factory.parse(mine.optJSONObject(at), 0);
+            Core.Good g = f == null ? null : by.get(f.item);
+            if (g == null) continue;
+            int beside = count.get(e.optString("f")) - 1;
+            Trainer.Man m = fit(Trainer.man(e, f, g, beside), me, market), shape = fit(new Trainer.Man(), me, market);
+            shape.price = g.perWork(); shape.raw = g.raw; shape.engine = f.engine; shape.storage = f.storage; shape.coworkers = beside;
+            String key = f.item + "/" + Math.round(shape.price * 2000) + "/" + Math.round(market * 2000) + "/" + me.manage + "/" + Math.round(energy * 50) + "/" + beside + "/" + f.engine + "/" + f.storage;
+            double[] hands = RECRUITS.get(key);
+            if (hands == null) { hands = Trainer.recruits(shape, company(me), energy, 200); RECRUITS.put(key, hands); }
+            double now = Trainer.future(m, e.optJSONArray("t"), energy), sum = 0;
+            int better = 0;
+            for (double v : hands) { sum += v; if (v > now) better++; }
+            rows.add(new Object[]{e.optString("n"), e.optString("f"), now, sum / hands.length, better / (double) hands.length});
+        }
+        java.util.Collections.sort(rows, new java.util.Comparator<Object[]>() { public int compare(Object[] x, Object[] y) { int k = Double.compare((Double) y[4], (Double) x[4]); return k != 0 ? k : Double.compare((Double) x[2] - (Double) x[3], (Double) y[2] - (Double) y[3]); } });
+        int out = 0, low = 0;
+        for (Object[] x : rows) { if ((Double) x[4] >= 0.9) out++; else if ((Double) x[4] > 0.5) low++; }
+        LinearLayout top = across();
+        fact(top, "Replace", String.valueOf(out), out > 0 ? RED : GREEN);
+        fact(top, "Below average", String.valueOf(low), low > 0 ? GOLD : GREEN);
+        fact(top, "Keep", String.valueOf(rows.size() - out - low), GREEN);
+        keepBox.addView(top, below(6));
+        for (Object[] x : rows) {
+            line(keepBox, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(48));
+            LinearLayout l = column();
+            l.addView(label((String) x[0], 14, TEXT));
+            l.addView(text(x[1] + ". Brings " + two((Double) x[2]) + " a day from now on, a recruit " + two((Double) x[3]), 12, DIM));
+            r.addView(l, share(1));
+            double s = (Double) x[4];
+            two(r, s >= 0.9 ? "Replace" : s > 0.5 ? "Below average" : "Keep", Math.round(s * 100) + "% of hands better", 124, s >= 0.9 ? RED : s > 0.5 ? GOLD : GREEN);
+            keepBox.addView(r);
+        }
+        note(keepBox, "Replace: at least 9 in 10 hands of three hold somebody who brings more over a whole career. Below average: more than half do, so replace only for a candidate you really like.", DIM);
+        note(keepBox, "Counted for both: every training session left, the energy it costs at what your own work earns, age, and the 20% for one good that grows over 20 days. Recruits are dealt as the game does with your Management, and hiring is counted like one session.", DIM);
+        note(keepBox, "Not counted: coworkers are unhappy for a while after somebody is fired. Estimates, so look at the candidates before you let anyone go.", DIM);
+    }
+    private LinearLayout keepBox;
+
     private void load(SharedPreferences p, JSONObject e, java.util.Map<String, Integer> where) {
         SharedPreferences.Editor d = p.edit().putString("trWho", e.optString("n"));
         String[][] k = {{"trProd", "p"}, {"trBonus", "b"}, {"trPay", "w"}, {"trHappy", "h"}, {"trLuck", "l"}, {"trAge", "a"}, {"trLeft", "s"}, {"trFree", "x"}};
         d.putFloat("trAge", Trainer.age(e, System.currentTimeMillis()));
         for (String[] s : k) if (s[1].equals("a")) continue; else if (e.has(s[1])) d.putFloat(s[0], (float) e.optDouble(s[1])); else if (s[0].equals("trFree")) d.putFloat(s[0], 0);
+        if (e.has("q")) d.putFloat("trBonus", (float) e.optDouble("b") + Trainer.specNow(e, System.currentTimeMillis()) - e.optInt("q"));
         int with = -1;
         JSONArray a = staff(p);
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("f").equals(e.optString("f"))) with++;
@@ -2542,7 +2616,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                         float[] usual = {4, 0, 1, 50, 1, 30, 4, 0};
                         for (int i = 0; i < k.length; i++) e.put(k[i][1], Math.round(p.getFloat(k[i][0], usual[i]) * 1000) / 1000.0);
                         e.put("u", System.currentTimeMillis());
-                        for (int i = 0; i < a.length(); i++) if ((a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) && a.getJSONObject(i).has("m")) { int most = a.getJSONObject(i).optInt("m"); e.put("m", most).put("o", Math.max(0, most - e.optInt("s"))); }
+                        for (int i = 0; i < a.length(); i++) if ((a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) && a.getJSONObject(i).has("m")) { int most = a.getJSONObject(i).optInt("m"); e.put("m", most).put("o", Math.max(0, most - e.optInt("s"))); if (a.getJSONObject(i).has("q")) e.put("q", Trainer.specNow(a.getJSONObject(i), System.currentTimeMillis())); }
                         boolean there = false;
                         for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").startsWith("New at ") && a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) { out.put(Trainer.clean(e.put("t", a.getJSONObject(i).optJSONArray("t")))); there = true; } else out.put(a.get(i));
                         if (!there) out.put(Trainer.clean(e));
@@ -2576,7 +2650,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         try {
             java.util.List<JSONObject> read = Trainer.pasted(text, firms);
             if (read.isEmpty()) { new Ask(this).setTitle("No employees found").setMessage("Open the simulator, load your name, and go to Economy, Workforce. Then select all the text on that page, copy it, and come back here.").setPositiveButton("OK", null).show(); return; }
-            final JSONObject got = Trainer.merged(staff(p), read, prices, raw, System.currentTimeMillis());
+            final JSONObject got = Trainer.merged(staff(p), read, prices, raw, market(by.values()), company(Scanner.player(p)), System.currentTimeMillis());
             StringBuilder s = new StringBuilder("Found " + read.size() + (read.size() == 1 ? " employee. " : " employees. "));
             s.append(got.optInt("kept")).append(" recognised from your list.");
             JSONArray added = got.getJSONArray("added"), gone = got.getJSONArray("gone");
@@ -2612,6 +2686,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         people.addView(two, below(6));
         note(people, "Load your name there and open Economy, Workforce. Select all the text, copy it, and tap Paste employees here.", DIM);
         people.addView(staffBox);
+        keepBox = column();
+        panel(pages[STAFF], "Keep or replace", RED).addView(keepBox);
         LinearLayout box = panel(pages[STAFF], "Trainer", PURPLE);
         trainPanel = box;
         note(box, "Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.", DIM);
@@ -2648,6 +2724,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         m.production = p.getFloat("trProd", 4); m.bonus = 1 + p.getFloat("trBonus", 0) / 100; m.pay = p.getFloat("trPay", 1); m.happy = p.getFloat("trHappy", 50);
         m.luck = (int) p.getFloat("trLuck", 1); m.age = (int) p.getFloat("trAge", 30); m.coworkers = (int) p.getFloat("trWith", 0); m.left = (int) p.getFloat("trLeft", 4);
         m.extra = p.getFloat("trFree", 0); m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
+        fit(m, Scanner.player(p), market(by.values()));
+        JSONArray known = staff(p);
+        for (int i = 0; i < known.length(); i++) if (known.optJSONObject(i).optString("n").equals(p.getString("trWho", ""))) { JSONArray t = known.optJSONObject(i).optJSONArray("t"); for (int j = 0; t != null && j < t.length(); j++) m.has.add(t.optString(j)); }
         note(trainBox, "Earns " + two(m.earns()) + " and costs " + two(m.wage()) + ", so " + two(m.profit()) + " a day for you.", m.profit() < 0 ? RED : TEXT);
 
         java.util.List<Trainer.Trait> traits = Trainer.traits(m);
@@ -2669,7 +2748,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         note(trainBox, "Coins a day, compared with no card. Pick the highest one in your hand.", DIM);
 
         trainBox.addView(label("Traits, best first", 14, GOLD), below(12));
-        note(trainBox, "Tap the traits named on your cards.", DIM);
+        note(trainBox, "Tap the traits named on your cards." + (m.has.isEmpty() ? "" : " Traits that cannot go with theirs are left out."), DIM);
         boolean all = opened.contains("all traits");
         int n = 0;
         for (final Trainer.Trait t : traits) {
@@ -2680,7 +2759,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             LinearLayout r = across();
             r.setMinimumHeight(dp(48));
             LinearLayout l = column();
-            l.addView(label(t.name + (on ? " (chosen)" : ""), 14, on ? GOLD : t.kind == Trainer.GOOD ? GREEN : t.kind == Trainer.BAD ? RED : t.kind == Trainer.MIXED ? BLUE : TEXT));
+            l.addView(label(t.name + (on ? " (chosen)" : m.has.contains(t.name) ? " (has it)" : ""), 14, on ? GOLD : t.kind == Trainer.GOOD ? GREEN : t.kind == Trainer.BAD ? RED : t.kind == Trainer.MIXED ? BLUE : TEXT));
             l.addView(text(t.note + ".", 12, DIM));
             r.addView(l, share(1));
             cell(number(plus(t.worth), 14, t.worth > 0.005 ? GREEN : t.worth < -0.005 ? RED : DIM), r, 72);
