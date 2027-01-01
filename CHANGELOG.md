@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.10 (1 January 2027)
+
+- Fixed: the cookie card of 5.6.9 came far too early, because its time in use was saved in the same place as the data used today. That also made the data figure in Settings wrong for a day.
+
 ## 5.6.9 (1 January 2027)
 
 - After 30 minutes of use in total, a small card asks once if you want to buy the dev a cookie, a tip of in-game coins on the app's article. Either button closes it for good. It does not appear while a good snipe is about to close, or if you use an API key and already gave a tip. Tips stay optional and unlock nothing.

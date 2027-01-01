@@ -5172,7 +5172,7 @@ Worker.open$2(this,this);
 }
 use$0(){let p=Scanner.prefs$1(this);
 let now=$L.System.currentTimeMillis$0();
-if(((this._since>0)&&!p.contains$1("cookie"))){p.edit$0().putLong$2("used",Core.used$3(p.getLong$2("used",0),this._since,now)).apply$0();
+if(((this._since>0)&&!p.contains$1("cookie"))){p.edit$0().putLong$2("openFor",Core.used$3(p.getLong$2("openFor",0),this._since,now)).apply$0();
 }this._since=now;
 }
 cookie$3(p,me,now){const self$1=this;if(this._asking){if($S.equals$1("tipped",p.getString$2("cookie",""))){this._asking=false;
@@ -5180,10 +5180,10 @@ this._cookieBox.removeAllViews$0();
 }
 return;
 }
-if(((p.contains$1("cookie")||(me===null))||(p.getLong$2("used",0)<1800000))){return;
+if(((p.contains$1("cookie")||(me===null))||(p.getLong$2("openFor",0)<1800000))){return;
 }let user=p.getString$2("userId",null);
 let steps=Core.plan$4(Scanner.aims$2(p,now),me,0,Scanner.hitCost$2(p,me))._steps;
-if(!Core.cookie$6(p.getLong$2("used",0),false,user,((p.contains$1("apiKey")&&!Core._keyRefused)&&!$S.equals$1(user,p.getString$2("tipsRead",""))),(steps.isEmpty$0()?0:steps.get$1(0)._closes),now)){return;
+if(!Core.cookie$6(p.getLong$2("openFor",0),false,user,((p.contains$1("apiKey")&&!Core._keyRefused)&&!$S.equals$1(user,p.getString$2("tipsRead",""))),(steps.isEmpty$0()?0:steps.get$1(0)._closes),now)){return;
 }this._asking=true;
 this._cookieBox.removeAllViews$0();
 let l=this.panel$3(this._cookieBox,null,(-1001909));
@@ -5209,7 +5209,7 @@ run$0(){if(!self$1._asking){self$1._cookieBox.removeAllViews$0();
 })().$c()),right);
 l.addView$2(row,this.below$1(8));
 }
-answered$2(p,how){p.edit$0().putString$2("cookie",how).remove$1("used").apply$0();
+answered$2(p,how){p.edit$0().putString$2("cookie",how).remove$1("openFor").apply$0();
 this._asking=false;
 this._cookieBox.removeAllViews$0();
 }

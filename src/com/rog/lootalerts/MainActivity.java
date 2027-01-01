@@ -761,16 +761,16 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void use() {
         SharedPreferences p = Scanner.prefs(this);
         long now = System.currentTimeMillis();
-        if (since > 0 && !p.contains("cookie")) p.edit().putLong("used", Core.used(p.getLong("used", 0), since, now)).apply();
+        if (since > 0 && !p.contains("cookie")) p.edit().putLong("openFor", Core.used(p.getLong("openFor", 0), since, now)).apply();
         since = now;
     }
     /** Asks once for a tip, after half an hour of use, and never while a good snipe is about to close. */
     private void cookie(final SharedPreferences p, Core.Player me, long now) {
         if (asking) { if ("tipped".equals(p.getString("cookie", ""))) { asking = false; cookieBox.removeAllViews(); } return; }
-        if (p.contains("cookie") || me == null || p.getLong("used", 0) < Core.COOKIE_AFTER) return;
+        if (p.contains("cookie") || me == null || p.getLong("openFor", 0) < Core.COOKIE_AFTER) return;
         String user = p.getString("userId", null);
         java.util.List<Core.Step> steps = Core.plan(Scanner.aims(p, now), me, 0, Scanner.hitCost(p, me)).steps;
-        if (!Core.cookie(p.getLong("used", 0), false, user, p.contains("apiKey") && !Core.keyRefused && !user.equals(p.getString("tipsRead", "")), steps.isEmpty() ? 0 : steps.get(0).closes, now)) return;
+        if (!Core.cookie(p.getLong("openFor", 0), false, user, p.contains("apiKey") && !Core.keyRefused && !user.equals(p.getString("tipsRead", "")), steps.isEmpty() ? 0 : steps.get(0).closes, now)) return;
         asking = true;
         cookieBox.removeAllViews();
         LinearLayout l = panel(cookieBox, null, GOLD);
@@ -791,7 +791,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         l.addView(row, below(8));
     }
     private void answered(SharedPreferences p, String how) {
-        p.edit().putString("cookie", how).remove("used").apply();
+        p.edit().putString("cookie", how).remove("openFor").apply();
         asking = false;
         cookieBox.removeAllViews();
     }
