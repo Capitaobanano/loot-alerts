@@ -46,7 +46,7 @@ The same app also runs on a computer: **https://capitaobanano.github.io/loot-ale
 - It never moves coins. "Buy the dev a cookie" only opens a web page. Tips are optional and unlock nothing. After half an hour of use the app asks once, and never again.
 - It does not send data anywhere except the requests below. Your settings, growth history, profit log and gear list stay on your phone.
 
-The clipboard is read only when you tap "Paste league", to fill in the names of your league group.
+The clipboard is read only when you tap "Paste league", to fill in the names of your league group, or "Paste employees", to fill in your employees.
 
 A file is written or read only when you tap "Save a copy" or "Open a copy" and choose it. The copy never contains your API key.
 
@@ -119,7 +119,7 @@ The same code built with the same tools should give the same fingerprint. The si
 - **Sell or scrap**: the market price is the middle of the five newest sales at full durability with exactly the same stats. If there is only one it uses that, and if there is none it uses the closest stats. Both are marked with ~. The live offers on the market are not in the public data, so the cheapest one can differ. Whenever the market pays more than the scraps it says SELL, otherwise SCRAP. For cases, a price from real openings must differ by 5% and one from your own openings by 15%.
 - **How often it reads**: prize lists that close within an hour every 5 minutes, later ones every hour if you ask for them. Prices, factories, gear, money records and the league every hour, and the league every 5 minutes in its last 6 hours. Refresh reads at once. A prize list is only read as far as prizes within your hit limit, and from the second time on it starts at the page where those were.
 - **Best hours to trade**: one page of sales an hour for each common to epic piece. For each hour of your day, the missed bargains seen are divided by the time those pages covered, and added up over the pieces.
-- **Employees**: the public data does not show them, so you save them yourself. They stay on the device and go into the copy you save.
+- **Employees**: the public data does not show them, so you save them yourself. You can copy the text of a Workforce page such as the one on sim.warera.app and paste it; the app never contacts that site. They stay on the device and go into the copy you save.
 - **Snipe profit**: hits are charged at the cost of a hit when you made them. Prizes, cases and bounty count at today's prices.
 - **Crafting**: a random craft gives the weapon 30% of the time and each other piece 14%.
 - **Economy ratio**: sale price ÷ (ingredients at market price + work paid at what the raw material earns). Above 1 is worth making. Regional bonuses, wages and tax are not counted.

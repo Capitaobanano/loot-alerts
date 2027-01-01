@@ -1,5 +1,10 @@
 # Changes
 
+## 5.6.14 (1 January 2027)
+
+- New in My employees: a button that opens the simulator, and "Paste employees". Copy the text of its Workforce page yourself, and the app fills in your list. It asks nothing of that site. The copy has no names, so the app recognises the people you saved by factory, traits and sessions, and new ones get a name you can change.
+- Employees now get older by themselves, a year a day.
+
 ## 5.6.13 (1 January 2027)
 
 - Battles no longer shows prizes beyond your hit limit that an older version had saved.

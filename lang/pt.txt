@@ -1008,16 +1008,16 @@ Seen # of 24 hours so far.|Vistas # de 24 horas até agora.
 It gets better with every day. Hours with no bar had no bargain or are not seen yet.|Melhora a cada dia. As horas sem barra não tiveram pechinchas ou ainda não foram vistas.
 Sales read for # of # pieces so far.|Vendas lidas de # de # peças até agora.
 My employees|Os meus empregados
-Save your employees here once to see what each earns and who to train first. Fill in the Trainer below and tap Save as employee.|Guarda aqui os teus empregados uma vez para veres quanto cada um rende e quem treinar primeiro. Preenche o Treinador abaixo e toca em Guardar empregado.
-Save your employees here once to see what each earns and who to train first. Fill in the Trainer below and click Save as employee.|Guarda aqui os teus empregados uma vez para veres quanto cada um rende e quem treinar primeiro. Preenche o Treinador abaixo e clica em Guardar empregado.
+Paste your employees here to see what each earns and who to train first. You can also fill in the Trainer below and tap Save as employee.|Cola aqui os teus empregados para veres quanto cada um rende e quem treinar primeiro. Também podes preencher o Treinador abaixo e tocar em Guardar empregado.
+Paste your employees here to see what each earns and who to train first. You can also fill in the Trainer below and click Save as employee.|Cola aqui os teus empregados para veres quanto cada um rende e quem treinar primeiro. Também podes preencher o Treinador abaixo e clicar em Guardar empregado.
 Employees|Empregados
 Profit a day|Lucro por dia
 Sessions left|Sessões por usar
 Trained|Treinado
 a session, # left|por sessão, faltam #
 *, # a day|*, # por dia
-Those who gain most from a session come first. Tap one to open them in the Trainer. The app cannot read employees from the game, so change their numbers after a training.|Primeiro os que mais ganham com uma sessão. Toca num para o abrires no Treinador. A app não consegue ler os empregados do jogo, por isso muda os números depois de um treino.
-Those who gain most from a session come first. Click one to open them in the Trainer. The app cannot read employees from the game, so change their numbers after a training.|Primeiro os que mais ganham com uma sessão. Clica num para o abrires no Treinador. A app não consegue ler os empregados do jogo, por isso muda os números depois de um treino.
+Those who gain most from a session come first. Tap one to open them in the Trainer. The app cannot read employees from the game, so paste them again after a training.|Primeiro os que mais ganham com uma sessão. Toca num para o abrires no Treinador. A app não consegue ler os empregados do jogo, por isso cola-os de novo depois de um treino.
+Those who gain most from a session come first. Click one to open them in the Trainer. The app cannot read employees from the game, so paste them again after a training.|Primeiro os que mais ganham com uma sessão. Clica num para o abrires no Treinador. A app não consegue ler os empregados do jogo, por isso cola-os de novo depois de um treino.
 # employee works in a factory the app does not know, or its prices are still loading.|# empregado trabalha numa fábrica que a app não conhece, ou os preços ainda estão a carregar.
 # employees work in a factory the app does not know, or its prices are still loading.|# empregados trabalham numa fábrica que a app não conhece, ou os preços ainda estão a carregar.
 The game no longer accepts your API key. Make a new one in the game and add it in Settings.|O jogo já não aceita a tua chave API. Cria uma nova no jogo e adiciona-a nas Definições.
@@ -1058,3 +1058,21 @@ Sweethearts|Namorados
 Beside their sweetheart. Comes only from an office romance|Ao lado do seu par. Só vem de um romance no trabalho
 Jinx|Azarento
 -2 Luck for coworkers, not in coins|-2 de Sorte aos colegas, não conta em moedas
+Open the simulator|Abrir o simulador
+Paste employees|Colar empregados
+Load your name there and open Economy, Workforce. Select all the text, copy it, and tap Paste employees here.|Carrega lá o teu nome e abre Economy, Workforce. Seleciona todo o texto, copia-o e toca aqui em Colar empregados.
+Load your name there and open Economy, Workforce. Select all the text, copy it, and click Paste employees here.|Carrega lá o teu nome e abre Economy, Workforce. Seleciona todo o texto, copia-o e clica aqui em Colar empregados.
+No employees found|Nenhum empregado encontrado
+Open the simulator, load your name, and go to Economy, Workforce. Then select all the text on that page, copy it, and come back here.|Abre o simulador, carrega o teu nome e vai a Economy, Workforce. Depois seleciona todo o texto dessa página, copia-o e volta aqui.
+Save these employees?|Guardar estes empregados?
+Found # employee.|Encontrado # empregado.
+Found # employees.|Encontrados # empregados.
+# recognised from your list.|# reconhecidos da tua lista.
+New: *.|Novos: *.
+The copy has no names, ages or luck, so tap each new one and fill those in.|A cópia não traz nomes, idades nem sorte, por isso toca em cada um dos novos e preenche isso.
+The copy has no names, ages or luck, so click each new one and fill those in.|A cópia não traz nomes, idades nem sorte, por isso clica em cada um dos novos e preenche isso.
+No longer there: *.|Já lá não estão: *.
+Could not read that text|Não deu para ler esse texto
+Your factories and prices are still loading. Try again in a moment|As tuas fábricas e preços ainda estão a carregar. Tenta de novo daqui a pouco
+The browser did not allow reading what you copied. Allow it for this site and try again.|O browser não deixou ler o que copiaste. Permite-o para este site e tenta de novo.
+New at * #|Novo em * #

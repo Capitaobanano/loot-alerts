@@ -125,7 +125,7 @@ final class Trainer {
     static Man man(org.json.JSONObject e, Core.Factory f, Core.Good g, int coworkers) {
         Man m = new Man();
         m.production = e.optDouble("p", 4); m.extra = e.optDouble("x", 0); m.bonus = 1 + e.optDouble("b", 0) / 100; m.pay = e.optDouble("w", 1); m.happy = e.optDouble("h", 50);
-        m.luck = e.optInt("l", 1); m.age = e.optInt("a", 30); m.left = e.optInt("s", 0); m.coworkers = coworkers;
+        m.luck = e.optInt("l", 1); m.age = age(e, System.currentTimeMillis()); m.left = e.optInt("s", 0); m.coworkers = coworkers;
         m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
         return m;
     }
@@ -135,15 +135,130 @@ final class Trainer {
         String n = e.optString("n").trim(), f = e.optString("f");
         if (n.isEmpty() || n.length() > 60 || f.length() > 80) return null;
         o.put("n", n).put("f", f);
-        for (Object[] k : new Object[][]{{"p", 0, 60}, {"x", -20, 40}, {"b", -90, 400}, {"w", 0, 5}, {"h", 0, 200}, {"l", 0, 40}, {"a", 15, 120}, {"s", 0, 30}}) {
+        for (Object[] k : new Object[][]{{"p", 0, 60}, {"x", -20, 40}, {"b", -90, 400}, {"w", 0, 5}, {"h", 0, 200}, {"l", 0, 40}, {"a", 15, 120}, {"s", 0, 30}, {"m", 0, 40}, {"o", 0, 40}}) {
             double v = e.optDouble((String) k[0], Double.NaN);
             if (!Double.isNaN(v)) o.put((String) k[0], Math.max((Integer) k[1], Math.min((Integer) k[2], v)));
         }
+        if (e.optLong("u") > 0) o.put("u", Math.min(e.optLong("u"), System.currentTimeMillis()));
         org.json.JSONArray a = e.optJSONArray("t"), t = new org.json.JSONArray();
         java.util.Set<String> known = new java.util.HashSet<String>();
         for (Trait x : traits(new Man())) known.add(x.name);
         for (int i = 0; a != null && i < a.length(); i++) if (known.contains(a.optString(i)) && t.length() < 6) t.put(a.optString(i));
         return o.put("t", t);
+    }
+
+    /** Their age now. A day is a year, so the saved one grows since u, the time it was saved. */
+    static int age(org.json.JSONObject e, long now) { return e.optInt("a", 30) + (e.optLong("u") > 0 ? (int) Math.max(0, (now - e.optLong("u")) / Core.DAY) : 0); }
+
+    /** About how much Production somebody's traits add, when their conditions hold as they usually do. */
+    private static double adds(org.json.JSONArray t, int age, boolean raw) {
+        double v = 0;
+        for (int i = 0; t != null && i < t.length(); i++) {
+            String n = t.optString(i);
+            v += n.equals("Specialist") || n.equals("Rival") ? 3 : n.equals("Laborer") ? (raw ? 3 : -1) : n.equals("Craftsman") ? (raw ? -1 : 3) : n.equals("Patriot") || n.equals("Expat") || n.equals("Bully") ? 2
+                    : n.equals("Homesick") ? -2 : n.equals("Comic") || n.equals("Mentor") ? -1 : n.equals("Cosmopolitan") ? 4 : n.equals("Early Bloomer") ? (age < 40 ? 6 : age < 50 ? 4 : age < 60 ? 2 : 0)
+                    : n.equals("Late Bloomer") ? Math.max(0, (age - 40) / 10 * 2) : n.equals("Worn Out") ? -Math.max(0, (age - 50) / 10 * 2) : 0;
+        }
+        return v;
+    }
+
+    private static final java.util.regex.Pattern PERSON = java.util.regex.Pattern.compile(
+            "PRODUCTION ?([0-9]+) ?HAPPINESS ?([0-9]+) ?PRODUCTION BONUS ?([-+]?[0-9.]+) ?% ?([-+]?[0-9.]+) ?G ?([0-9]+) ?/ ?([0-9]+) ?[^0-9]{0,3}([0-9]+) ?%(.*?)([0-9]+) ?PP/D");
+    /**
+     * Reads the employees in the text of the simulator's Workforce page, as the player copied it: {f: factory, shown:
+     * Production with traits, h, b, pf: profit a day, o: sessions done, m: of how many, t: traits, n: name if it was copied}.
+     * The page's names are on buttons, which browsers leave out of a copy.
+     */
+    static List<org.json.JSONObject> pasted(String text, List<String> firms) throws org.json.JSONException {
+        List<org.json.JSONObject> out = new ArrayList<org.json.JSONObject>();
+        String flat = text.length() > 60000 ? text.substring(0, 60000) : text;
+        flat = flat.replace('\u2212', '-').replaceAll("\\s+", " ");
+        String up = flat.toUpperCase(java.util.Locale.ENGLISH);
+        if (up.length() != flat.length()) flat = up; // a letter that grows when capital would shift the names
+        List<String> known = new ArrayList<String>();
+        for (Trait x : traits(new Man())) known.add(x.name);
+        java.util.regex.Matcher m = PERSON.matcher(up);
+        int from = 0;
+        String firm = "";
+        while (m.find() && out.size() < 60) {
+            String before = up.substring(from, m.start());
+            int cut = 0;
+            for (String f : firms) {
+                int i = before.lastIndexOf(f.toUpperCase(java.util.Locale.ENGLISH) + " ");
+                if (i < 0) continue;
+                java.util.regex.Matcher head = HEAD.matcher(before.substring(i + f.length()));
+                if (head.find() && head.start() <= 1 && i + f.length() + head.end() > cut) { firm = f; cut = i + f.length() + head.end(); }
+            }
+            String name = flat.substring(from + cut, m.start()).trim();
+            org.json.JSONArray t = new org.json.JSONArray();
+            String rest = " " + m.group(8) + " ";
+            for (String k : known) if (rest.contains(" " + k.toUpperCase(java.util.Locale.ENGLISH) + " ")) t.put(k);
+            org.json.JSONObject o = new org.json.JSONObject().put("f", firm).put("shown", Integer.parseInt(m.group(1))).put("h", Integer.parseInt(m.group(2))).put("b", Double.parseDouble(m.group(3).replace("+", "")))
+                    .put("pf", Double.parseDouble(m.group(4).replace("+", ""))).put("o", Integer.parseInt(m.group(5))).put("m", Integer.parseInt(m.group(6))).put("t", t);
+            if (out.size() > 0 || cut > 0) if (!name.isEmpty() && name.length() <= 40 && name.matches("[^0-9/+%]+")) o.put("n", name);
+            if (!firm.isEmpty()) out.add(o);
+            from = m.end();
+        }
+        return out;
+    }
+    private static final java.util.regex.Pattern HEAD = java.util.regex.Pattern.compile(" ?[0-9] ?/ ?[0-9] ?([-+][0-9.]+)?");
+
+    /** How sure it is that a copied employee is a saved one. 0 or less: they are not. */
+    private static int alike(org.json.JSONObject was, org.json.JSONObject now) {
+        if (now.has("n")) return now.optString("n").equalsIgnoreCase(was.optString("n")) ? 100 : 0;
+        int left = now.optInt("m") - now.optInt("o"), v = was.optString("f").equals(now.optString("f")) ? 3 : 0;
+        if (was.has("o") && (now.optInt("o") < was.optInt("o") || now.optInt("m") < was.optInt("m") - 2)) return 0; // sessions done never go back
+        if (left > was.optInt("s") + 4 || now.optInt("shown") < was.optDouble("p") + was.optDouble("x") - 4) return 0;
+        v += was.has("m") ? (was.optInt("m") == now.optInt("m") ? 4 : 0) : was.optInt("s") - left >= 0 && was.optInt("s") - left <= 1 ? 3 : 0;
+        int same = 0;
+        org.json.JSONArray a = was.optJSONArray("t"), b = now.optJSONArray("t");
+        for (int i = 0; a != null && i < a.length(); i++) for (int j = 0; j < b.length(); j++) if (a.optString(i).equals(b.optString(j))) same++;
+        int all = (a == null ? 0 : a.length()) + b.length() - same;
+        if (a != null && a.length() > 0 && same == 0) return 0; // traits are kept
+        v += all == 0 ? 2 : 6 * same / all;
+        return Math.abs(was.optDouble("p") + was.optDouble("x") - now.optInt("shown")) <= 3 ? v + 2 : v;
+    }
+
+    /**
+     * The player's list after a copy: {list, kept, added: [names], gone: [names]}. Those recognised keep what the page does not
+     * show, their name, age and luck. prices: coins for a unit of work by factory. raw: factories that make a raw good.
+     */
+    static org.json.JSONObject merged(org.json.JSONArray old, List<org.json.JSONObject> read, java.util.Map<String, Double> prices, java.util.Set<String> raw, long now) throws org.json.JSONException {
+        org.json.JSONObject[] who = new org.json.JSONObject[read.size()];
+        boolean[] used = new boolean[old.length()];
+        while (true) { // the surest pair first
+            int best = 5, r = -1, o = -1;
+            for (int i = 0; i < who.length; i++) for (int j = 0; who[i] == null && j < used.length; j++) {
+                int v = used[j] ? 0 : alike(old.getJSONObject(j), read.get(i));
+                if (v > best) { best = v; r = i; o = j; }
+            }
+            if (r < 0) break;
+            who[r] = old.getJSONObject(o); used[o] = true;
+        }
+        org.json.JSONArray out = new org.json.JSONArray(), added = new org.json.JSONArray(), gone = new org.json.JSONArray();
+        int kept = 0;
+        java.util.Set<String> names = new java.util.HashSet<String>();
+        for (org.json.JSONObject w : who) if (w != null) names.add(w.getString("n"));
+        for (int i = 0; i < who.length; i++) {
+            org.json.JSONObject q = read.get(i), w = who[i], e = new org.json.JSONObject();
+            String f = q.getString("f"), n = w != null ? w.getString("n") : q.optString("n");
+            if (w == null) {
+                for (int k = 1; n.isEmpty() || names.contains(n); k++) n = "New at " + f + " " + k;
+                names.add(n); added.put(n);
+            } else kept++;
+            int age = w == null ? 30 : age(w, now), shown = q.getInt("shown");
+            org.json.JSONArray t = q.getJSONArray("t");
+            boolean r = raw.contains(f);
+            double extra = adds(t, age, r) + (w == null ? 0 : w.optDouble("x") - adds(w.optJSONArray("t"), w.optInt("a", 30), r));
+            double p = Math.max(0, shown - extra), work = Man.POINTS * shown * (1 + q.getDouble("b") / 100);
+            double price = prices.containsKey(f) ? prices.get(f) : 0, pay = p > 0 && price > 0 ? (work * price - q.getDouble("pf")) / (Man.POINTS * p * price) : -1;
+            e.put("n", n).put("f", f).put("p", p).put("x", shown - p).put("b", q.getDouble("b")).put("h", q.getInt("h")).put("t", t).put("a", age).put("u", now)
+                    .put("l", w == null ? 3 : w.optInt("l", 3)).put("s", Math.max(0, q.getInt("m") - q.getInt("o"))).put("m", q.getInt("m")).put("o", q.getInt("o"))
+                    .put("w", Math.round((pay > 0 && pay < 3 ? pay : w == null ? 1 : w.optDouble("w", 1)) * 1000) / 1000.0);
+            out.put(clean(e));
+        }
+        for (int j = 0; j < used.length; j++) if (!used[j]) gone.put(old.getJSONObject(j).getString("n"));
+        return new org.json.JSONObject().put("list", out).put("kept", kept).put("added", added).put("gone", gone);
     }
 
     /** Average worth of the traits a card could teach, at half for those that need a condition. */

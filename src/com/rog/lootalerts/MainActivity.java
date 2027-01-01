@@ -2414,7 +2414,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             rows.add(new Object[]{e, m.profit(), one, m.left, i});
         }
         java.util.Collections.sort(rows, new java.util.Comparator<Object[]>() { public int compare(Object[] x, Object[] y) { return Double.compare((Double) y[2], (Double) x[2]); } });
-        if (a.length() == 0) { note(staffBox, "Save your employees here once to see what each earns and who to train first. Fill in the Trainer below and tap Save as employee.", DIM); return; }
+        if (a.length() == 0) { note(staffBox, "Paste your employees here to see what each earns and who to train first. You can also fill in the Trainer below and tap Save as employee.", DIM); return; }
         LinearLayout top = across();
         fact(top, "Employees", String.valueOf(a.length()), TEXT);
         fact(top, "Profit a day", two(sum), sum >= 0 ? GREEN : RED);
@@ -2435,12 +2435,13 @@ public class MainActivity extends Activity implements Worker.Screen {
             staffBox.addView(r);
         }
         if (lost > 0) note(staffBox, lost + (lost == 1 ? " employee works" : " employees work") + " in a factory the app does not know, or its prices are still loading.", GOLD);
-        note(staffBox, "Those who gain most from a session come first. Tap one to open them in the Trainer. The app cannot read employees from the game, so change their numbers after a training.", DIM);
+        note(staffBox, "Those who gain most from a session come first. Tap one to open them in the Trainer. The app cannot read employees from the game, so paste them again after a training.", DIM);
     }
     private void load(SharedPreferences p, JSONObject e, java.util.Map<String, Integer> where) {
         SharedPreferences.Editor d = p.edit().putString("trWho", e.optString("n"));
         String[][] k = {{"trProd", "p"}, {"trBonus", "b"}, {"trPay", "w"}, {"trHappy", "h"}, {"trLuck", "l"}, {"trAge", "a"}, {"trLeft", "s"}, {"trFree", "x"}};
-        for (String[] s : k) if (e.has(s[1])) d.putFloat(s[0], (float) e.optDouble(s[1])); else if (s[0].equals("trFree")) d.putFloat(s[0], 0);
+        d.putFloat("trAge", Trainer.age(e, System.currentTimeMillis()));
+        for (String[] s : k) if (s[1].equals("a")) continue; else if (e.has(s[1])) d.putFloat(s[0], (float) e.optDouble(s[1])); else if (s[0].equals("trFree")) d.putFloat(s[0], 0);
         int with = -1;
         JSONArray a = staff(p);
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("f").equals(e.optString("f"))) with++;
@@ -2473,14 +2474,58 @@ public class MainActivity extends Activity implements Worker.Screen {
                         String[][] k = {{"trProd", "p"}, {"trBonus", "b"}, {"trPay", "w"}, {"trHappy", "h"}, {"trLuck", "l"}, {"trAge", "a"}, {"trLeft", "s"}, {"trFree", "x"}};
                         float[] usual = {4, 0, 1, 50, 1, 30, 4, 0};
                         for (int i = 0; i < k.length; i++) e.put(k[i][1], Math.round(p.getFloat(k[i][0], usual[i]) * 1000) / 1000.0);
+                        e.put("u", System.currentTimeMillis());
+                        for (int i = 0; i < a.length(); i++) if ((a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) && a.getJSONObject(i).has("m")) { int most = a.getJSONObject(i).optInt("m"); e.put("m", most).put("o", Math.max(0, most - e.optInt("s"))); }
                         boolean there = false;
-                        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("n").equals(n)) { out.put(Trainer.clean(e.put("t", a.getJSONObject(i).optJSONArray("t")))); there = true; } else out.put(a.get(i));
+                        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").startsWith("New at ") && a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) { out.put(Trainer.clean(e.put("t", a.getJSONObject(i).optJSONArray("t")))); there = true; } else out.put(a.get(i));
                         if (!there) out.put(Trainer.clean(e));
                         p.edit().putString("trWho", n).apply();
                         keep(p, out);
                     } catch (org.json.JSONException e) { say("Could not save that"); }
                 } }).show();
     }
+    /** Takes the employees from the simulator's Workforce page, as copied by the player. Nothing is asked of that site. */
+    private void pasteStaff() {
+        android.content.ClipboardManager board = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        android.content.ClipData clip = board == null ? null : board.getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(this);
+        fillStaff(text == null ? "" : text.toString());
+    }
+    private void fillStaff(String text) {
+        final SharedPreferences p = Scanner.prefs(this);
+        JSONArray mine = Scanner.list(p, "factories");
+        java.util.Map<String, Core.Good> by = new java.util.HashMap<String, Core.Good>();
+        for (Core.Good g : allGoods(p)) by.put(g.code, g);
+        if (mine.length() == 0 || by.isEmpty()) { say("Your factories and prices are still loading. Try again in a moment"); return; }
+        java.util.List<String> firms = new java.util.ArrayList<String>();
+        java.util.Map<String, Double> prices = new java.util.HashMap<String, Double>();
+        java.util.Set<String> raw = new java.util.HashSet<String>();
+        for (int i = 0; i < mine.length(); i++) {
+            Core.Factory f = Core.Factory.parse(mine.optJSONObject(i), 0);
+            Core.Good g = by.get(f.item);
+            firms.add(f.name);
+            if (g != null) { prices.put(f.name, g.perWork()); if (g.raw) raw.add(f.name); }
+        }
+        try {
+            java.util.List<JSONObject> read = Trainer.pasted(text, firms);
+            if (read.isEmpty()) { new Ask(this).setTitle("No employees found").setMessage("Open the simulator, load your name, and go to Economy, Workforce. Then select all the text on that page, copy it, and come back here.").setPositiveButton("OK", null).show(); return; }
+            final JSONObject got = Trainer.merged(staff(p), read, prices, raw, System.currentTimeMillis());
+            StringBuilder s = new StringBuilder("Found " + read.size() + (read.size() == 1 ? " employee. " : " employees. "));
+            s.append(got.optInt("kept")).append(" recognised from your list.");
+            JSONArray added = got.getJSONArray("added"), gone = got.getJSONArray("gone");
+            if (added.length() > 0) s.append("\n\nNew: ").append(names(added)).append(".\nThe copy has no names, ages or luck, so tap each new one and fill those in.");
+            if (gone.length() > 0) s.append("\n\nNo longer there: ").append(names(gone)).append(".");
+            new Ask(this).setTitle("Save these employees?").setMessage(s.toString()).setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { keep(p, got.optJSONArray("list")); } }).show();
+        } catch (org.json.JSONException e) { say("Could not read that text"); }
+        catch (NumberFormatException e) { say("Could not read that text"); }
+    }
+    private static String names(JSONArray a) {
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < a.length(); i++) s.append(i == 0 ? "" : ", ").append(a.optString(i));
+        return s.toString();
+    }
+
     private void removeEmployee(final SharedPreferences p) {
         final String n = p.getString("trWho", "");
         JSONArray a = staff(p), out = new JSONArray();
@@ -2493,7 +2538,13 @@ public class MainActivity extends Activity implements Worker.Screen {
 
     private void buildTrainer(final SharedPreferences p) {
         staffBox = column();
-        panel(pages[ECONOMY], "My employees", GREEN).addView(staffBox);
+        LinearLayout people = panel(pages[ECONOMY], "My employees", GREEN), two = across();
+        two.addView(button("Open the simulator", opens("https://sim.warera.app/economy/workforce")), share(1));
+        LinearLayout.LayoutParams beside = share(1); beside.leftMargin = dp(8);
+        two.addView(button("Paste employees", new View.OnClickListener() { public void onClick(View v) { pasteStaff(); } }), beside);
+        people.addView(two, below(6));
+        note(people, "Load your name there and open Economy, Workforce. Select all the text, copy it, and tap Paste employees here.", DIM);
+        people.addView(staffBox);
         LinearLayout box = panel(pages[ECONOMY], "Trainer", PURPLE);
         trainPanel = box;
         note(box, "Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.", DIM);

@@ -108,6 +108,7 @@ class WebApp extends MainActivity {
     const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,.txt,application/json';
     i.onchange = async () => { const f = i.files[0]; if (!f) return; if (f.size > 5e6) this.useCopy$1(''); else this.useCopy$1(await f.text()); }; i.click();
   }
+  async pasteStaff$0() { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { $tell('The browser did not allow reading what you copied. Allow it for this site and try again.'); return; } this.fillStaff$1(s); }
   async pasteLeague$0() { let s = ''; try { s = await navigator.clipboard.readText(); } catch (e) { $tell('The browser did not allow reading what you copied. Paste it into the names box instead.'); return; } this.fillLeague$1(s); }
 }
 let $app;

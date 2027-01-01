@@ -60,7 +60,7 @@ Object.assign($S, {
   equals$1: (a, b) => a == null ? $J.fail('NullPointerException') : $J.eq(a, b), toString$0: a => a == null ? $J.fail('NullPointerException') : $J.str(a),
   compareTo$1: $J.cmp, hashCode$0: s => { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; },
   length$0: s => s.length$0 ? s.length$0() : s.length, isEmpty$0: s => s.length === 0, charAt$1: (s, i) => i >= 0 && i < s.length ? s.charCodeAt(i) : $J.fail('IndexOutOfBoundsException', 'index ' + i),
-  contains$1: (s, t) => s.includes(t), equalsIgnoreCase$1: (a, b) => b != null && a.toLowerCase() === b.toLowerCase(), indexOf$1: (s, t) => s.indexOf(t), startsWith$1: (s, t) => s.startsWith(t), endsWith$1: (s, t) => s.endsWith(t),
+  contains$1: (s, t) => s.includes(t), equalsIgnoreCase$1: (a, b) => b != null && a.toLowerCase() === b.toLowerCase(), indexOf$1: (s, t) => s.indexOf(t), lastIndexOf$1: (s, t) => s.lastIndexOf(t), startsWith$1: (s, t) => s.startsWith(t), endsWith$1: (s, t) => s.endsWith(t),
   replace$2: (s, a, b) => s.split(a).join(b), replaceAll$2: (s, p, b) => s.replace($J.re(p, 'g'), b), replaceFirst$2: (s, p, b) => s.replace($J.re(p), b),
   matches$1: (s, p) => { const i = p.startsWith('(?i)'); return $J.re((i ? '(?i)' : '') + '^(?:' + (i ? p.slice(4) : p) + ')$').test(s); },
   split$1: (s, p) => { const a = s.split($J.re(p)); if (a.length > 1) while (a.length && a[a.length - 1] === '') a.pop(); return a; },
@@ -85,7 +85,7 @@ $J.format = (f, a) => { let n = 0; return f.replace(/%([-+,0 ]*)(\d*)(?:\.(\d+))
 }); };
 $L.String = { format$2: (f, a) => $J.format(f, a), format$3: (l, f, a) => $J.format(f, a), valueOf$1: o => $J.str(o) };
 $L.StringBuilder = class extends $L.Object { $c(s) { this.s = s || ''; return this; } append$1(o) { this.s += typeof o === 'string' ? o : $J.str(o); return this; } length$0() { return this.s.length; } charAt$1(i) { return $S.charAt$1(this.s, i); } setCharAt$2(i, c) { this.s = this.s.slice(0, i) + c + this.s.slice(i + 1); } toString$0() { return this.s; } };
-$L.Matcher = class extends $L.Object { constructor(r, s) { super(); this.r = r; this.s = s; } find$0() { this.m = this.r.exec(this.s); return this.m !== null; } group$1(i) { return this.m[i] === undefined ? null : this.m[i]; } };
+$L.Matcher = class extends $L.Object { constructor(r, s) { super(); this.r = r; this.s = s; } find$0() { this.m = this.r.exec(this.s); return this.m !== null; } start$0() { return this.m.index; } end$0() { return this.m.index + this.m[0].length; } group$1(i) { return this.m[i] === undefined ? null : this.m[i]; } };
 $L.Pattern = class extends $L.Object { static compile$1(p) { const o = new $L.Pattern(); o.p = p; return o; } matcher$1(s) { return new $L.Matcher($J.re(this.p, 'g'), s); } };
 $L.URLEncoder = { encode$2: s => encodeURIComponent(s) };
 $L.Locale = class extends $L.Object { $c(lang) { this.lang = lang; return this; } getLanguage$0() { return this.lang; } static getDefault$0() { return new $L.Locale().$c($web ? (navigator.language || 'en').slice(0, 2).toLowerCase() : 'en'); } };
