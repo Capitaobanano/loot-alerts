@@ -24,11 +24,11 @@ final class Books {
 
     // What the player owns.
     static final String CASH = "cash", STOCK = "stock", GEAR = "gear", FACTORIES = "factories";
-    // Income. TRADE is the gain or loss on things that were bought first.
-    static final String MADE = "made", PRIZES = "prizes", TRADE = "trade", PAY = "pay";
+    // Income. TRADE is the gain or loss on things that were bought first, CASES on cases that were bought and opened.
+    static final String MADE = "made", PRIZES = "prizes", TRADE = "trade", CASES = "cases", PAY = "pay";
     // Expenses.
-    static final String USED = "used", WEAR = "wear", CASES = "cases", GIFTS = "gifts", FEES = "fees";
-    static final String[] OWNED = {CASH, STOCK, GEAR, FACTORIES}, INCOME = {MADE, PRIZES, TRADE, PAY}, EXPENSE = {USED, WEAR, CASES, GIFTS, FEES};
+    static final String USED = "used", WEAR = "wear", GIFTS = "gifts", FEES = "fees";
+    static final String[] OWNED = {CASH, STOCK, GEAR, FACTORIES}, INCOME = {MADE, PRIZES, TRADE, CASES, PAY}, EXPENSE = {USED, WEAR, GIFTS, FEES};
     /** Pieces of steel and concrete put into factories, counted beside the accounts. */
     static final String STEEL = "#steel", CONCRETE = "#concrete";
 
@@ -60,13 +60,15 @@ final class Books {
         return new double[]{k, cost};
     }
 
-    /** What a piece of gear cost, taking it off the list; 0 if it was not bought. A piece that was sold has a new id, so its stats count then. */
-    private static double takeGear(List<JSONArray> gear, JSONObject g, boolean byStats) throws JSONException {
+    /** A piece that was paid for, {cost, 1 if it came out of a case}, taken off the list; zeros if it was not bought. A piece that was sold has a new id, so its stats count then. */
+    private static double[] takeGear(List<JSONArray> gear, JSONObject g, boolean byStats) throws JSONException {
         String id = g.optString("id"), stats = String.valueOf(g.opt("st"));
         int at = -1;
         for (int i = 0; i < gear.size() && at < 0; i++) if (!id.isEmpty() && id.equals(gear.get(i).getString(0))) at = i;
         for (int i = 0; byStats && i < gear.size() && at < 0; i++) if (g.optString("i").equals(gear.get(i).getString(1)) && stats.equals(gear.get(i).getString(2))) at = i;
-        return at < 0 ? 0 : gear.remove(at).getDouble(3);
+        if (at < 0) return new double[2];
+        JSONArray a = gear.remove(at);
+        return new double[]{a.getDouble(3), a.optInt(4)};
     }
 
     private static int step(JSONObject t, String user) {
@@ -127,7 +129,7 @@ final class Books {
                 JSONObject g = pieces.get(0);
                 int r = Core.rarity(g.getString("i"));
                 if (type.equals("dismantleItem")) {
-                    double cost = takeGear(gear, g, false);
+                    double cost = takeGear(gear, g, false)[0];
                     if (cost <= 0) continue;
                     double left = cost * Math.min(1, n / Core.SCRAPS[r]); // worn gear gives fewer scraps: the rest was used up
                     move(day, STOCK, GEAR, left);
@@ -141,7 +143,7 @@ final class Books {
                     double cost = take(stock, good, 1)[1], worth = Math.min(cost, Core.SCRAPS[r] * scrap);
                     move(day, GEAR, STOCK, worth);
                     move(day, CASES, STOCK, cost - worth);
-                    if (worth > 0) gear.add(piece(g, worth));
+                    if (worth > 0) gear.add(piece(g, worth).put(1));
                 }
                 continue;
             }
@@ -168,14 +170,19 @@ final class Books {
                     for (JSONObject g : pieces) gear.add(piece(g, money / pieces.size()));
                 } else {
                     double cost = 0;
-                    for (JSONObject g : pieces) cost += takeGear(gear, g, true);
+                    boolean cased = false;
+                    for (JSONObject g : pieces) { double[] had = takeGear(gear, g, true); cost += had[0]; cased |= had[1] > 0; }
                     move(day, CASH, GEAR, cost);
-                    move(day, CASH, cost > 0 ? TRADE : PRIZES, money - cost);
+                    move(day, CASH, cost <= 0 ? PRIZES : cased ? CASES : TRADE, money - cost);
                 }
             } else if (in) move(day, CASH, PAY, money);
             else move(day, type.equals("donation") || type.equals("articleTip") ? GIFTS : FEES, CASH, money);
         }
         String date = Core.dayOf(now);
+        if (books == null) { // the rest was there from the start or never paid for, so it belongs to no day
+            if (steel > 0) { o.put("steel", o.optDouble("steel", 0) + steel); steel = 0; }
+            if (concrete > 0) { o.put("concrete", o.optDouble("concrete", 0) + concrete); concrete = 0; }
+        }
         if (steel > 0 || concrete > 0 || steel < 0 || concrete < 0) {
             if (!days.has(date)) days.put(date, new JSONObject());
             JSONObject day = days.getJSONObject(date);

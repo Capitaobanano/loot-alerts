@@ -1,5 +1,11 @@
 # Changes
 
+## 5.6.3 (1 January 2027)
+
+- My accounts: cases you bought and opened now have their own line with their full gain or loss, apart from flips.
+- My accounts: steel and concrete you never paid for no longer show as put in today.
+- My accounts: Capital now compares from the first day it can, when the app has no reading from the start of the time you chose.
+
 ## 5.6.2 (1 January 2027)
 
 - The money diary is now "My accounts": real double-entry books with four views. Profit shows income, expenses and what you only turned into something else you own. Capital shows what you own, your own capital and why it changed. Ledger shows every account with its debit and credit. Coins is the diary as before.

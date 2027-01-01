@@ -1144,10 +1144,10 @@ final class Pt {
         "Profit in the books", "Lucro nas contas",
         "Not in the books", "Fora das contas",
         "Own capital at the end", "Capital próprio no fim",
-        "The game has no loans, so all you own is your own capital. The game values it at today's prices. Not in the books: coins from missions, battles and level-ups, changes in prices, prizes and goods you have not sold, and wear on gear you still use", "O jogo não tem empréstimos, por isso tudo o que tens é capital próprio. O jogo avalia-o aos preços de hoje. Fora das contas: moedas de missões, batalhas e subidas de nível, mudanças de preço, prémios e produtos que não vendeste, e o desgaste do equipamento que ainda usas",
+        "The game has no loans, so all you own is your own capital. The game values it at today's prices. Not in the books: coins from missions, battles and level-ups, changes in prices, prizes and goods not sold on the day you got them, and wear on gear you still use", "O jogo não tem empréstimos, por isso tudo o que tens é capital próprio. O jogo avalia-o aos preços de hoje. Fora das contas: moedas de missões, batalhas e subidas de nível, mudanças de preço, prémios e produtos que não vendeste no dia em que os recebeste, e o desgaste do equipamento que ainda usas",
         "The game has no loans, so all you own is your own capital", "O jogo não tem empréstimos, por isso tudo o que tens é capital próprio",
         "The game values it at today's prices", "O jogo avalia-o aos preços de hoje",
-        "Not in the books: coins from missions, battles and level-ups, changes in prices, prizes and goods you have not sold, and wear on gear you still use", "Fora das contas: moedas de missões, batalhas e subidas de nível, mudanças de preço, prémios e produtos que não vendeste, e o desgaste do equipamento que ainda usas",
+        "Not in the books: coins from missions, battles and level-ups, changes in prices, prizes and goods not sold on the day you got them, and wear on gear you still use", "Fora das contas: moedas de missões, batalhas e subidas de nível, mudanças de preço, prémios e produtos que não vendeste no dia em que os recebeste, e o desgaste do equipamento que ainda usas",
         "Account", "Conta",
         "Debit", "Débito",
         "Credit", "Crédito",
@@ -1159,5 +1159,6 @@ final class Pt {
         "Upgrading a factory with it is a debit to factories and a credit to goods", "Melhorar uma fábrica com ele é um débito em fábricas e um crédito em produtos",
         "Only coins that moved, whatever they were for. Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records", "Só moedas que se mexeram, fosse para o que fosse. Toca num produto para ver quantos vendeste e compraste, e o preço médio. As moedas de missões, batalhas e subidas de nível não estão nestes registos",
         "Only coins that moved, whatever they were for", "Só moedas que se mexeram, fosse para o que fosse",
+        "Compared since *, the first day with a reading of your wealth", "Comparado desde *, o primeiro dia com uma leitura da tua riqueza",
     };
 }

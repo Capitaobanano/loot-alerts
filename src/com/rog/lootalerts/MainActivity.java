@@ -1865,8 +1865,8 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
     static final String[][] ACCOUNTS = {
             {Books.CASH, "Coins"}, {Books.STOCK, "Goods"}, {Books.GEAR, "Gear"}, {Books.FACTORIES, "Factories"},
-            {Books.MADE, "Goods made and sold"}, {Books.PRIZES, "Prizes sold"}, {Books.TRADE, "Flips and resales"}, {Books.PAY, "Tips and wages"},
-            {Books.USED, "Food, ammo and pills"}, {Books.WEAR, "Gear worn out"}, {Books.CASES, "Cases opened"}, {Books.GIFTS, "Gifts"}, {Books.FEES, "Wages and fees paid"}};
+            {Books.MADE, "Goods made and sold"}, {Books.PRIZES, "Prizes sold"}, {Books.TRADE, "Flips and resales"}, {Books.CASES, "Cases opened"}, {Books.PAY, "Tips and wages"},
+            {Books.USED, "Food, ammo and pills"}, {Books.WEAR, "Gear worn out"}, {Books.GIFTS, "Gifts"}, {Books.FEES, "Wages and fees paid"}};
     private static String account(String code) { for (String[] a : ACCOUNTS) if (a[0].equals(code)) return a[1]; return code; }
 
     /** One line: a name and an amount. */
@@ -1902,7 +1902,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     /** What the player owns now, whose it is, and why it changed. */
-    private void renderCapital(SharedPreferences p, java.util.Map<String, double[]> a, long start, long end, long now) {
+    private void renderCapital(SharedPreferences p, java.util.Map<String, double[]> a, long start, long end, boolean less, long now) {
         Core.Player me = Scanner.player(p);
         if (me == null || me.grown[Core.WORTH] <= 0) { note(diaryBox, "Your figures appear here once they are loaded.", DIM); return; }
         double[] g = me.grown;
@@ -1926,8 +1926,9 @@ public class MainActivity extends Activity implements Worker.Screen {
             entry("Not in the books", signed(rest), TEXT, rest >= 0 ? GREEN : RED, 14);
             line(diaryBox, 4, 4);
             entry("Own capital at the end", much(to), TEXT, GREEN, 14);
+            if (less) note(diaryBox, "Compared since " + new java.text.SimpleDateFormat("d MMMM", Lang.locale()).format(new java.util.Date(start)) + ", the first day with a reading of your wealth.", GOLD);
         }
-        note(diaryBox, "The game has no loans, so all you own is your own capital. The game values it at today's prices. Not in the books: coins from missions, battles and level-ups, changes in prices, prizes and goods you have not sold, and wear on gear you still use.", DIM);
+        note(diaryBox, "The game has no loans, so all you own is your own capital. The game values it at today's prices. Not in the books: coins from missions, battles and level-ups, changes in prices, prizes and goods not sold on the day you got them, and wear on gear you still use.", DIM);
     }
 
     /** Every account with both its sides. */
@@ -1979,7 +1980,12 @@ public class MainActivity extends Activity implements Worker.Screen {
             if (books == null) { note(diaryBox, "Reading your money records", GOLD); return; }
             java.util.Map<String, double[]> a = Books.sum(books, skip, days, noon.getTimeInMillis());
             if (view == PROFIT) renderProfit(a);
-            else if (view == CAPITAL) renderCapital(p, a, start, start + days * Core.DAY, System.currentTimeMillis());
+            else if (view == CAPITAL) {
+                long end = start + days * Core.DAY;
+                int back = days; // the readings may not go back that far
+                while (back > 1 && Books.readingAt(Scanner.history(this), end - back * Core.DAY) == null) back--;
+                renderCapital(p, Books.sum(books, skip, back, noon.getTimeInMillis()), end - back * Core.DAY, end, back < days, System.currentTimeMillis());
+            }
             else renderLedger(a);
             if (view == PROFIT) note(diaryBox, "The game does not say when you upgraded, so steel counts as put in when you bought it, up to what your factories hold.", DIM);
             readAgain(p, o, from, start);

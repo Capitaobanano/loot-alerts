@@ -1454,7 +1454,7 @@ final class Core {
     // ---- money diary ----
     /** The records that move coins, and for the books also those that turn one thing into another. */
     static final String[] PAYS = {"trading", "itemMarket", "wage", "donation", "articleTip", "applicationFee", "openCase", "craftItem", "dismantleItem"};
-    static final int DIARY = 2; // older diaries hold no books, so they are read again
+    static final int DIARY = 3; // older diaries hold no books or other ones, so they are read again
     private static final long OVERLAP = 600000; // records this much older than the newest known one are looked at again
 
     /** Reads the player's money records, newest first, back to a time. True if it got there or to the very first one. */
@@ -2069,7 +2069,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.2 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.3 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {
