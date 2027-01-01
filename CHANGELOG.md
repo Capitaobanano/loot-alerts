@@ -1,5 +1,11 @@
 # Changes
 
+## 5.6.22 (1 January 2027)
+
+- Keep or replace now follows every trait through the days left: Diamond in the Rough, Burnout, Veteran, Climber, Early and Late Bloomer, Worn Out and Quick Study all change with age or time. It was tested day by day for all 53 traits against the rules of sim.warera.app.
+- It also counts what coworkers gain or lose: Foreman, Comic, Mentor, Bully, Trainer, friends, sweethearts and nemeses. A recruit takes over the same tool and the same coworkers.
+- New in the Trainer: days in the factory, and which stat Diamond in the Rough gives. Traits without a price are named beside the verdict.
+
 ## 5.6.21 (1 January 2027)
 
 - The tip page and the cookie card now open the app's new article in the game.
