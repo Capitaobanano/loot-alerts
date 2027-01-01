@@ -1,5 +1,12 @@
 # Changes
 
+## 5.6.5 (1 January 2027)
+
+- Hits now count your damage bonus. The app adds it up for each battle and side from what the game publishes: your unit's headquarters, your alliance, defensive pacts, orders from your country and unit, bunkers and bases, fighting for your own country, and the 25% a side loses when its region is cut off from its capital.
+- Snipes and Battles show that bonus and the better side, such as "+60% for Djibouti". The plan, alerts, held prizes, widget and "Most hits I will spend" use it too. Before, they showed too many hits for most prizes, and could hide some you can win.
+- Checked against 56 hits of other players in live battles: 53 were within 15% of what this gives. A single hit varies by about 10% in the game.
+- The League tab still compares everyone without bonuses, because those of your rivals are not read.
+
 ## 5.6.4 (1 January 2027)
 
 - Gear prices in Settings now have three decimals, as in the market. Left empty, they follow the market by themselves: the average of the latest sales with an API key, or a usual price without one. A price you type is used as it is.

@@ -59,7 +59,7 @@ public class Widget extends AppWidgetProvider {
                     new Intent(c, Widget.class).setAction("next"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
         if (s == null) v.setOnClickPendingIntent(R.id.snipe, PendingIntent.getActivity(c, 21, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        v.setTextViewText(R.id.health, me == null ? "" : Lang.tr(Core.exact(me.healthAt(now)) + "/" + Core.most(me.maxHealth) + " HP, " + me.hitsAt(now) + (me.hitsAt(now) == 1 ? " hit" : " hits") + " (" + Core.brief(Math.round(me.damageAt(now))) + " damage)"
+        v.setTextViewText(R.id.health, me == null ? "" : Lang.tr(Core.exact(me.healthAt(now)) + "/" + Core.most(me.maxHealth) + " HP, " + me.hitsAt(now) + (me.hitsAt(now) == 1 ? " hit" : " hits") + " (" + Core.brief(Math.round(Scanner.usual(p, me).damageAt(now))) + " damage)"
                 + (p.getLong("last", 0) > 0 ? ". Read " + Scanner.time(p.getLong("last", 0)) : "")));
         return v;
     }

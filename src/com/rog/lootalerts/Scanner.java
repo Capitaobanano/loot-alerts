@@ -156,6 +156,57 @@ final class Scanner {
         p.edit().putString("list", list.toString()).putLong("last", now).apply();
     }
 
+    // ---- battle bonuses ----
+    /** What the player's unit gives in every battle, in percent. */
+    static double unitBonus(SharedPreferences p) { return json(p, "unit").optDouble("hq", 0); }
+    static Core.Player usual(SharedPreferences p, Core.Player me) { return me == null ? null : me.with(unitBonus(p)); }
+    static Bonus.Field field(SharedPreferences p, Core.Player me) { return me == null ? null : new Bonus.Field(me, json(p, "bonus"), unitBonus(p)); }
+    private static boolean named(JSONArray ids, String id) { for (int i = 0; !id.isEmpty() && ids != null && i < ids.length(); i++) if (id.equals(ids.optString(i))) return true; return false; }
+
+    /** Reads what the bonuses are made of, each thing when it is due. What fails keeps its last reading. */
+    static void readBonuses(SharedPreferences p, Core core, List<Core.Battle> battles, Core.Player me, long now) throws Exception {
+        if (me == null) return;
+        Exception bad = null;
+        if (!json(p, "unit").optString("id").equals(me.unit) || now - p.getLong("unitAt", 0) > 180 * MIN) try {
+            p.edit().putString("unit", Bonus.unit(me.unit, me.unit.isEmpty() ? null : core.unit(me.unit)).toString()).putLong("unitAt", now).apply();
+        } catch (Exception e) { bad = e; }
+        if (!json(p, "ties").optString("c").equals(me.country) || now - p.getLong("tiesAt", 0) > FOES) try {
+            p.edit().putString("ties", Bonus.ties(core.lands(), me.country).toString()).putLong("tiesAt", now).apply();
+        } catch (Exception e) { bad = e; }
+        if (now - p.getLong("placesAt", 0) > 180 * MIN) try {
+            p.edit().putString("places", Bonus.places(core.regions()).toString()).putLong("placesAt", now).apply();
+        } catch (Exception e) { bad = e; }
+        JSONObject old = json(p, "orders"), orders = new JSONObject();
+        for (Core.Battle b : battles) for (int s = 0; s < 2; s++) {
+            if (!named(b.orders[2 * s], me.country) && !named(b.orders[2 * s + 1], me.unit)) continue;
+            String k = b.id + (s == 0 ? "a" : "d");
+            JSONArray was = old.optJSONArray(k);
+            if (was == null || now - was.optLong(2) > 30 * MIN) try {
+                int[] v = core.orders(b.id, s == 0, me.country, me.unit);
+                was = new JSONArray().put(v[0]).put(v[1]).put(now);
+            } catch (Exception e) { bad = e; }
+            if (was != null) orders.put(k, was);
+        }
+        p.edit().putString("orders", orders.toString()).apply();
+        addBonuses(p, battles, me);
+        if (bad != null) throw bad;
+    }
+    /** Adds up the bonuses from what is saved: {battle: [for the attacker, for the defender]}. */
+    static void addBonuses(SharedPreferences p, List<Core.Battle> battles, Core.Player me) throws org.json.JSONException {
+        if (me == null || !p.contains("ties") || !p.contains("unit")) return;
+        JSONObject ties = json(p, "ties"), unit = json(p, "unit"), places = json(p, "places"), orders = json(p, "orders"), out = new JSONObject();
+        for (Core.Battle b : battles) {
+            JSONArray two = new JSONArray();
+            for (int s = 0; s < 2; s++) {
+                JSONArray o = orders.optJSONArray(b.id + (s == 0 ? "a" : "d")); // an order whose level is not read yet counts as a medium one
+                int land = named(b.orders[2 * s], me.country) ? o == null ? 10 : o.optInt(0) : 0, mu = named(b.orders[2 * s + 1], me.unit) ? o == null ? 10 : o.optInt(1) : 0;
+                two.put(Bonus.of(b, s == 0, ties, unit, places, land, mu));
+            }
+            out.put(b.id, two);
+        }
+        p.edit().putString("bonus", out.toString()).apply();
+    }
+
     /** The player's damage in a battle, remembered until they fight again, or for an hour at most. */
     static Core.Own own(final Context c, final Core core, final String user) {
         final SharedPreferences p = prefs(c);
@@ -457,6 +508,7 @@ final class Scanner {
             if (held == 0 && before == 0) return;
             if (held < before && depth > before) return; // not read far enough down to be sure
             Core.Player me = player(p);
+            if (me != null) me = field(p, me).at(pool.battle.link());
             if (held > 0) {
                 JSONObject g = depth <= held ? Core.guard(pool.ranking, user, now, closes, me == null ? 0 : 3 * me.perHit(), old)
                         : before == held ? new JSONObject(old.toString()) : new JSONObject(); // not read far enough down
@@ -593,10 +645,11 @@ final class Scanner {
     }
     static List<Core.Aim> aims(SharedPreferences p, List<JSONObject> open, JSONObject holds) {
         List<Core.Aim> aims = new ArrayList<Core.Aim>();
+        Bonus.Field bonuses = new Bonus.Field(null, json(p, "bonus"), unitBonus(p));
         for (JSONObject o : open) {
             Core.Aim a = new Core.Aim();
             a.battle = o.optString("l"); a.whole = o.optBoolean("w"); a.damage = o.optLong("d"); a.closes = o.optLong("c"); a.row = o;
-            a.worth = gain(p, o, holds);
+            a.worth = gain(p, o, holds); a.bonus = bonuses.best(a.battle);
             aims.add(a);
         }
         return aims;
@@ -694,19 +747,22 @@ final class Scanner {
             Core.Own own = own(c, core, user);
             JSONObject alerted = json(p, "alerted"), looked = json(p, "looked"); // rounds that had their alert, and when the others were last read
             int minRarity = p.getInt("rarity", 2);
-            long max = (long) (p.getInt("hits", 5) * me.perHit());
+            addBonuses(p, battles, me);
+            Bonus.Field field = field(p, me);
             boolean quiet = quiet(p, now);
             int found = 0, failed = 0;
             boolean changed = Math.abs(me.perHit() - p.getFloat("toldHit", 0)) > 1; // another build than in the alerts on the screen
             for (Core.Battle b : battles) {
                 if (!on(c)) break;
+                Core.Player here = field.at(b.link());
+                long max = (long) (p.getInt("hits", 5) * here.perHit());
                 if (alerted.has(b.roundId) && visible(c, b.roundId.hashCode())) { // keeps its text right while it is there
                     next = Math.min(next, now + Core.AGAIN);
                     if ((changed || Core.lookAgain(looked.optLong(b.roundId), now)) && System.currentTimeMillis() - started < 30000) try {
                         List<Core.Entry> round = core.ranking(b, false, user, minRarity, own), whole = b.battleMayEnd ? core.ranking(b, true, user, minRarity, own) : null;
                         List<Core.Prize> now2 = Core.stillOpen(round, whole, user, minRarity, max);
                         if (now2.isEmpty()) manager(c).cancel(b.roundId.hashCode()); // nothing better left to win there
-                        else notifyBattle(c, b, now2, me, true);
+                        else notifyBattle(c, b, now2, here, true);
                         looked.put(b.roundId, now);
                     } catch (Exception e) { failed++; }
                 }
@@ -722,7 +778,7 @@ final class Scanner {
                     } catch (Exception e) { failed++; next = Math.min(next, now + 3 * MIN); }
                 } else if (alert) next = Math.min(next, now + 2 * MIN);
                 if (prizes != null) {
-                    if (!prizes.isEmpty()) { notifyBattle(c, b, prizes, me, false); found++; alerted.put(b.roundId, now); }
+                    if (!prizes.isEmpty()) { notifyBattle(c, b, prizes, here, false); found++; alerted.put(b.roundId, now); }
                     looked.put(b.roundId, now);
                 }
                 if (!due) next = Math.min(next, b.closesAt - lead);

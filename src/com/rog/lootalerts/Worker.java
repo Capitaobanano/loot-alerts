@@ -193,6 +193,8 @@ final class Worker {
                 read = System.currentTimeMillis();
                 battles = core.battles(Scanner.countries(c, core, read), read);
                 Scanner.saveBattles(p, battles, read);
+                tell();
+                try { Scanner.readBonuses(p, core, battles, me, read); } catch (Exception e) { serious(e); } // the hits then lack a part of the bonus
                 Lists lists = new Lists(p, battles);
                 tell();
                 int within = p.getInt("filterCloses", 60);

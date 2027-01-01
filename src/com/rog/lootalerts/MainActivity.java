@@ -471,7 +471,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             }
             String link = "https://app.warera.io";
             try { link = new JSONArray(p.getString("list", "[]")).getJSONObject(0).getString("l"); } catch (org.json.JSONException ignored) { }
-            Scanner.show(c, Scanner.CHANNEL, 7, "Test alert", "Tap to open the battle that closes next", "Real alerts name the prize and the damage needed." + (Scanner.player(p) == null ? "" : "\n" + Scanner.player(p).spread()), link, 10 * Scanner.MIN);
+            Scanner.show(c, Scanner.CHANNEL, 7, "Test alert", "Tap to open the battle that closes next", "Real alerts name the prize and the damage needed." + (Scanner.player(p) == null ? "" : "\n" + Scanner.usual(p, Scanner.player(p)).spread()), link, 10 * Scanner.MIN);
         } });
         set.addView(test, below(8));
 
@@ -644,7 +644,10 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void limit(SharedPreferences p) {
         Core.Player me = Scanner.player(p);
         int n = (int) typed(max);
-        maxNote.setText(me == null ? "" : "For you about " + Core.need(Math.round((n > 0 ? n : p.getInt("hits", 5)) * me.perHit())) + " damage. " + me.spread());
+        if (me == null) { maxNote.setText(""); return; }
+        long unit = Math.round(Scanner.unitBonus(p));
+        me = Scanner.usual(p, me);
+        maxNote.setText("For you about " + Core.need(Math.round((n > 0 ? n : p.getInt("hits", 5)) * me.perHit())) + " damage" + (unit > 0 ? ", with the " + unit + "% of your unit's headquarters. Each battle adds its own bonus to that" : "") + ". " + me.spread());
     }
 
     private void save() {
@@ -786,7 +789,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
             part(s, Core.exact(me.healthAt(now)) + "/" + Core.most(me.maxHealth) + " HP", GREEN);
             part(s, n + (n == 1 ? " HIT" : " HITS"), GOLD);
-            part(s, Core.brief(Math.round(me.damageAt(now))) + " DMG", RED);
+            part(s, Core.brief(Math.round(Scanner.usual(p, me).damageAt(now))) + " DMG", RED);
             limit(p);
             if (me.bars[1] != null) part(s, Core.exact(me.barAt(1, now)) + " EN", BLUE);
             strip.setText(s);
@@ -831,6 +834,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         final int sort = p.getInt("filterSort", 0);
         java.util.List<JSONObject> reach = new java.util.ArrayList<JSONObject>(), far = new java.util.ArrayList<JSONObject>();
         final JSONObject holds = Scanner.json(p, "holds");
+        final Bonus.Field field = Scanner.field(p, me);
         JSONObject reads;
         int unread = 0;
         try {
@@ -847,14 +851,14 @@ public class MainActivity extends Activity implements Worker.Screen {
                 long left = o.getLong("c") - now;
                 if (left < -2 * Scanner.MIN || Core.rarity(o.getString("i")) < rarity || (within > 0 && left > within * Scanner.MIN) || !Core.open(o, holds)) continue;
                 if (most > 0 && o.getLong("d") > most) continue;
-                else if (me.hitsFor(o.getLong("d")) <= me.hitsAt(o.getLong("c"))) reach.add(o);
+                else if (field.at(o.optString("l")).hitsFor(o.getLong("d")) <= me.hitsAt(o.getLong("c"))) reach.add(o);
                 else far.add(o);
             }
         } catch (org.json.JSONException e) { return; }
         java.util.Comparator<JSONObject> order = new java.util.Comparator<JSONObject>() { public int compare(JSONObject x, JSONObject y) {
             if (sort == 2) return Long.compare(x.optLong("c"), y.optLong("c"));
             if (sort == 0) {
-                int k = Double.compare(Scanner.gain(p, y, holds) / me.hitsFor(y.optLong("d")), Scanner.gain(p, x, holds) / me.hitsFor(x.optLong("d")));
+                int k = Double.compare(Scanner.gain(p, y, holds) / field.at(y.optString("l")).hitsFor(y.optLong("d")), Scanner.gain(p, x, holds) / field.at(x.optString("l")).hitsFor(x.optLong("d")));
                 if (k != 0) return k;
             }
             return Long.compare(x.optLong("d"), y.optLong("d"));
@@ -866,7 +870,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (unread > 0) note(snipes, unread + (unread == 1 ? " prize list is" : " prize lists are") + " not read yet" + ".", GOLD);
         section(p, "Within your health", GREEN, "Your health covers no prize that fits these filters right now.", reach, me, now, reads, holds);
         section(p, "Needs more health or food", GOLD, null, far, me, now, reads, holds);
-        note(snipes, "Prices with ~ come from Settings. The others are recent sales in the game.", DIM);
+        note(snipes, "Hits count your damage bonus for the side named with it, such as your unit, alliance and orders. One hit can still be about 10% more or less. Prices with ~ come from Settings. The others are recent sales in the game.", DIM);
     }
 
     static final String[] RISK = {"CHECKING", "SAFE", "WATCH", "DANGER"};
@@ -914,7 +918,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             else {
                 s.append(cushion == 1 ? "Lost if 1 player passes you." : "Lost if " + cushion + " players pass you.");
                 if (h.optLong("gap") > 0) s.append(" The next needs ").append(Core.need(h.optLong("gap"))).append(" damage.");
-                if (h.optInt("near") > 0) s.append(" ").append(h.optInt("near")).append(h.optInt("near") == 1 ? " is" : " are").append(" within ").append(Core.need(Math.round(3 * me.perHit()))).append(" damage of you, about 3 hits.");
+                if (h.optInt("near") > 0) s.append(" ").append(h.optInt("near")).append(h.optInt("near") == 1 ? " is" : " are").append(" within ").append(Core.need(Math.round(3 * Scanner.field(p, me).at(h.optString("l")).perHit()))).append(" damage of you, about 3 hits.");
                 if (risk == Core.CHECKING) s.append(" Their pace shows after the next reading.");
                 else if (risk == Core.DANGER) s.append(" At this pace, lost at about ").append(Scanner.time(lost)).append(".");
                 else s.append(h.optInt("gain") == 0 ? " Nobody is on pace to pass you before it closes." : " " + h.optInt("gain") + (h.optInt("gain") == 1 ? " is" : " are") + " on pace to pass you before it closes.");
@@ -934,7 +938,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         java.util.List<Core.Aim> aims = Scanner.aims(p, open, holds);
         int health = p.getInt("planHealth", 0);
         Core.Plan plan = Core.plan(aims, me, health, each);
-        String cost = "Each hit costs about " + String.format(java.util.Locale.ENGLISH, "%.2f", each) + " coins in ammo and gear wear, or " + String.format(java.util.Locale.ENGLISH, "%.2f", each / Math.max(1, me.perHit()) * 1000) + " for each 1,000 damage. " + me.spread();
+        String cost = "Each hit costs about " + String.format(java.util.Locale.ENGLISH, "%.2f", each) + " coins in ammo and gear wear, or " + String.format(java.util.Locale.ENGLISH, "%.2f", each / Math.max(1, Scanner.usual(p, me).perHit()) * 1000) + " for each 1,000 damage. " + Scanner.usual(p, me).spread();
         if (plan.steps.isEmpty()) {
             note(planBox, aims.isEmpty() ? "No prizes fit your filters yet." : health > 0 ? "No prize is worth it for that much health."
                     : "No prize pays with the health you will have in time. Type a higher number in Health to spend to plan with food.", TEXT);
@@ -999,6 +1003,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void section(SharedPreferences p, String title, int color, String empty, java.util.List<JSONObject> rows, Core.Player me, long now, JSONObject reads, JSONObject holds) {
         if (rows.isEmpty() && empty == null) return;
         LinearLayout box = panel(snipes, title + (rows.isEmpty() ? "" : " (" + rows.size() + ")"), color);
+        Bonus.Field field = Scanner.field(p, me);
         if (rows.isEmpty()) { note(box, empty, TEXT); return; }
         LinearLayout h = across();
         h.addView(label("Prize", 12, DIM), share(1));
@@ -1019,13 +1024,15 @@ public class MainActivity extends Activity implements Worker.Screen {
             r.addView(mark, mp);
             LinearLayout name = column();
             name.addView(label(SHORT[k] + " " + Core.itemName(code), 14, RARITY_COLOR[k]));
-            TextView where = text(o.optString("t") + (o.optBoolean("w") ? ", whole battle" : ", this round") + (old >= 5 ? ", read " + old + "m ago" : ""), 12, DIM);
+            String bonus = field.says(o.optString("l"), o.optString("t"));
+            Core.Player here = field.at(o.optString("l"));
+            TextView where = text(o.optString("t") + (o.optBoolean("w") ? ", whole battle" : ", this round") + (bonus.isEmpty() ? "" : ", " + bonus) + (old >= 5 ? ", read " + old + "m ago" : ""), 12, DIM);
             where.setMaxLines(3); where.setEllipsize(TextUtils.TruncateAt.END);
             name.addView(where);
             holdNote(name, Core.heldBeside(o, holds));
             r.addView(name, share(1));
             LinearLayout hits = column();
-            TextView a = number(String.valueOf(d <= me.attack * 0.5 ? 1 : me.hitsFor(d)), 15, TEXT), b = text(Core.need(d) + " dmg", 12, DIM);
+            TextView a = number(String.valueOf(d <= here.attack * 0.5 ? 1 : here.hitsFor(d)), 15, TEXT), b = text(Core.need(d) + " dmg", 12, DIM);
             a.setGravity(Gravity.RIGHT); b.setGravity(Gravity.RIGHT); b.setSingleLine();
             hits.addView(a); hits.addView(b);
             r.addView(hits, new LinearLayout.LayoutParams(dp(HITS_W), -2));
@@ -1049,6 +1056,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         Core.Player me = Scanner.player(p);
         LinearLayout box = panel(list, "Open battles, closing first", RED);
         try {
+            Bonus.Field field = Scanner.field(p, me);
             JSONArray a = new JSONArray(p.getString("list", "[]")), rows = new JSONArray(p.getString("snipes", "[]"));
             JSONObject holds = Scanner.json(p, "holds");
             java.util.Map<String, java.util.List<JSONObject>> prizes = new java.util.HashMap<String, java.util.List<JSONObject>>();
@@ -1071,13 +1079,15 @@ public class MainActivity extends Activity implements Worker.Screen {
                 LinearLayout name = column();
                 TextView t = label(o.getString("t"), 14, TEXT);
                 name.addView(t);
+                String bonus = field == null ? "" : field.says(o.optString("l"), o.optString("t"));
+                if (!bonus.isEmpty()) name.addView(text("Your damage: " + bonus, 12, DIM));
                 java.util.List<JSONObject> got = prizes.get(o.getString("l"));
                 if (got != null && me != null) {
                     java.util.Collections.sort(got, new java.util.Comparator<JSONObject>() { public int compare(JSONObject x, JSONObject y) { return Long.compare(x.optLong("d"), y.optLong("d")); } });
                     android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
                     java.util.Set<Integer> done = new java.util.HashSet<Integer>();
                     for (JSONObject z : got) {
-                        int k = Core.rarity(z.optString("i")), n = me.hitsFor(z.optLong("d"));
+                        int k = Core.rarity(z.optString("i")), n = field.at(o.optString("l")).hitsFor(z.optLong("d"));
                         if (done.add(k)) part(s, SHORT[k] + " " + n + " (" + Core.brief(z.optLong("d")) + ")", RARITY_COLOR[k]);
                     }
                     TextView v = text("", 12, DIM);

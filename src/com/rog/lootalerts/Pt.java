@@ -1161,5 +1161,14 @@ final class Pt {
         "Only coins that moved, whatever they were for. Tap a good to see how many you sold and bought, and the average price. Coins from missions, battles and level-ups are not in these records", "Só moedas que se mexeram, fosse para o que fosse. Toca num produto para ver quantos vendeste e compraste, e o preço médio. As moedas de missões, batalhas e subidas de nível não estão nestes registos",
         "Only coins that moved, whatever they were for", "Só moedas que se mexeram, fosse para o que fosse",
         "Compared since *, the first day with a reading of your wealth", "Comparado desde *, o primeiro dia com uma leitura da tua riqueza",
+        "Hits count your damage bonus for the side named with it, such as your unit, alliance and orders. One hit can still be about 10% more or less", "Os hits contam com o teu bónus de dano para o lado indicado, como o da tua unidade, aliança e ordens. Um hit pode ainda assim dar cerca de 10% a mais ou a menos",
+        "Hits count your damage bonus for the side named with it, such as your unit, alliance and orders", "Os hits contam com o teu bónus de dano para o lado indicado, como o da tua unidade, aliança e ordens",
+        "One hit can still be about 10% more or less", "Um hit pode ainda assim dar cerca de 10% a mais ou a menos",
+        "Your damage: *", "O teu dano: *",
+        "#% for *", "#% por *",
+        "#%", "#%",
+        "For you about # damage, with the #% of your unit's headquarters. Each battle adds its own bonus to that", "Para ti, cerca de # de dano, com os #% do quartel-general da tua unidade. Cada batalha junta a isso o seu próprio bónus",
+        "For you about # damage, with the #% of your unit's headquarters", "Para ti, cerca de # de dano, com os #% do quartel-general da tua unidade",
+        "Each battle adds its own bonus to that", "Cada batalha junta a isso o seu próprio bónus",
     };
 }

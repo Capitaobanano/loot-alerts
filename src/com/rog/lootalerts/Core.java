@@ -31,6 +31,8 @@ final class Core {
 
     static final class Battle {
         String id, roundId, attacker, defender;
+        String attCountry = "", defCountry = "", attRegion = "", defRegion = ""; // ids
+        JSONArray[] orders = new JSONArray[4]; // who gave orders: countries and units for the attacker, then for the defender
         int attPoints, defPoints;
         long closesAt;          // earliest moment the round can end
         long battleClosesAt;    // earliest moment the whole battle can end
@@ -133,6 +135,7 @@ final class Core {
 
     /** A player's public combat stats, and what they mean in hits. */
     static final class Player {
+        String unit = ""; // the id of the military unit
         String id, name, country = ""; // the country's id, empty if not read yet
         int level;
         /** Known to be no enemy. */
@@ -154,6 +157,7 @@ final class Core {
             p.id = u.getString("_id");
             p.name = u.optString("username");
             p.country = u.optString("country");
+            p.unit = u.isNull("mu") ? "" : u.optString("mu");
             JSONObject lv = u.optJSONObject("leveling");
             p.level = lv == null ? 0 : lv.optInt("level");
             p.attack = s.getJSONObject("attack").getDouble("total");
@@ -204,6 +208,15 @@ final class Core {
             return o.optDouble("totalAfterSoftCap", 100 * t / (t + 40)) / 100;
         }
 
+        /** The same player with a damage bonus, in percent. */
+        Player with(double bonus) {
+            Player p = new Player();
+            p.id = id; p.name = name; p.country = country; p.unit = unit; p.level = level;
+            p.attack = attack * Math.max(0, 1 + bonus / 100); p.precision = precision; p.crit = crit; p.critDamage = critDamage; p.armor = armor; p.dodge = dodge;
+            p.health = health; p.maxHealth = maxHealth; p.regen = regen; p.fought = fought; p.bars = bars; p.grown = grown; p.cases = cases; p.week = week; p.created = created; p.at = at;
+            return p;
+        }
+
         /** Average damage of one hit, before any battle bonus. A miss still deals half. */
         double perHit() {
             double hit = Math.min(1, precision);
@@ -229,7 +242,7 @@ final class Core {
         }
 
         JSONObject save() throws JSONException {
-            return new JSONObject().put("id", id).put("name", name).put("country", country).put("level", level).put("attack", attack)
+            return new JSONObject().put("id", id).put("name", name).put("country", country).put("unit", unit).put("level", level).put("attack", attack)
                     .put("precision", precision).put("crit", crit).put("critDamage", critDamage).put("armor", armor)
                     .put("dodge", dodge).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
                     .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases).put("week", week);
@@ -246,6 +259,7 @@ final class Core {
                 Player p = new Player();
                 p.id = o.getString("id"); p.name = o.getString("name"); p.level = o.getInt("level");
                 p.country = o.optString("country");
+                p.unit = o.optString("unit");
                 p.attack = o.getDouble("attack"); p.precision = o.getDouble("precision"); p.crit = o.getDouble("crit");
                 p.critDamage = o.getDouble("critDamage"); p.armor = o.getDouble("armor"); p.dodge = o.getDouble("dodge");
                 p.health = o.getDouble("health"); p.maxHealth = o.getDouble("maxHealth"); p.regen = o.getDouble("regen"); p.at = o.getLong("at");
@@ -379,6 +393,9 @@ final class Core {
             x.id = b.optString("_id");
             x.roundId = r.optString("_id");
             if (x.id.isEmpty() || x.roundId.isEmpty()) continue;
+            x.attCountry = a.optString("country"); x.defCountry = d.optString("country");
+            x.attRegion = a.optString("region"); x.defRegion = d.optString("region");
+            x.orders = new JSONArray[]{a.optJSONArray("countryOrders"), a.optJSONArray("muOrders"), d.optJSONArray("countryOrders"), d.optJSONArray("muOrders")};
             x.attacker = name(countries, a.optString("country"));
             x.defender = name(countries, d.optString("country"));
             x.attPoints = ra.optInt("points");
@@ -663,7 +680,7 @@ final class Core {
     // ---- snipe planner ----
     /** A prize the player could go for. */
     static final class Aim {
-        String battle; boolean whole; long damage, closes; double worth; JSONObject row;
+        String battle; boolean whole; long damage, closes; double worth, bonus; JSONObject row; // bonus: percent in that battle
     }
     static final class Step {
         List<Aim> aims = new ArrayList<Aim>(); // two when the same hits win a round prize and a battle prize
@@ -732,7 +749,7 @@ final class Core {
         s.aims.add(a);
         s.damage = a.damage; s.closes = a.closes; s.net = a.worth;
         if (b != null) { s.aims.add(b); s.damage = Math.max(a.damage, b.damage); s.closes = Math.min(a.closes, b.closes); s.net += b.worth; }
-        s.hits = me.hitsFor(s.damage);
+        s.hits = me.hitsFor((long) Math.ceil(s.damage / Math.max(0.01, 1 + a.bonus / 100)));
         s.net -= s.hits * costPerHit;
         if (s.net > 0) steps.add(s);
     }
@@ -839,6 +856,20 @@ final class Core {
             JSONArray a = new JSONArray().put(0);
             for (int k = 1; levels.has(String.valueOf(k)); k++) a.put(levels.getJSONObject(String.valueOf(k)).optDouble("steelCost", 0));
             out.put(kind, a);
+        }
+        return out;
+    }
+    JSONObject regions() throws IOException, JSONException { return (JSONObject) call("region.getRegionsObject", new JSONObject()); }
+    JSONObject unit(String id) throws IOException, JSONException { Object d = call("mu.getById", new JSONObject().put("muId", id)); return d instanceof JSONObject ? (JSONObject) d : null; }
+    /** Percent of the orders for one side from a country and from a unit: {country, unit}. */
+    int[] orders(String battle, boolean attacks, String country, String unit) throws IOException, JSONException {
+        Object d = call("battleOrder.getByBattle", new JSONObject().put("battleId", battle).put("side", attacks ? "attacker" : "defender"));
+        int[] out = new int[2];
+        for (int i = 0; d instanceof JSONArray && i < ((JSONArray) d).length(); i++) {
+            JSONObject o = ((JSONArray) d).optJSONObject(i);
+            if (o == null || !o.optBoolean("isActive", true)) continue;
+            if (!o.isNull("country") && country.equals(o.optString("country"))) out[0] = Bonus.order(o.optString("priority"));
+            if (!o.isNull("mu") && !unit.isEmpty() && unit.equals(o.optString("mu"))) out[1] = Bonus.order(o.optString("priority"));
         }
         return out;
     }
@@ -2078,7 +2109,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.4 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.5 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

@@ -59,7 +59,8 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `battle.getBattles` | Open battles and scores |
 | `battleRanking.getRanking` | Prizes and the damage each needs |
 | `battleLootSummary.getByBattleAndUser` | Damage you have dealt, and what each battle gave you |
-| `country.getAllCountries` | Country names, wars and alliances |
+| `country.getAllCountries` | Country names, wars, pacts and alliances |
+| `mu.getById`, `battleOrder.getByBattle`, `region.getRegionsObject` | Your damage bonus in each battle: your unit's headquarters, orders for your side, bunkers, bases and regions that are cut off |
 | `search.searchAnything`, `user.getUserLite` | Find your player, and the league rivals you enter, by name |
 | `user.getUserById` | Your country, public fighting stats, bars, wealth and progress, and the weekly damage and stats of league rivals |
 | `inventory.fetchCurrentEquipment` | Your equipped gear and ammo, for the cost of a hit, and what league rivals wear |
