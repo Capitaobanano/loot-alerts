@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.7 (1 January 2027)
+
+- Tapping the widget anywhere now opens the battle in the game. Before, only the prize did, and the health line and edges opened Loot Alerts. When no snipe pays, it opens the game.
+
 ## 5.6.6 (1 January 2027)
 
 - Clearer text under a prize when you already hold another one in the same round or battle. It said "Replaces the uncommon gloves you hold", which sounded like your equipment. Each round, and each whole battle, gives a player one prize, so moving up means winning the better one instead.

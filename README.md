@@ -13,7 +13,7 @@ An unofficial Android app for War Era players, made in Portugal. It works for ev
 - **Flipping** (in Gear): whether a piece you found in the market is worth buying, and which pieces have sold too cheaply
 - **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave
 - **Alerts**: optional notifications before a round closes, when a prize you hold is in danger or lost, when a bar or factory storage is about to fill, and when a price passes your limit
-- **Widget**: the next snipe that pays, on your home screen
+- **Widget**: the next snipe that pays, on your home screen. Tap it to open that battle in the game
 
 It is not made or endorsed by War Era.
 

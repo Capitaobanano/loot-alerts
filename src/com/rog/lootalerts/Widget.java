@@ -36,8 +36,11 @@ public class Widget extends AppWidgetProvider {
         if (me != null && me.refused()) me = null;
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         Core.Step s = me == null ? null : next(p, me, now);
-        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        v.setOnClickPendingIntent(R.id.widget, PendingIntent.getActivity(c, 21, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // A tap anywhere opens the battle in the game, or the game itself when no snipe pays. Only an app without a player opens itself.
+        Intent open = (me == null ? new Intent(c, MainActivity.class) : new Intent(Intent.ACTION_VIEW, Uri.parse(s == null ? "https://app.warera.io/" : s.aims.get(0).battle))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent tap = PendingIntent.getActivity(c, 21, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        v.setOnClickPendingIntent(R.id.widget, tap);
+        v.setOnClickPendingIntent(R.id.snipe, tap);
         if (s == null) {
             v.setTextViewText(R.id.prize, Lang.tr(me == null ? "Open the app to start" : "No snipe pays right now"));
             v.setTextColor(R.id.prize, MainActivity.TEXT);
@@ -52,13 +55,10 @@ public class Widget extends AppWidgetProvider {
             v.setViewVisibility(R.id.time, View.VISIBLE);
             v.setChronometer(R.id.time, SystemClock.elapsedRealtime() + s.closes - now, null, true);
             v.setBoolean(R.id.time, "setCountDown", true);
-            Intent battle = new Intent(Intent.ACTION_VIEW, Uri.parse(s.aims.get(0).battle)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            v.setOnClickPendingIntent(R.id.snipe, PendingIntent.getActivity(c, 22, battle, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
             // Move on to the next one when this closes. It does not wake the phone.
             ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).set(AlarmManager.RTC, s.closes + 2000, PendingIntent.getBroadcast(c, 23,
                     new Intent(c, Widget.class).setAction("next"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
-        if (s == null) v.setOnClickPendingIntent(R.id.snipe, PendingIntent.getActivity(c, 21, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         v.setTextViewText(R.id.health, me == null ? "" : Lang.tr(Core.exact(me.healthAt(now)) + "/" + Core.most(me.maxHealth) + " HP, " + me.hitsAt(now) + (me.hitsAt(now) == 1 ? " hit" : " hits") + " (" + Core.brief(Math.round(Scanner.usual(p, me).damageAt(now))) + " damage)"
                 + (p.getLong("last", 0) > 0 ? ". Read " + Scanner.time(p.getLong("last", 0)) : "")));
         return v;
