@@ -109,7 +109,7 @@ static void tracker()throws Exception{String B="\"buyerId\":\"ME\",\"sellerId\":
 static void holding()throws Exception{JSONObject h=new JSONObject().put("r1",new JSONObject().put("i","boots3"));String[][] w={{"r1","gloves3","500","false"},{"r1","boots3","0","false"},{"r1","pants2","9","false"},{"r1","helmet4","500","true"},{"b1","gloves3","500","true"},{"b1","gloves3","0","false"}};
  for(String[] x:w)eq(Core.open(new JSONObject().put("k",x[0]).put("i",x[1]).put("d",Long.parseLong(x[2])),h)+"",x[3],"suggested beside held rare boots: "+x[1]+" in "+x[0]+" for "+x[2]);
  eq(Core.heldBeside(new JSONObject().put("k","r1"),h)+"/"+Core.heldBeside(new JSONObject().put("k","b1"),h),"boots3/","the prize that would be replaced");
- Lang.pt=true;eq(Lang.tr("Replaces the rare boots you hold"),"Substitui o que tens: botas raras","replaced prize in Portuguese");Lang.pt=false;}
+ Lang.pt=true;eq(Lang.tr("You would win this instead of the rare boots: each round gives one prize."),"Ganhavas isto em vez do que tens (botas raras): cada ronda dá um prémio.","replaced prize in Portuguese");Lang.pt=false;}
 static JSONObject land(String id,String group,String... wars)throws Exception{JSONObject o=new JSONObject().put("_id",id).put("name","N"+id).put("warsWith",new JSONArray(Arrays.asList(wars)));return group==null?o:o.put("allianceId",group);}
 static String who(String id,String country)throws Exception{Core.Player q=new Core.Player();q.id=id;q.name="b";q.country=country;q=Core.Player.load(q.save().toString());return q.welcome()+" "+q.refused();}
 static void enemies()throws Exception{String P=Core.PORTUGAL,CD="6873d0ea1758b40e712b5f28",BR="6813b6d546e731854c7ac82f";

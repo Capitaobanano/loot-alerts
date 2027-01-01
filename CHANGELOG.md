@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.6 (1 January 2027)
+
+- Clearer text under a prize when you already hold another one in the same round or battle. It said "Replaces the uncommon gloves you hold", which sounded like your equipment. Each round, and each whole battle, gives a player one prize, so moving up means winning the better one instead.
+
 ## 5.6.5 (1 January 2027)
 
 - Hits now count your damage bonus. The app adds it up for each battle and side from what the game publishes: your unit's headquarters, your alliance, defensive pacts, orders from your country and unit, bunkers and bases, fighting for your own country, and the 25% a side loses when its region is cut off from its capital.

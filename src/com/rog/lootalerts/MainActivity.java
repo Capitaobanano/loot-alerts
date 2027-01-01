@@ -969,7 +969,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             where.setSingleLine(); where.setEllipsize(TextUtils.TruncateAt.END);
             what.addView(where);
             java.util.Set<String> said = new java.util.HashSet<String>();
-            for (Core.Aim a : s.aims) { String have = Core.heldBeside(a.row, holds); if (said.add(have)) holdNote(what, have); }
+            for (Core.Aim a : s.aims) { String have = Core.heldBeside(a.row, holds); if (said.add(have + a.whole)) holdNote(what, have, a.whole); }
             r.addView(what, share(1));
             LinearLayout by = column();
             by.setGravity(Gravity.RIGHT);
@@ -996,8 +996,8 @@ public class MainActivity extends Activity implements Worker.Screen {
     private TextView cell(TextView t, LinearLayout r, int width) { t.setGravity(Gravity.RIGHT); r.addView(t, new LinearLayout.LayoutParams(dp(width), -2)); return t; }
 
     /** Says that a better prize would replace the one held in the same list. */
-    private void holdNote(LinearLayout box, String have) {
-        if (!have.isEmpty()) box.addView(text("Replaces the " + Core.RARITY[Core.rarity(have)].toLowerCase(java.util.Locale.ENGLISH) + " " + Core.itemName(have).toLowerCase(java.util.Locale.ENGLISH) + " you hold", 12, BLUE));
+    private void holdNote(LinearLayout box, String have, boolean whole) {
+        if (!have.isEmpty()) box.addView(text("You would win this instead of the " + Core.RARITY[Core.rarity(have)].toLowerCase(java.util.Locale.ENGLISH) + " " + Core.itemName(have).toLowerCase(java.util.Locale.ENGLISH) + (whole ? ": the whole battle gives one prize." : ": each round gives one prize."), 12, BLUE));
     }
 
     private void section(SharedPreferences p, String title, int color, String empty, java.util.List<JSONObject> rows, Core.Player me, long now, JSONObject reads, JSONObject holds) {
@@ -1029,7 +1029,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             TextView where = text(o.optString("t") + (o.optBoolean("w") ? ", whole battle" : ", this round") + (bonus.isEmpty() ? "" : ", " + bonus) + (old >= 5 ? ", read " + old + "m ago" : ""), 12, DIM);
             where.setMaxLines(3); where.setEllipsize(TextUtils.TruncateAt.END);
             name.addView(where);
-            holdNote(name, Core.heldBeside(o, holds));
+            holdNote(name, Core.heldBeside(o, holds), o.optBoolean("w"));
             r.addView(name, share(1));
             LinearLayout hits = column();
             TextView a = number(String.valueOf(d <= here.attack * 0.5 ? 1 : here.hitsFor(d)), 15, TEXT), b = text(Core.need(d) + " dmg", 12, DIM);
