@@ -31,7 +31,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     static final int SNIPES = 0, BATTLES = 1, LEAGUE = 2, GEAR = 3, GROWTH = 4, ECONOMY = 5, SETTINGS = 6;
     private static final float[] TAB_WIDTH = {49, 55, 51, 42, 55, 40, 40};
     private final android.os.Handler clock = new android.os.Handler();
-    private final Runnable minute = new Runnable() { public void run() { render(); clock.postDelayed(this, 30000); } };
+    private final Runnable minute = new Runnable() { public void run() { use(); render(); clock.postDelayed(this, 30000); } };
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
@@ -301,6 +301,10 @@ public class MainActivity extends Activity implements Worker.Screen {
         top.addView(check, new LinearLayout.LayoutParams(-2, -2));
         root.addView(top);
         line(root, 2, 0);
+        cookieBox = column();
+        cookieBox.setPadding(dp(10), 0, dp(10), 0);
+        asking = false;
+        root.addView(cookieBox);
 
         scroll = new ScrollView(this);
         LinearLayout all = column();
@@ -560,7 +564,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         note(about, "Loot Alerts is unofficial. It uses the game's public data and never signs in.", DIM);
         about.addView(button("Battery and app settings", new View.OnClickListener() { public void onClick(View v) { appSettings(); } }), below(8));
 
-        LinearLayout coffee = panel(page, "Buy the dev a coffee", GOLD);
+        LinearLayout coffee = panel(page, "Buy the dev a cookie", GOLD);
         note(coffee, "Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing.", DIM);
         coffee.addView(button("Open the tip page", opens("https://capitaobanano.github.io/loot-alerts/tip.html" + (Lang.pt ? "?pt" : ""))), below(8));
     }
@@ -741,11 +745,55 @@ public class MainActivity extends Activity implements Worker.Screen {
         } });
     }
 
-    @Override protected void onPause() { super.onPause(); if (drawn == 0 || leaving) return; clock.removeCallbacks(minute); save(); Worker.close(this, this); }
+    @Override protected void onPause() { super.onPause(); if (drawn == 0 || leaving) return; clock.removeCallbacks(minute); use(); since = 0; save(); Worker.close(this, this); }
     @Override protected void onResume() { super.onResume(); if (drawn == 0 || leaving) return;
         clock.postDelayed(minute, 30000);
+        since = System.currentTimeMillis();
         render();
         Worker.open(this, this);
+    }
+
+    // ---- the cookie ----
+    private LinearLayout cookieBox;
+    private long since; // from when the time in use is still to be counted
+    private boolean asking;
+    /** Counts the time the app is on screen, until the player was asked. */
+    private void use() {
+        SharedPreferences p = Scanner.prefs(this);
+        long now = System.currentTimeMillis();
+        if (since > 0 && !p.contains("cookie")) p.edit().putLong("used", Core.used(p.getLong("used", 0), since, now)).apply();
+        since = now;
+    }
+    /** Asks once for a tip, after half an hour of use, and never while a good snipe is about to close. */
+    private void cookie(final SharedPreferences p, Core.Player me, long now) {
+        if (asking) { if ("tipped".equals(p.getString("cookie", ""))) { asking = false; cookieBox.removeAllViews(); } return; }
+        if (p.contains("cookie") || me == null || p.getLong("used", 0) < Core.COOKIE_AFTER) return;
+        String user = p.getString("userId", null);
+        java.util.List<Core.Step> steps = Core.plan(Scanner.aims(p, now), me, 0, Scanner.hitCost(p, me)).steps;
+        if (!Core.cookie(p.getLong("used", 0), false, user, p.contains("apiKey") && !Core.keyRefused && !user.equals(p.getString("tipsRead", "")), steps.isEmpty() ? 0 : steps.get(0).closes, now)) return;
+        asking = true;
+        cookieBox.removeAllViews();
+        LinearLayout l = panel(cookieBox, null, GOLD);
+        l.addView(text("Enjoying the app? Buy the dev a cookie! (5 BTC in game currency)", 15, TEXT));
+        LinearLayout row = across();
+        row.addView(button("Buy a cookie", new View.OnClickListener() { public void onClick(View v) {
+            answered(p, "given");
+            open(new Intent(Intent.ACTION_VIEW, Uri.parse(Core.ARTICLE)));
+        } }), share(1));
+        LinearLayout.LayoutParams right = share(1); right.leftMargin = dp(8);
+        row.addView(button("No thanks", new View.OnClickListener() { public void onClick(View v) {
+            answered(p, "closed");
+            TextView bye = text("That's okay! If you change your mind, you can find it in Settings. Happy sniping!", 14, GREEN);
+            bye.setPadding(dp(12), dp(8), dp(12), dp(8));
+            cookieBox.addView(bye);
+            clock.postDelayed(new Runnable() { public void run() { if (!asking) cookieBox.removeAllViews(); } }, 8000);
+        } }), right);
+        l.addView(row, below(8));
+    }
+    private void answered(SharedPreferences p, String how) {
+        p.edit().putString("cookie", how).remove("used").apply();
+        asking = false;
+        cookieBox.removeAllViews();
     }
 
     private void tab(int n) {
@@ -799,6 +847,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             strip.setText(s);
         }
         said();
+        cookie(p, me, now);
         page();
     }
     /** The line under your health: what the worker is doing, or how fresh the data is. */

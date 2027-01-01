@@ -43,7 +43,7 @@ The same app also runs on a computer: **https://capitaobanano.github.io/loot-ale
 - It never asks for a password or login. An API key is optional: it stays in the app's private storage, is sent only to the game's API and is never needed.
 - It never fights, trades or does anything else in the game. Every request only reads data.
 - It has no ads, analytics or trackers.
-- It never moves coins. "Buy the dev a coffee" only opens a web page. Tips are optional and unlock nothing.
+- It never moves coins. "Buy the dev a cookie" only opens a web page. Tips are optional and unlock nothing. After half an hour of use the app asks once, and never again.
 - It does not send data anywhere except the requests below. Your settings, growth history, profit log and gear list stay on your phone.
 
 The clipboard is read only when you tap "Paste league", to fill in the names of your league group.

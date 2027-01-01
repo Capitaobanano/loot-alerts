@@ -29,6 +29,7 @@ final class Copy {
         for (String k : SWITCHES) if (p.contains(k)) s.put(k, p.getBoolean(k, true));
         for (Object[] n : NUMBERS) if (p.contains((String) n[0])) s.put((String) n[0], p.getInt((String) n[0], 0));
         for (String k : TRAINER) if (p.contains(k)) s.put(k, Math.round(p.getFloat(k, 0) * 1000.0) / 1000.0);
+        if (p.contains("cookie")) s.put("cookie", true); // asked once is enough, whatever the device
         long week = Core.weekStart(now);
         for (String k : LEAGUE) if (p.getLong(k + "At", 0) == week) s.put(k, p.getInt(k, 0));
         return new JSONObject().put("app", "Loot Alerts").put("copy", 1).put("at", now).put("user", user).put("name", p.getString("name", "")).put("settings", s)
@@ -67,6 +68,7 @@ final class Copy {
         }
         for (String k : TRAINER) { double v = s.optDouble(k, -1); if (v >= 0 && v < 100000) e.putFloat(k, (float) v); }
         if (league != null && league.optLong("week") == Core.weekStart(now)) for (String k : LEAGUE) { int v = s.optInt(k); if (v > 0 && v < 100000) e.putInt(k, v).putLong(k + "At", Core.weekStart(now)); }
+        if (s.optBoolean("cookie") && !p.contains("cookie")) e.putString("cookie", "closed");
         JSONArray prices = Core.goodPrices(o.optJSONArray("prices"));
         if (prices.length() > 0) e.putString("priceAlerts", prices.toString());
         e.remove("alerted").remove("looked").apply();

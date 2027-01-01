@@ -1,5 +1,10 @@
 # Changes
 
+## 5.6.9 (1 January 2027)
+
+- After 30 minutes of use in total, a small card asks once if you want to buy the dev a cookie, a tip of in-game coins on the app's article. Either button closes it for good. It does not appear while a good snipe is about to close, or if you use an API key and already gave a tip. Tips stay optional and unlock nothing.
+- "Buy the dev a coffee" in Settings is now a cookie too.
+
 ## 5.6.8 (1 January 2027)
 
 - The Growth graph has a new choice for Income, Damage, XP and Works: **Bars** shows each day or hour on its own, **Running total** draws a line that adds them up from the start of the range. Worth was already a line.

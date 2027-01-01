@@ -1519,6 +1519,21 @@ final class Core {
         }
         return false;
     }
+    // ---- the cookie ----
+    static final String DEV = "6b2da80eb8ca7d81c26d4cde", ARTICLE = "https://app.warera.io/article/6b366282e288253f7da1b27c";
+    static final long COOKIE_AFTER = 30 * 60000L, ONE_TICK = 35000; // time with the app on screen, and the most one tick can count
+    /** Time in use after one more tick. A phone that slept, or a clock that was changed, does not count as use. */
+    static long used(long before, long from, long now) { return from <= 0 || now <= from ? before : before + Math.min(now - from, ONE_TICK); }
+    /** Whether the player tipped the dev. The game's records name who was paid, not which article. */
+    static boolean tipped(List<JSONObject> records, String userId) {
+        for (JSONObject t : records) if (t.optString("transactionType").equals("articleTip") && userId.equals(t.optString("buyerId")) && DEV.equals(t.optString("sellerId"))) return true;
+        return false;
+    }
+    /** Whether to ask for a cookie now. done: asked before. unread: the player's tips can be read and have not been yet. closes: when the next snipe worth doing closes, or 0. */
+    static boolean cookie(long used, boolean done, String userId, boolean unread, long closes, long now) {
+        return used >= COOKIE_AFTER && !done && userId != null && !DEV.equals(userId) && !unread && (closes <= now || closes - now > 10 * 60000L);
+    }
+
     /** Where the next reading has to go back to. */
     static long diarySince(JSONObject diary) { return diary.optInt("v") < DIARY ? 0 : diary.optLong("last") <= 0 ? 0 : diary.optLong("last") - OVERLAP; }
 
@@ -2109,7 +2124,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.8 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.9 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

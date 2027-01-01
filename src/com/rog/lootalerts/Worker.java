@@ -293,6 +293,14 @@ final class Worker {
     private static void withKey(Context c, Core core, String user, long started) throws Exception {
         SharedPreferences p = Scanner.prefs(c), g = Scanner.log(c);
         long now = System.currentTimeMillis();
+        // One look at the tips given so far, so that whoever gave one is not asked for a cookie. Later ones come with the money records.
+        if (!p.contains("cookie") && !user.equals(Core.DEV) && !user.equals(p.getString("tipsRead", ""))) try {
+            List<JSONObject> tips = new ArrayList<JSONObject>();
+            core.records(user, "articleTip", 3, tips);
+            SharedPreferences.Editor e = p.edit().putString("tipsRead", user);
+            if (Core.tipped(tips, user)) e.putString("cookie", "tipped");
+            e.apply();
+        } catch (Exception e) { serious(e); }
         JSONObject money = Scanner.json(g, "diary:" + user);
         // The books start from what is inside the factories, so those are read first.
         double[] built = !p.contains("upgrades") || p.getLong("factoriesAt", 0) == 0 ? null : Scanner.list(p, "factories").length() == 0 ? new double[2] : Books.built(Scanner.list(p, "factories"), Scanner.json(p, "upgrades"));
@@ -305,6 +313,7 @@ final class Worker {
                 List<JSONObject> all = new ArrayList<JSONObject>();
                 boolean whole = core.moneyRecords(user, Core.diarySince(money), 60, all);
                 o = Core.addMoney(money, all, user, whole, built, Scanner.scrapNow(p), now);
+                if (Core.tipped(all, user)) p.edit().putString("cookie", "tipped").apply();
             } catch (Exception e) { serious(e); o = money.put("bad", "Could not read your money records: " + why(e)); }
             synchronized (Scanner.LOG) { g.edit().putString("diary:" + user, o.put("tried", now).toString()).apply(); }
             tell();

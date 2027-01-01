@@ -133,7 +133,11 @@ Hits are an average of your attack, precision and crits, with no battle bonus co
 Your settings and growth history are kept only in this browser, and clearing the browser's data deletes them.|As tuas definições e o histórico só estão guardados neste browser, e limpar os dados do browser apaga-os.
 Loot Alerts is unofficial. It uses the game's public data and never signs in.|O Loot Alerts não é oficial. Usa os dados públicos do jogo e nunca inicia sessão.
 Battery and app settings|Bateria e definições da app
-Buy the dev a coffee|Paga um café ao dev
+Buy the dev a cookie|Paga uma bolacha ao dev
+Enjoying the app? Buy the dev a cookie! (5 BTC in game currency)|Estás a gostar da app? Paga uma bolacha ao dev! (5 BTC em moeda do jogo)
+Buy a cookie|Pagar uma bolacha
+No thanks|Não, obrigado
+That's okay! If you change your mind, you can find it in Settings. Happy sniping!|Não faz mal! Se mudares de ideias, está nas Definições. Bons snipes!
 Loot Alerts is free. If it helped you, you can tip its article in the game with your coins. Tips unlock nothing.|O Loot Alerts é grátis. Se te ajudou, podes dar uma gorjeta ao artigo no jogo com as tuas moedas. As gorjetas não desbloqueiam nada.
 Open the tip page|Abrir página da gorjeta
 No app can open this|Nenhuma app consegue abrir isto
