@@ -212,7 +212,6 @@ Prizes appear here as they load.|Os prémios aparecem aqui à medida que carrega
 # prize lists are not read yet.|Falta ler # listas de prémios.
 Within your health|Ao alcance da tua vida
 Within your health (#)|Ao alcance da tua vida (#)
-Your health covers no prize that fits these filters right now.|Agora a tua vida não chega para nenhum prémio com estes filtros.
 Needs more health or food|Precisa de mais vida ou comida
 Needs more health or food (#)|Precisa de mais vida ou comida (#)
 Prices with ~ come from Settings. The others are recent sales in the game.|Os preços com ~ vêm das Definições. Os outros são vendas recentes no jogo.
@@ -520,28 +519,18 @@ Show all #|Mostrar os #
 Show all # traits|Mostrar os # traços
 Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats. Tap a piece for its best ones. These are already sold, and other players look for them too.|O valor é a sucata ao preço da altura, ou o preço do meio de pelo menos três outras vendas com os mesmos atributos. Toca numa peça para veres as melhores. Estas já foram vendidas, e outros jogadores também as procuram.
 Click a piece for its best ones.|Clica numa peça para veres as melhores.
-Open or sell cases|Abrir ou vender caixas
 Case #|Caixa #
 Case1|Caixa 1
 Case2|Caixa 2
 Case 1|Caixa 1
 Case 2|Caixa 2
-Sells for #.|Vende-se por #.
-No openings are known yet, too few to say what one gives.|Ainda não se conhecem aberturas, por isso não dá para dizer o que rende.
-Only # opening is known, too few to say what one gives.|Só se conhece # abertura, é pouco para dizer o que rende.
-Only # openings are known, too few to say what one gives.|Só se conhecem # aberturas, é pouco para dizer o que rendem.
 Sells for|Vende-se por
-Gives about|Rende cerca de
-From # recent openings by all players: *.|De # aberturas recentes de todos os jogadores: *.
-From your own # openings: *.|Das tuas # aberturas: *.
 common #%|comum #%
 uncommon #%|incomum #%
 rare #%|raro #%
 epic #%|épico #%
 legendary #%|lendário #%
 mythic #%|mítico #%
-Case prices appear here once they are loaded.|Os preços das caixas aparecem aqui depois de carregados.
-Each piece counts for its sale price or its scraps, whichever is more. Rare drops make up much of the value, so a few openings can be far from the average.|Cada peça conta pelo preço de venda ou pela sucata, o que for maior. Os prémios raros são grande parte do valor, por isso poucas aberturas podem ficar longe da média.
 Crafting|Fabrico
 Crafting costs appear here once they are loaded.|Os custos de fabrico aparecem aqui depois de carregados.
 Random craft|Fabrico aleatório
@@ -1003,3 +992,68 @@ Your damage: *|O teu dano: *
 #% for *|#% por *
 #%|#%
 For you about # damage, with the #% of your unit's headquarters. Each battle adds its own bonus to that.|Para ti, cerca de # de dano, com os #% do quartel-general da tua unidade. Cada batalha junta a isso o seu próprio bónus.
+My country and allies|O meu país e aliados
+World|Mundo
+No open battle has your country or an ally in it right now.|Agora nenhuma batalha aberta tem o teu país ou um aliado.
+No prize within # hits fits your health and filters right now.|Agora nenhum prémio até # hits cabe na tua vida e nos teus filtros.
+Only prizes within # hits are read and shown. Change that under Most hits I will spend in Settings. Lists closing within an hour are read every 5 minutes, later ones every hour.|Só se leem e mostram prémios até # hits. Muda isso em Máximo de hits que gasto, nas Definições. As listas que fecham dentro de uma hora leem-se a cada 5 minutos, as outras a cada hora.
+Best hours to trade|Melhores horas para negociar
+Sales are read once an hour from now on. The hours fill in while the app is open or loads in the background.|A partir de agora as vendas leem-se uma vez por hora. As horas preenchem-se enquanto a app está aberta ou carrega em segundo plano.
+Missed bargains an hour, by your time of day. Tap a bar to read it.|Pechinchas perdidas por hora, na tua hora local. Toca numa barra para a leres.
+Missed bargains an hour, by your time of day. Click a bar to read it.|Pechinchas perdidas por hora, na tua hora local. Clica numa barra para a leres.
+# an hour|# por hora
+worth # coins|valem # moedas
+#% of them|#% delas
+Seen # of 24 hours so far.|Vistas # de 24 horas até agora.
+It gets better with every day. Hours with no bar had no bargain or are not seen yet.|Melhora a cada dia. As horas sem barra não tiveram pechinchas ou ainda não foram vistas.
+Sales read for # of # pieces so far.|Vendas lidas de # de # peças até agora.
+My employees|Os meus empregados
+Save your employees here once to see what each earns and who to train first. Fill in the Trainer below and tap Save as employee.|Guarda aqui os teus empregados uma vez para veres quanto cada um rende e quem treinar primeiro. Preenche o Treinador abaixo e toca em Guardar empregado.
+Save your employees here once to see what each earns and who to train first. Fill in the Trainer below and click Save as employee.|Guarda aqui os teus empregados uma vez para veres quanto cada um rende e quem treinar primeiro. Preenche o Treinador abaixo e clica em Guardar empregado.
+Employees|Empregados
+Profit a day|Lucro por dia
+Sessions left|Sessões por usar
+Trained|Treinado
+a session, # left|por sessão, faltam #
+*, # a day|*, # por dia
+Those who gain most from a session come first. Tap one to open them in the Trainer. The app cannot read employees from the game, so change their numbers after a training.|Primeiro os que mais ganham com uma sessão. Toca num para o abrires no Treinador. A app não consegue ler os empregados do jogo, por isso muda os números depois de um treino.
+Those who gain most from a session come first. Click one to open them in the Trainer. The app cannot read employees from the game, so change their numbers after a training.|Primeiro os que mais ganham com uma sessão. Clica num para o abrires no Treinador. A app não consegue ler os empregados do jogo, por isso muda os números depois de um treino.
+# employee works in a factory the app does not know, or its prices are still loading.|# empregado trabalha numa fábrica que a app não conhece, ou os preços ainda estão a carregar.
+# employees work in a factory the app does not know, or its prices are still loading.|# empregados trabalham numa fábrica que a app não conhece, ou os preços ainda estão a carregar.
+Their name|O nome dele
+Save as employee|Guardar empregado
+Remove employee|Tirar empregado
+An employee with the same name is replaced.|Um empregado com o mesmo nome é substituído.
+Save|Guardar
+Type their name first|Escreve primeiro o nome
+Could not save that|Não deu para guardar
+Tap an employee in the list first|Toca primeiro num empregado da lista
+Click an employee in the list first|Clica primeiro num empregado da lista
+* is off your list|* saiu da tua lista
+Production from traits|Produção dos traços
+Handy|Habilidoso
+While holding a tool|Com uma ferramenta na mão
+Improviser|Improvisador
+While holding no tool|Sem nenhuma ferramenta
+Foreman|Encarregado
++9 happiness for each coworker, taken as similar workers|+9 de felicidade por cada colega, contados como trabalhadores iguais
+Comic|Cómico
+-1 Production, but +10 happiness for each coworker|-1 de Produção, mas +10 de felicidade por cada colega
+Mentor|Mentor
+-1 Production, but +2 for each weaker coworker. Counted as if all are|-1 de Produção, mas +2 por cada colega mais fraco. Conta como se todos fossem
+Nationalist|Nacionalista
+When at least half the coworkers share their nationality|Quando pelo menos metade dos colegas são da mesma nacionalidade
+Cosmopolitan|Cosmopolita
++2 for each foreign nationality beside them, up to 4|+2 por cada nacionalidade estrangeira ao lado, até 4
+Loner|Solitário
+Doubles their work, alone only|Duplica o trabalho, só quando está sozinho
+Sociable|Sociável
++25% for each coworker, up to 50%. Unhappy alone|+25% por cada colega, até 50%. Infeliz sozinho
+Rival|Rival
++3 while a coworker makes more, -1 at the top|+3 enquanto um colega produz mais, -1 no topo
+Prima Donna|Prima-dona
+While paid more than every coworker, or else 10 less happiness|Enquanto ganha mais do que todos os colegas, senão menos 10 de felicidade
+Sweethearts|Namorados
+Beside their sweetheart. Comes only from an office romance|Ao lado do seu par. Só vem de um romance no trabalho
+Jinx|Azarento
+-2 Luck for coworkers, not in coins|-2 de Sorte aos colegas, não conta em moedas

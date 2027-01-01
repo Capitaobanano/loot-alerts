@@ -143,7 +143,7 @@ public static void main(String[] x)throws Exception{
  // real battle captured 23:59 (hit details removed)
  String bt="{\"_id\":\"6b318f1856b90217667c81c5\",\"type\":\"resistance\",\"defender\":{\"country\":\"D\",\"wonRoundsCount\":0},\"attacker\":{\"country\":\"A\",\"wonRoundsCount\":0},\"isActive\":true,\"roundsToWin\":2,\"currentRound\":{\"_id\":\"6b318f1856b90217667c81cf\",\"isActive\":true,\"attacker\":{\"points\":2},\"defender\":{\"points\":47},\"live\":{\"ticksCount\":49,\"actualTickPoints\":1,\"nextTickAt\":\"2026-12-28T00:01:00.501Z\"}}}";
  final Set<String> given=new HashSet<>();final List<String> urls=new ArrayList<>();final int total=323;final String B=bt;
- Core c=new Core(new Core.Http(){public String get(String u){urls.add(u);try{
+ final Core.Http web=new Core.Http(){public String get(String u){urls.add(u);try{
    if(u.contains("getAllCountries"))return "{\"result\":{\"data\":[{\"_id\":\"A\",\"name\":\"Aland\"},{\"_id\":\"D\",\"name\":\"Dland\"}]}}";
    if(u.contains("getBattles"))return "{\"result\":{\"data\":{\"items\":["+B+"]}}}";
    if(u.contains("battleLootSummary"))return "{\"result\":{\"data\":{\"totalDmg\":212}}}";
@@ -152,7 +152,7 @@ public static void main(String[] x)throws Exception{
    int start=1;if(q.has("cursor")){if(!given.contains(q.getString("cursor")))throw new RuntimeException("made-up cursor");start=Integer.parseInt(q.getString("cursor").substring(3));}
    List<String> it=new ArrayList<>();for(int r=start;r<start+100&&r<=total;r++)it.add(item(r,(total-r)*10+82,r==310?"ME":"u"+r,r<=5?"boots4":r<=150?"rifle":r<=300?"gloves2":null));
    String next="";if(start+100<=total){given.add("srv"+(start+100));next=",\"nextCursor\":\"srv"+(start+100)+"\"";}
-   return "{\"result\":{\"data\":{\"items\":["+String.join(",",it)+"],\"itemCount\":"+total+next+"}}}";}catch(Exception e){throw new RuntimeException(e);}}});
+   return "{\"result\":{\"data\":{\"items\":["+String.join(",",it)+"],\"itemCount\":"+total+next+"}}}";}catch(Exception e){throw new RuntimeException(e);}}};Core c=new Core(web);
  List<Core.Battle> bs=c.battles(Core.names(c.lands()),Core.parseTime("2026-12-27T23:59:55"));
  Core.Battle b=bs.get(0);eq(b.attacker+" "+b.defender,"Aland Dland","names");eq(b.battleMayEnd,false,"may end");
  eq((b.closesAt-Core.parseTime("2026-12-28T00:01:00"))/120000+1,(long)Core.ticksLeft(47,2),"close");
@@ -161,6 +161,12 @@ public static void main(String[] x)throws Exception{
  Set<String> us=new HashSet<>();for(Core.Entry e:r)us.add(e.user);eq(us.size(),323,"no duplicates");
  int u1=urls.size();eq(c.ranking(b,false,"u1",3,own).size(),200,"reading stops once prizes are commoner than wanted");eq(urls.size()-u1,2,"two pages, not four");
  u1=urls.size();List<Core.Entry> wr=c.ranking(b,true,"ME",3,own);eq(wr.get(wr.size()-1).value,212.0,"own battle damage is added");eq(urls.size()-u1,3,"two pages and one question");
+ {JSONObject marks=new JSONObject();int n0=urls.size();Core one=new Core(web);List<Core.Entry> full=one.ranking(b,false,"ME",2,own,300,marks);eq(urls.size()-n0,4,"the first reading goes through the list");eq(marks.getJSONObject("r"+b.roundId).getDouble("v"),1312.0,"and remembers the last page that is well above reach");
+  n0=urls.size();one.ranking(b,false,"ME",3,own,200,marks);eq(urls.size()-n0,0,"the same list twice in a round is one reading");
+  n0=urls.size();List<Core.Entry> tail=new Core(web).ranking(b,false,"ME",2,own,300,marks);eq(urls.size()-n0+" "+tail.size(),"3 123","the next one starts there: one question and two pages");
+  StringBuilder px=new StringBuilder(),py=new StringBuilder();for(Core.Prize z:Core.prizes(full,"ME",2,300,false))px.append(z.label()).append(z.extra);for(Core.Prize z:Core.prizes(tail,"ME",2,300,false))py.append(z.label()).append(z.extra);eq(py.toString(),px.toString(),"with the same prizes");eq(px.toString(),"Uncommon gloves101","and there are some");
+  eq(Core.guard(tail,"ME",1,2,10,null).optInt("gap"),Core.guard(full,"ME",1,2,10,null).optInt("gap"),"and the same place");
+  n0=urls.size();tail=new Core(web).ranking(b,false,"ME",2,own,5000,marks);eq(tail.size()+" "+marks.length(),"323 0","a higher reach reads it all again, and keeps no page that could hide a prize");}
  List<Core.Prize> p=Core.prizes(r,"ME",2,1500,false);
  eq(p.size(),1,"within 1500");eq(p.get(0).label()+p.get(0).extra,"Uncommon gloves101","cheapest counts own damage");
  p=Core.prizes(r,"ME",3,2000,false);eq(p.get(0).label()+p.get(0).extra,"Rare rifle1601","rare only");
@@ -239,8 +245,7 @@ public static void main(String[] x)throws Exception{
  eq(Core.verdict(10,11,true)+" "+Core.verdict(10,11,false)+" "+Core.verdict(10,8,false)+" "+Core.verdict(10,0,true),"1 3 2 0","verdicts");eq(String.format("%.2f",Core.usedPrice(3,50,14,0.25)),"9.25","estimate for a used piece");eq(Core.usedPrice(1,50,0,0.25),0.0,"unknown stays unknown");
  {List<JSONObject> rs=new ArrayList<>();String[] js={"{\"_id\":\"5\",\"transactionType\":\"dismantleItem\",\"createdAt\":\"2026-12-28T05\",\"item\":{\"_id\":\"zz\",\"code\":\"rifle\",\"state\":10,\"maxState\":100}}","{\"_id\":\"1\",\"transactionType\":\"battleLoot\",\"createdAt\":\"2026-12-28T01\",\"item\":{\"_id\":\"a\",\"code\":\"rifle\",\"state\":100,\"maxState\":100}}","{\"_id\":\"2\",\"transactionType\":\"itemMarket\",\"buyerId\":\"ME\",\"sellerId\":\"u\",\"createdAt\":\"2026-12-28T02\",\"itemCode\":\"rifle\",\"item\":{\"_id\":\"b\",\"code\":\"rifle\",\"state\":20,\"maxState\":100}}","{\"_id\":\"3\",\"transactionType\":\"itemMarket\",\"buyerId\":\"u\",\"sellerId\":\"ME\",\"createdAt\":\"2026-12-28T04\",\"itemCode\":\"boots2\",\"item\":{\"_id\":\"c\",\"code\":\"boots2\",\"state\":100,\"maxState\":100}}","{\"_id\":\"4\",\"transactionType\":\"openCase\",\"createdAt\":\"2026-12-28T03\",\"itemCode\":\"case1\",\"deep\":{\"list\":[{\"_id\":\"c\",\"code\":\"boots2\",\"state\":100,\"maxState\":100}]}}","{\"_id\":\"6\",\"transactionType\":\"craftItem\",\"createdAt\":\"2026-12-28T06\",\"itemCode\":\"helmet3\",\"quantity\":2}","{\"_id\":\"7\",\"transactionType\":\"battleLoot\",\"createdAt\":\"2026-12-28T06\",\"itemCode\":\"case1\",\"quantity\":3}"};for(String z:js)rs.add(new JSONObject(z));
   JSONArray left=Core.stillOwned(rs,"ME");StringBuilder o=new StringBuilder();Set<String> ks=new HashSet<>();for(int i=0;i<left.length();i++){o.append(left.getJSONObject(i).getString("i")).append(left.getJSONObject(i).getInt("s")).append(' ');ks.add(left.getJSONObject(i).getString("k"));}eq(o.toString(),"rifle100 helmet3100 helmet3100 ","gear left after selling and scrapping");eq(ks.size(),3,"each piece has its own key");
-  eq(Core.caseOdds(rs).toString(),"{\"case1\":{\"uncommon\":1}}","what cases gave");}
- {JSONObject odds=new JSONObject("{\"common\":42,\"uncommon\":16,\"rare\":3,\"epic\":1}");eq(Core.opened(odds),62,"cases opened");double cw=Core.caseWorth(odds,new Core.Worth(){public double of(String c){return Core.GEAR_PRICE[Core.rarity(c)];}},0.243);eq(String.format("%.2f",cw),String.format("%.2f",(42*6*.243+16*18*.243+3*14+55)/62),"worth of a case");System.out.println("   his cases give "+cw);}
+}
  {JSONObject al=new JSONObject("{\"i\":\"steel\",\"up\":true,\"v\":2.1}");eq(Core.rings(al,2.0)+" "+Core.rings(al,2.1)+" "+Core.rings(al,2.3)+" "+Core.rings(al,2.09)+" "+Core.rings(al,2.2)+" "+Core.rings(al,2.0)+" "+Core.rings(al,2.15),"false true false false false false true","price alert rings once, and again after moving back");eq(Core.rings(new JSONObject("{\"up\":false,\"v\":2}"),0),false,"no price is not a low price");}
  eq(Core.side(1.02,-1)+" "+Core.side(1.005,-1)+" "+Core.side(0.98,1),"1 -1 -1","small swings do not flip a good");
  // prizes held: ME is 3rd, rare prizes go down to 5th place
@@ -270,7 +275,12 @@ public static void main(String[] x)throws Exception{
   {for(int i=0;i<z.length;i++)sl.getJSONObject(i).put("createdAt","2026-12-30T"+(23-i<10?"0":"")+(23-i)+":00:00.000Z");List<Long> tm=new ArrayList<>();JSONArray pb=Core.points(sl,tm);long end=Core.parseTime("2026-12-31T00:00:00.000Z");
    JSONObject bg=Core.bargains("pants3",pb,tm,0.242,end);eq(bg.getInt("n")+" "+bg.getInt("of")+" "+bg.getDouble("hours")+" "+Math.round(100*bg.getDouble("sum")),"3 10 11.0 419","two under their scraps, one far under the same stats");
    JSONArray b0=bg.getJSONArray("best").getJSONArray(0),b1=bg.getJSONArray("best").getJSONArray(1);eq(b0.getDouble(0)+" "+Math.round(100*b0.getDouble(1))+" "+b0.getInt(2)+" "+b0.getInt(4)+" "+(b0.getLong(3)==tm.get(10)),"9.0 1310 0 12 true","the best first: 9 against a middle of 13.0995");eq(b1.getDouble(0)+" "+Math.round(1000*b1.getDouble(1))+" "+b1.getInt(2),"13.0 13068 1","then the scraps: 54 x 0.242");
-   eq(Core.bargains("pants3",new JSONArray(),new ArrayList<Long>(),0.242,end).getInt("n"),0,"no sales, no bargains");}
+   eq(Core.bargains("pants3",new JSONArray(),new ArrayList<Long>(),0.242,end).getInt("n"),0,"no sales, no bargains");
+   {JSONObject hr=new JSONObject();Core.hourly(hr,"pants3",pb,tm,0.242,end,0);JSONArray dy=hr.getJSONArray("3");double ms=0,sa=0,mi=0,co=0;for(int i=0;i<24;i++){JSONArray q=dy.getJSONArray(i);ms+=q.getDouble(0);sa+=q.getDouble(1);mi+=q.getDouble(2);co+=q.getDouble(3);}
+    eq(ms/3600000+" "+sa+" "+mi,"11.0 10.0 2.0","eleven hours watched; the oldest sale only starts the clock");eq(Core.missedByHour(hr,3,false)[14]+" "+Double.isNaN(Core.missedByHour(hr,0,false)[3]),"0.0 true","an hour watched without a bargain is zero, one not watched is unknown");
+    double was=dy.getJSONArray(13).getDouble(0);Core.hourly(hr,"pants3",pb,tm,0.242,end,0);eq(dy.getJSONArray(13).getDouble(0),was,"reading the same page again adds nothing");
+    Core.hourly(hr,"pants3",pb,tm,0.242,end+1800000,0);eq(dy.getJSONArray(0).getDouble(0),1800000.0,"only the time since the last reading");eq(new JSONObject(hr.toString()).getJSONArray("3").length(),24,"and it can be saved");
+    JSONObject h1=new JSONObject();Core.hourly(h1,"pants3",pb,tm,0.242,end,3600000);eq(h1.getJSONArray("3").getJSONArray(0).getDouble(0),3600000.0,"an hour east, the last hour is midnight");}}
   {Core.Market mkt=Core.market(Core.points(sl),new JSONArray("[15]"));Core.Deal a1=Core.deal(3,0.242,mkt,15),a2=Core.deal(3,0.242,mkt,12),a3=Core.deal(3,0.242,mkt,19.25),a4=Core.deal(3,0.242,null,13.068),a5=Core.deal(3,0.242,null,13);
    eq(a1.does+" "+a1.asScraps()+" "+a1.profit(15)+" "+a2.does+" "+a3.does+" "+a4.does+" "+a5.does+" "+a5.asScraps(),"1 false 4.25 1 0 0 1 true","buy under the market or the scraps, not at the same price");
    mkt.exact=false;eq(Core.deal(3,0.242,mkt,15).does+" "+Core.deal(3,0.242,mkt,13).does+" "+Core.deal(3,0.242,mkt,0).does,"2 1 0","an estimate is only a maybe, unless the scraps already pay");}
@@ -309,6 +319,9 @@ public static void main(String[] x)throws Exception{
   eq(v.k(v.of("Laborer"))+" "+v.k(v.of("Craftsman"))+" "+v.k(v.of("Modest")),"2090 -697 326","raw goods, and 15% off a wage of 2.175");
   double two=v.of("Talks to Machines")+v.of("Diamond in the Rough");eq(v.top(4,two,2),"Two new habits","the hand in the screenshot");
   eq(v.top(1,0,0)+" "+(w.cheaper(0.1)<w.trained(2)),"Long contract -0.15 true","15% off beats +2, and drill beats 10% off, because 4 is under 5.1");w.production=6;eq(w.cheaper(0.1)>w.trained(2),true,"and 6 is over it");w.production=4;
+  eq(v.k(v.of("Loner"))+" "+v.k(v.of("Prima Donna"))+" "+Trainer.traits(w).size(),v.k(w.earns()*1.05/1.0>0?w.percent(100)+w.happiness(5):0)+" 0 53","alone: twice the work, and nobody to be paid more than; all 53 traits");w.coworkers=2;eq(v.k(v.of("Loner"))+" "+(v.of("Cosmopolitan")==w.free(4))+" "+(v.of("Sociable")==w.percent(50)),"0 true true","with two beside them");w.coworkers=0;
+  double plain=w.wage();w.extra=3;eq(w.wage()==plain&&Math.abs(w.earns()-w.free(7))<1e-9,true,"Production from traits is worked but not paid");w.extra=0;
+  {JSONObject em=Trainer.clean(new JSONObject("{\"n\":\" Ana \",\"f\":\"F\",\"p\":900,\"b\":\"x\",\"w\":0.9,\"t\":[\"Handy\",\"<b>\"],\"z\":1}"));eq(em.getString("n")+" "+em.getDouble("p")+" "+em.has("b")+" "+em.getJSONArray("t").length()+" "+em.has("z"),"Ana 60.0 false 1 false","an employee from a file is checked");eq(Trainer.clean(new JSONObject("{\"n\":\"\"}"))==null,true,"no name, no employee");}
   double ses=Trainer.session(w,0);eq(ses>0&&ses<two&&Trainer.session(w,1)>ses,true,"a session is worth something, and more when it is never common");
   for(int i=0;i<5;i++)for(int q=0;q<=4;q+=4){w.left=q;for(Trainer.Card cd:Trainer.cards(w,i,0,0,0,0))if(Double.isNaN(cd.worth)||Double.isInfinite(cd.worth))eq(cd.name,"","number");}
   w.age=90;w.production=0;w.pay=0;w.happy=0;for(Trainer.Trait t:Trainer.traits(w))if(Double.isNaN(t.worth)||Double.isInfinite(t.worth))eq(t.name,"","number");}

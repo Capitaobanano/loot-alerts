@@ -1,5 +1,21 @@
 # Changes
 
+## 5.6.12 (1 January 2027)
+
+Far fewer requests, so the app should rarely have to wait for the game's limit.
+
+- Only prizes within your hit limit are read and shown. The limit is now 3 hits for everyone, and you can change it in Settings. Alerts use the same limit.
+- Prize lists are read every 5 minutes only in their last hour. Later ones are read every hour, and only if you choose a longer time. The filter starts at 1 hour again.
+- From the second time on, a prize list is read from the page where the prizes in reach were, instead of from the top.
+- Lists needed by several parts of the app at once are read only once.
+- Prices, factories, gear, money records and the league are read every hour. In the last 6 hours of the week the league is read every 5 minutes. Refresh still reads at once.
+- Battles has a switch: your country and allies, or the world.
+- New in missed bargains: the best hours to trade, and how many of the bargains are common, uncommon, rare or epic. Sales are read once an hour, so it fills in over some days. Legendary and mythic pieces are left out.
+- New in Economy: save your employees and see what each earns and who gains most from a training session.
+- The Trainer now knows all 53 traits, and Production that comes from traits has its own box, because it does not raise the pay.
+- Removed: "Open or sell cases".
+- The web version now sends up to 80 requests a minute, of the 100 the game allows.
+
 ## 5.6.11 (1 January 2027)
 
 - Prizes you hold now show what they are worth: each one on its own line, to sell and as scraps, with a total on top and how much of it looks safe so far.

@@ -17,7 +17,7 @@ final class Copy {
             {"hits", 1, 999}, {"lead", 10, 60}, {"quiet", 0, 3}, {"rarity", 2, 6},
             {"filterRarity", 2, 6}, {"filterCloses", 0, 60}, {"filterSort", 0, 2}, {"filterDamage", 0, 999999999}, {"planHealth", 0, 9999},
             {"gear2", 0, 999999}, {"gear3", 0, 999999}, {"gear4", 0, 999999}, {"gear5", 0, 999999}, {"gear6", 0, 999999},
-            {"logDays", -1, 30}, {"diaryDays", 0, 30}, {"booksView", 0, 3}, {"graph", 0, 4}, {"graphDays", 0, 30}, {"graphLine", 0, 1}, {"trTier", 0, 4}};
+            {"logDays", -1, 30}, {"diaryDays", 0, 30}, {"booksView", 0, 3}, {"graph", 0, 4}, {"graphDays", 0, 30}, {"graphLine", 0, 1}, {"trTier", 0, 4}, {"battlesAll", 0, 1}};
     static final String[] TRAINER = {"trProd", "trBonus", "trPay", "trHappy", "trLuck", "trAge", "trWith", "trLeft", "gearPrice2", "gearPrice3", "gearPrice4", "gearPrice5", "gearPrice6"};
 
     static final String[] LEAGUE = {"leagueLevel", "leagueFirst"}; // what was typed for this week's group
@@ -34,7 +34,7 @@ final class Copy {
         for (String k : LEAGUE) if (p.getLong(k + "At", 0) == week) s.put(k, p.getInt(k, 0));
         return new JSONObject().put("app", "Loot Alerts").put("copy", 1).put("at", now).put("user", user).put("name", p.getString("name", "")).put("settings", s)
                 .put("prices", Scanner.list(p, "priceAlerts")).put("growth", Scanner.history(c))
-                .put("fights", Scanner.json(g, "fights:" + user)).put("items", Scanner.list(g, "items:" + user)).put("gone", Scanner.json(g, "gone:" + user))
+                .put("fights", Scanner.json(g, "fights:" + user)).put("items", Scanner.list(g, "items:" + user)).put("gone", Scanner.json(g, "gone:" + user)).put("staff", Scanner.list(g, "staff:" + user))
                 .put("league", new JSONObject().put("week", week).put("rivals", names(c)));
     }
 
@@ -80,6 +80,9 @@ final class Copy {
             g.edit().putString("fights:" + user, Core.mergeFights(Scanner.json(g, "fights:" + user), o.optJSONObject("fights")).toString())
                     .putString("items:" + user, Core.mergeItems(Scanner.list(g, "items:" + user), o.optJSONArray("items")).toString())
                     .putString("gone:" + user, gone.toString()).apply();
+            JSONArray people = o.optJSONArray("staff"), good = new JSONArray();
+            for (int i = 0; people != null && i < Math.min(60, people.length()); i++) { JSONObject one = people.optJSONObject(i) == null ? null : Trainer.clean(people.optJSONObject(i)); if (one != null) good.put(one); }
+            if (good.length() > 0) g.edit().putString("staff:" + user, good.toString()).apply();
             java.util.List<String> names = Core.rivalNames(league, Core.weekStart(now));
             if (!names.isEmpty()) Scanner.leagueNames(c, names); // looked up again, so nothing else in the file is trusted
         }

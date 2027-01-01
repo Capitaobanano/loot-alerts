@@ -493,7 +493,7 @@ final class Core {
         JSONArray all = new JSONArray();
         String cur = null;
         for (int page = 0; page < 6; page++) {
-            JSONObject in = new JSONObject().put("isActive", true).put("limit", 50);
+            JSONObject in = new JSONObject().put("isActive", true).put("limit", 100);
             if (cur != null) in.put("cursor", cur);
             JSONObject d = (JSONObject) call("battle.getBattles", in);
             JSONArray items = d.getJSONArray("items");
@@ -599,10 +599,10 @@ final class Core {
         }
     }
 
-    /** How long a prize list stays good enough to show. The nearer it closes, the faster it changes. */
+    /** How long a prize list stays good enough to show: five minutes in its last hour, and an hour before that. */
     static long goodFor(long closesIn) {
         long min = 60000L;
-        return closesIn < 10 * min ? 2 * min : closesIn < 30 * min ? 8 * min : closesIn < 60 * min ? 16 * min : closesIn < 180 * min ? 30 * min : 60 * min;
+        return closesIn <= 60 * min ? AGAIN - 20000 : 60 * min;
     }
 
     /** Whether a round close to its end is looked at again for prizes in reach. Its earliest end can move back many times. */
@@ -1147,25 +1147,18 @@ final class Core {
         return d;
     }
 
-    /**
-     * Sales of new pieces below what they were worth: under their scraps, or 5% under the middle price of at least three other
-     * sales with the same stats. {n: how many, of: new pieces sold, hours, sum: profit missed, best: [[price, worth, scraps?, time, stats...]]}.
-     */
-    static JSONObject bargains(String code, JSONArray points, List<Long> times, double scrap, long now) throws JSONException {
+    /** For each sale what the piece was really worth if it went for less: {worth, 1 if as scraps}, or null. Only new pieces count. */
+    static double[][] missed(String code, JSONArray points, double scrap) throws JSONException {
         Map<String, List<Integer>> alike = new HashMap<String, List<Integer>>();
-        int of = 0; long oldest = now;
         for (int i = 0; i < points.length(); i++) {
             JSONArray q = points.getJSONArray(i);
-            if (times.get(i) > 0) oldest = Math.min(oldest, times.get(i));
-            if (q.optInt(0) < 100) continue;
-            of++;
-            if (q.length() < 3) continue;
+            if (q.optInt(0) < 100 || q.length() < 3) continue;
             String k = q.optInt(2) + "/" + q.optInt(3);
             if (!alike.containsKey(k)) alike.put(k, new ArrayList<Integer>());
             alike.get(k).add(i);
         }
-        List<JSONArray> found = new ArrayList<JSONArray>();
-        double floor = SCRAPS[rarity(code)] * scrap, sum = 0;
+        double[][] out = new double[points.length()][];
+        double floor = SCRAPS[rarity(code)] * scrap;
         for (int i = 0; i < points.length(); i++) {
             JSONArray q = points.getJSONArray(i);
             if (q.optInt(0) < 100) continue;
@@ -1181,8 +1174,83 @@ final class Core {
             boolean resale = price < sells * 0.95;
             if (price >= floor && !resale) continue;
             double worth = Math.max(floor, resale ? sells : 0);
+            out[i] = new double[]{worth, worth == floor ? 1 : 0};
+        }
+        return out;
+    }
+
+    /** Common to epic: rarer pieces sell too seldom to say anything about the time of day. */
+    static final int HOURLY = 4;
+    /**
+     * Adds newly read sales to what is known for each hour of the player's day: {last: {piece: read until}, rarity: 24 times
+     * [milliseconds watched, sales, missed bargains, coins missed]}. A page reaches back some minutes or some days, so the
+     * time it covers is counted too, and a busy hour is one with many bargains for the time watched.
+     */
+    static void hourly(JSONObject all, String code, JSONArray points, List<Long> times, double scrap, long now, int utc) throws JSONException {
+        JSONObject last = all.optJSONObject("last");
+        if (last == null) all.put("last", last = new JSONObject());
+        long oldest = now, from = last.optLong(code);
+        for (long t : times) if (t > 0) oldest = Math.min(oldest, t);
+        last.put(code, now);
+        if (points.length() == 0) return;
+        from = Math.max(Math.max(from, now - 7 * DAY), points.length() >= SALES_READ || from == 0 ? oldest : 0);
+        String r = String.valueOf(rarity(code));
+        JSONArray day = all.optJSONArray(r);
+        if (day == null) { day = new JSONArray(); for (int h = 0; h < 24; h++) day.put(new JSONArray("[0,0,0,0]")); all.put(r, day); }
+        for (long t = from; t < now; ) {
+            long end = Math.min(now, ((t + utc) / HOUR + 1) * HOUR - utc);
+            add(day, t + utc, 0, end - t);
+            t = end;
+        }
+        double[][] low = missed(code, points, scrap);
+        for (int i = 0; i < points.length(); i++) {
+            long t = times.get(i);
+            if (t <= from || t > now) continue;
+            add(day, t + utc, 1, 1);
+            if (low[i] == null) continue;
+            add(day, t + utc, 2, 1);
+            add(day, t + utc, 3, low[i][0] - points.getJSONArray(i).optDouble(1) / 1000);
+        }
+    }
+    private static void add(JSONArray day, long local, int what, double n) throws JSONException {
+        JSONArray h = day.getJSONArray((int) (local / HOUR % 24));
+        h.put(what, Math.round((h.optDouble(what) + n) * 1000) / 1000.0);
+    }
+
+    /** Missed bargains in one hour of each time of day, over every piece of a rarity (0: all of them). NaN: not watched yet. coins: their worth instead. */
+    static double[] missedByHour(JSONObject all, int rarity, boolean coins) {
+        double[] out = new double[24];
+        for (int h = 0; h < 24; h++) {
+            int known = 0;
+            for (int r = 1; r <= HOURLY; r++) {
+                if (rarity != 0 && rarity != r) continue;
+                JSONArray day = all.optJSONArray(String.valueOf(r)), one = day == null ? null : day.optJSONArray(h);
+                double ms = one == null ? 0 : one.optDouble(0);
+                if (ms < 10 * 60000) continue;
+                known++;
+                out[h] += one.optDouble(coins ? 3 : 2) / ms * HOUR * 6; // ms adds up over the six pieces
+            }
+            if (known == 0) out[h] = Double.NaN;
+        }
+        return out;
+    }
+
+    /**
+     * Sales of new pieces below what they were worth: under their scraps, or 5% under the middle price of at least three other
+     * sales with the same stats. {n: how many, of: new pieces sold, hours, sum: profit missed, best: [[price, worth, scraps?, time, stats...]]}.
+     */
+    static JSONObject bargains(String code, JSONArray points, List<Long> times, double scrap, long now) throws JSONException {
+        double[][] low = missed(code, points, scrap);
+        int of = 0; long oldest = now; double sum = 0;
+        List<JSONArray> found = new ArrayList<JSONArray>();
+        for (int i = 0; i < points.length(); i++) {
+            JSONArray q = points.getJSONArray(i);
+            if (times.get(i) > 0) oldest = Math.min(oldest, times.get(i));
+            if (q.optInt(0) >= 100) of++;
+            if (low[i] == null) continue;
+            double price = q.optDouble(1) / 1000, worth = low[i][0];
             sum += worth - price;
-            JSONArray b = new JSONArray().put(price).put(worth).put(worth == floor ? 1 : 0).put(times.get(i));
+            JSONArray b = new JSONArray().put(price).put(worth).put((int) low[i][1]).put(times.get(i));
             for (int k = 2; k < q.length(); k++) b.put(q.get(k));
             found.add(b);
         }
@@ -1629,35 +1697,6 @@ final class Core {
         return out;
     }
 
-    // ---- cases ----
-    /** Counts what opened cases gave: {case1: {common: 5, ...}, ...}. Records it cannot read are left out. */
-    static JSONObject caseOdds(List<JSONObject> records) throws JSONException {
-        JSONObject out = new JSONObject();
-        for (JSONObject t : records) {
-            String text = t.toString(), which = text.contains("\"case1\"") ? "case1" : text.contains("\"case2\"") ? "case2" : null;
-            List<JSONObject> got = which == null ? new ArrayList<JSONObject>() : gearIn(t);
-            if (got.isEmpty()) continue;
-            if (!out.has(which)) out.put(which, new JSONObject());
-            for (JSONObject g : got) { String r = RARITY[rarity(g.optString("i"))].toLowerCase(Locale.ROOT); out.getJSONObject(which).put(r, out.getJSONObject(which).optInt(r) + 1); }
-        }
-        return out;
-    }
-    static int opened(JSONObject byRarity) {
-        int n = 0;
-        for (int r = 1; byRarity != null && r <= 6; r++) n += byRarity.optInt(RARITY[r].toLowerCase(Locale.ROOT));
-        return n;
-    }
-    /** Average worth of what a case gives. Each piece counts for its sale price or its scraps, whichever is more. */
-    static double caseWorth(JSONObject byRarity, Worth worth, double scrap) {
-        int n = opened(byRarity);
-        double v = 0;
-        for (int r = 1; n > 0 && r <= 6; r++) {
-            double each = 0;
-            for (String code : pieces(r)) each += Math.max(worth.of(code), SCRAPS[r] * scrap) / 6;
-            v += each * byRarity.optInt(RARITY[r].toLowerCase(Locale.ROOT)) / n;
-        }
-        return v;
-    }
 
     // ---- alerts ----
     /** Whether a price alert goes off now. It rings once, and again only after the price has moved back by 1%. */
@@ -1883,15 +1922,51 @@ final class Core {
     }
 
     /** How often a prize the player holds is checked. */
-    static long watchEvery(long closesIn) { return closesIn < 10 * 60000L ? 2 * 60000L : closesIn < 30 * 60000L ? 5 * 60000L : 10 * 60000L; }
+    static long watchEvery(long closesIn) { return closesIn <= HOUR ? AGAIN : HOUR; }
 
     /**
      * The damage ranking of a battle's current round, or of the whole battle, down to the last prize worth showing.
      * Prizes get more common further down, so reading stops at the first page that ends below minRarity.
      */
-    List<Entry> ranking(Battle b, boolean whole, String userId, int minRarity, Own own) throws IOException, JSONException {
+    List<Entry> ranking(Battle b, boolean whole, String userId, int minRarity, Own own) throws IOException, JSONException { return ranking(b, whole, userId, minRarity, own, Long.MAX_VALUE, null); }
+
+    /** One list read during this round: how far down, for how much damage, and what it said. */
+    private static final class Seen { int depth; long reach; List<Entry> list; }
+    private final Map<String, Seen> seen = new HashMap<String, Seen>();
+
+    /**
+     * The same for a player who would spend at most some damage. Everyone far above that does not matter, so the next
+     * reading starts from the last page that is still above it. marks holds {list: {c: the game's own cursor for that
+     * page, v: damage of the last player before it}}. Damage only ever goes up, so nobody in reach can be before it.
+     */
+    List<Entry> ranking(Battle b, boolean whole, String userId, int minRarity, Own own, long reach, JSONObject marks) throws IOException, JSONException {
+        String k = (whole ? "b" : "r") + (whole ? b.id : b.roundId);
+        Seen was = marks == null ? null : seen.get(k);
+        if (was != null && was.depth <= minRarity && was.reach >= reach) return new ArrayList<Entry>(was.list);
+        boolean near = marks != null && reach < Long.MAX_VALUE;
+        JSONObject mark = near ? marks.optJSONObject(k) : null;
+        List<Object[]> pages = new ArrayList<Object[]>(); // {cursor of a page, damage of the last player before it}
+        List<Entry> out = null;
+        if (mark != null && mark.optDouble("v") > own.damage(b.id) + reach) {
+            out = pages(b, whole, userId, minRarity, own, mark.getString("c"), pages);
+            pages.add(0, new Object[]{mark.getString("c"), mark.getDouble("v")});
+        }
+        if (out == null) out = pages(b, whole, userId, minRarity, own, null, pages);
+        if (near) {
+            double mine = 0;
+            for (Entry e : out) if (e.user.equals(userId)) mine = e.value;
+            marks.remove(k);
+            for (Object[] p : pages) if ((Double) p[1] > 1.1 * (mine + reach)) marks.put(k, new JSONObject().put("c", p[0]).put("v", p[1]));
+        }
+        if (marks == null) return out;
+        Seen now = new Seen();
+        now.depth = minRarity; now.reach = reach; now.list = new ArrayList<Entry>(out);
+        seen.put(k, now);
+        return out;
+    }
+
+    private List<Entry> pages(Battle b, boolean whole, String userId, int minRarity, Own own, String cur, List<Object[]> pages) throws IOException, JSONException {
         List<Entry> out = new ArrayList<Entry>();
-        String cur = null;
         boolean me = false, prizesDone = false;
         int extra = 0;
         for (int page = 0; page < 40; page++) {
@@ -1901,6 +1976,7 @@ final class Core {
             for (int i = from; i < out.size(); i++) if (out.get(i).user.equals(userId)) me = true;
             cur = d.isNull("nextCursor") ? null : d.optString("nextCursor", null);
             if (cur == null || cur.isEmpty() || out.size() == from) return out;
+            pages.add(new Object[]{cur, out.get(out.size() - 1).value});
             if (!prizesDone && rarity(out.get(out.size() - 1).code) < Math.max(1, minRarity)) prizesDone = true;
             if (!prizesDone) continue;
             if (me) return out;
@@ -2124,7 +2200,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.11 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.12 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

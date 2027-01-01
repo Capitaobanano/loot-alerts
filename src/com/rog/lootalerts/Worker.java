@@ -21,7 +21,7 @@ final class Worker {
     interface Screen { void changed(); }
 
     private static final Object ROUND = new Object(), BELL = new Object();
-    private static final long EVERY = 90000, LONGEST = 8 * Scanner.MIN, GLANCE = 20000;
+    private static final long EVERY = Core.AGAIN, LONGEST = 8 * Scanner.MIN, GLANCE = 20000;
     /** When a round last finished, or 0 if it was cut short. Coming back to the app within EVERY starts no new one. */
     private static volatile long done;
     private static volatile boolean cut, back;
@@ -160,16 +160,16 @@ final class Worker {
             if (Core.enemies == null) Scanner.readFoes(p, core, now, false);
             Core.Player me = Scanner.player(p);
             double fought = me == null ? -1 : me.fought;
-            if (me == null || !user.equals(me.id) || !me.welcome() || due(me.at, now, hard, 45, 60)) try { me = Scanner.refreshPlayer(c, core, user, now); }
+            if (me == null || !user.equals(me.id) || !me.welcome() || due(me.at, now, hard, 60, 60)) try { me = Scanner.refreshPlayer(c, core, user, now); }
             catch (Exception e) { serious(e); } // the saved stats still work
             if (me != null && !me.welcome()) { shut(c); return; } // nothing else is read for them
-            if (due(p.getLong("goodsAt", 0), now, hard, 300, 900)) try {
+            if (due(p.getLong("goodsAt", 0), now, hard, 3600, 3600)) try {
                 p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).remove("badGoods").apply();
             } catch (Exception e) { serious(e); p.edit().putString("badGoods", "Could not load prices: " + why(e)).apply(); }
-            if (due(p.getLong("scrapBidAt", 0), now, hard, 300, 3600)) try {
+            if (due(p.getLong("scrapBidAt", 0), now, hard, 3600, 3600)) try {
                 p.edit().putFloat("scrapBid", (float) core.bid("scraps")).putLong("scrapBidAt", now).apply();
             } catch (Exception e) { serious(e); }
-            if (me != null && me.fought != fought || due(p.getLong("wornAt", 0), now, hard, 180, 1800)) try {
+            if (me != null && me.fought != fought || due(p.getLong("wornAt", 0), now, hard, 3600, 3600)) try {
                 p.edit().putString("worn", core.worn(user).toString()).putLong("wornAt", now).apply();
             } catch (Exception e) { serious(e); }
             tell();
@@ -198,7 +198,7 @@ final class Worker {
                 Lists lists = new Lists(p, battles);
                 tell();
                 int within = p.getInt("filterCloses", 60);
-                String bad = lists.read(c, core, user, read, within == 0 || inFront() ? within : Math.max(within, 90), hard, started, progress);
+                String bad = lists.read(c, core, user, read, inFront() ? within : 60, hard, started, progress);
                 p.edit().putString("badSnipes", bad).apply();
             } catch (Exception e) { serious(e); p.edit().putString("badSnipes", "Could not load the prizes: " + why(e)).apply(); }
             doing = "Updating";
@@ -208,7 +208,7 @@ final class Worker {
             if (!enough(started) && (!p.contains("upgrades") || due(p.getLong("recipesAt", 0), now, false, 86400, 86400))) try {
                 p.edit().putString("recipes", core.recipes().toString()).putString("upgrades", core.upgradeCosts().toString()).putLong("recipesAt", now).apply();
             } catch (Exception e) { serious(e); p.edit().putString("badGoods", "Could not load recipes: " + why(e)).apply(); }
-            if (!enough(started) && (due(p.getLong("factoriesAt", 0), now, hard, 600, 3600) || p.getString("factories", "").contains("itemCode") && !p.getString("factories", "").contains("concrete\":"))) try {
+            if (!enough(started) && (due(p.getLong("factoriesAt", 0), now, hard, 3600, 3600) || p.getString("factories", "").contains("itemCode") && !p.getString("factories", "").contains("concrete\":"))) try {
                 p.edit().putString("factories", core.factories(user, now).toString()).putLong("factoriesAt", now).remove("badFactories").apply();
             } catch (Exception e) { serious(e); p.edit().putString("badFactories", "Could not load your factories: " + why(e)).apply(); }
             tell();
@@ -246,6 +246,8 @@ final class Worker {
         JSONArray ask = o.optJSONArray("ask"), rivals = o.optJSONArray("rivals");
         if (me == null || rivals == null) return;
         boolean fresh = ask != null && ask.length() > 0;
+        // Once an hour, and with every update in the last six hours of the week.
+        int every = Core.weekStart(now) + 7 * Core.DAY - now <= 6 * Core.HOUR ? 240 : 3500;
         if (fresh) {
             doing = "Finding your league rivals";
             tell();
@@ -264,10 +266,10 @@ final class Worker {
                 if (!String.valueOf(now2.opt("ask")).equals(String.valueOf(ask))) return; // the names were changed meanwhile
                 Scanner.saveLeague(c, now2.put("rivals", rivals).put("ask", later).put("lost", lost));
             }
-        } else if (!due(o.optLong("read"), now, hard, 180, 1800)) return;
+        } else if (!due(o.optLong("read"), now, hard, every, every)) return;
         doing = "Reading your league";
         JSONObject data = o.optJSONObject("data") == null ? new JSONObject() : o.getJSONObject("data"), next = new JSONObject();
-        boolean gear = due(o.optLong("gearAt"), now, false, 1800, 10800);
+        boolean gear = due(o.optLong("gearAt"), now, false, every == 240 ? 3600 : 21600, every == 240 ? 3600 : 21600);
         JSONObject mine = data.optJSONObject(me.id);
         next.put(me.id, new JSONObject().put("r", Core.addWeekReading(mine == null ? null : mine.optJSONArray("r"), me.week, now)));
         for (int i = 0; i < rivals.length(); i++) {
@@ -304,7 +306,7 @@ final class Worker {
         JSONObject money = Scanner.json(g, "diary:" + user);
         // The books start from what is inside the factories, so those are read first.
         double[] built = !p.contains("upgrades") || p.getLong("factoriesAt", 0) == 0 ? null : Scanner.list(p, "factories").length() == 0 ? new double[2] : Books.built(Scanner.list(p, "factories"), Scanner.json(p, "upgrades"));
-        if (built != null || money.has("books")) if (p.getBoolean("moneyWanted", false) || money.optInt("v") < Core.DIARY && !money.has("bad") || now - money.optLong("tried") > (inFront() ? 10 : 60) * Scanner.MIN) {
+        if (built != null || money.has("books")) if (p.getBoolean("moneyWanted", false) || money.optInt("v") < Core.DIARY && !money.has("bad") || now - money.optLong("tried") > 60 * Scanner.MIN) {
             p.edit().putBoolean("moneyWanted", false).apply();
             doing = "Reading your money records";
             tell();
@@ -339,11 +341,7 @@ final class Worker {
             synchronized (Scanner.LOG) { g.edit().putString("past:" + user, o.put("tried", now).put("tryVer", 5).toString()).apply(); }
             tell();
         }
-        if (!enough(started) && now - p.getLong("caseOddsAt", 0) > 24 * 60 * Scanner.MIN) try {
-            List<JSONObject> some = new ArrayList<JSONObject>();
-            core.records(null, "openCase", 3, some);
-            p.edit().putString("caseOdds", Core.caseOdds(some).toString()).putLong("caseOddsAt", now).apply();
-        } catch (Exception e) { serious(e); }
+        if (!enough(started)) hours(p, core, started);
         // Sales: what is on screen first, then every piece, each at most twice a day, and the player's spare gear hourly.
         java.util.Set<String> codes = new java.util.LinkedHashSet<String>();
         if (checking(p, now)) codes.add(p.getString("dealCode", ""));
@@ -357,6 +355,26 @@ final class Worker {
             if (!sale(p, core, code, mine.contains(code), now)) return;
         }
     }
+    /** One page of sales an hour for each common to epic piece, to learn at what time of day bargains are missed. */
+    private static void hours(SharedPreferences p, Core core, long started) throws Exception {
+        JSONObject all = Scanner.json(p, "hours");
+        boolean some = false;
+        int utc = java.util.TimeZone.getDefault().getOffset(started);
+        try {
+            for (int r = 1; r <= Core.HOURLY; r++) for (String code : Core.pieces(r)) {
+                long now = System.currentTimeMillis();
+                if (enough(started)) return;
+                JSONObject last = all.optJSONObject("last");
+                if (last != null && now - last.optLong(code) < 58 * Scanner.MIN) continue;
+                doing = "Reading gear sales";
+                Core.Sales v;
+                try { v = core.sales(code, now); } catch (Exception e) { serious(e); return; }
+                Core.hourly(all, code, v.points, v.times, Scanner.scrapNow(p), now, utc);
+                some = true;
+            }
+        } finally { if (some) { p.edit().putString("hours", all.toString()).apply(); tell(); } }
+    }
+
     // ---- the order book, read at once when it is asked for, beside whatever round is running ----
     static volatile boolean booking;
     static volatile String badBook = "";
@@ -384,7 +402,7 @@ final class Worker {
     /** Reads the sales of one piece if they are due. Deep: further back and hourly, for a piece compared by its stats. False if it failed. */
     private static boolean sale(SharedPreferences p, Core core, String code, boolean deep, long now) throws Exception {
         JSONObject saved = Scanner.json(p, "sales"), one = saved.optJSONObject(code);
-        if (one != null && one.optInt("ver") >= 3 && (!deep || one.optBoolean("deep")) && now - one.optLong("at") < (deep ? 1 : 12) * 60 * Scanner.MIN) return true;
+        if (one != null && one.optInt("ver") >= 3 && (!deep || one.optBoolean("deep")) && now - one.optLong("at") < (deep ? 3 : 12) * 60 * Scanner.MIN) return true;
         doing = "Reading gear sales";
         Core.Sales v;
         try { v = core.sales(code, deep ? Core.slot(code) == 0 ? 4 : 2 : 1, now); } catch (Exception e) { serious(e); return false; }
@@ -403,6 +421,7 @@ final class Worker {
         final List<Core.Pool> open;
         final Map<String, List<JSONObject>> rows = new HashMap<String, List<JSONObject>>();
         final JSONObject reads;
+        final Bonus.Field field;
 
         /** Drops lists that have closed and moves the rest to their new closing times. */
         Lists(SharedPreferences p, List<Core.Battle> battles) throws org.json.JSONException {
@@ -412,9 +431,11 @@ final class Worker {
             JSONObject before = new JSONObject(p.getString("reads", "{}"));
             reads = new JSONObject();
             JSONArray pools = new JSONArray();
+            JSONObject marks = Scanner.json(p, "marks"), kept = new JSONObject();
             for (Core.Pool pool : open) {
                 String k = Scanner.key(pool);
                 pools.put(new JSONObject().put("k", k).put("c", pool.closesAt()));
+                if (marks.has(k)) kept.put(k, marks.get(k));
                 if (!before.has(k)) continue;
                 reads.put(k, before.getJSONObject(k));
                 List<JSONObject> mine = new ArrayList<JSONObject>();
@@ -424,7 +445,8 @@ final class Worker {
                 }
                 rows.put(k, mine);
             }
-            p.edit().putString("pools", pools.toString()).apply();
+            synchronized (Scanner.MARKS) { p.edit().putString("pools", pools.toString()).putString("marks", kept.toString()).apply(); }
+            field = Scanner.field(p, Scanner.player(p));
             save();
         }
 
@@ -437,7 +459,7 @@ final class Worker {
         /** Whether a saved list can still be used, as far as its age goes. */
         private boolean good(Core.Pool pool, long now, int rarity, boolean strict) {
             JSONObject o = reads.optJSONObject(Scanner.key(pool));
-            if (o == null || o.optInt("depth", 9) > rarity) return false;
+            if (o == null || o.optInt("depth", 9) > rarity || o.optLong("reach") < 0.95 * Scanner.reach(p, field, pool.battle.link())) return false; // also read again after a stronger build or a higher hit limit
             long most = Core.goodFor(pool.closesAt() - now);
             return now - o.optLong("at") <= (strict ? Math.min(Scanner.MIN, most) : most);
         }
@@ -471,18 +493,19 @@ final class Worker {
                 for (int i = 0; i < need.size(); i++) {
                     if (enough(started)) return "";
                     Core.Pool pool = need.get(i);
-                    try { pool.ranking = core.ranking(pool.battle, pool.whole, user, rarity, own); }
+                    try { pool.ranking = Scanner.list(core, p, pool.battle, pool.whole, user, rarity, own, field); }
                     catch (Stopped e) { throw e; }
                     catch (Core.LimitReached e) { if (!inFront()) throw e; failed++; pool.failed = true; }
                     catch (java.io.IOException e) { failed++; pool.failed = true; }
                     if (!pool.failed) {
                         Scanner.seen(c, pool, user, rarity, own);
                         List<JSONObject> l = new ArrayList<JSONObject>();
-                        addRows(l, pool, user, rarity);
+                        long reach = Scanner.reach(p, field, pool.battle.link());
+                        addRows(l, pool, user, rarity, reach);
                         rows.put(Scanner.key(pool), l);
                         double mine = 0;
                         for (Core.Entry e : pool.ranking) if (e.user.equals(user)) mine = pool.whole ? e.value : -1;
-                        reads.put(Scanner.key(pool), new JSONObject().put("at", System.currentTimeMillis()).put("depth", rarity).put("fought", fought).put("mine", mine));
+                        reads.put(Scanner.key(pool), new JSONObject().put("at", System.currentTimeMillis()).put("depth", rarity).put("reach", reach).put("fought", fought).put("mine", mine));
                         pool.ranking = null; // read and no longer needed
                     }
                     if (System.currentTimeMillis() - shown > 1500) { shown = System.currentTimeMillis(); save(); tell(); }
@@ -495,10 +518,10 @@ final class Worker {
         }
     }
 
-    private static void addRows(List<JSONObject> rows, Core.Pool pool, String user, int rarity) throws org.json.JSONException {
+    private static void addRows(List<JSONObject> rows, Core.Pool pool, String user, int rarity, long reach) throws org.json.JSONException {
         String held = Core.held(pool.ranking, user);
         if (held != null) rows.add(row(pool, held, 0));
-        for (Core.Prize z : Core.prizes(pool.ranking, user, rarity, Long.MAX_VALUE, pool.whole)) rows.add(row(pool, z.code, z.extra));
+        for (Core.Prize z : Core.prizes(pool.ranking, user, rarity, reach, pool.whole)) rows.add(row(pool, z.code, z.extra));
     }
 
     private static JSONObject row(Core.Pool pool, String code, long extra) throws org.json.JSONException {

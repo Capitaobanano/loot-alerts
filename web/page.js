@@ -3,9 +3,9 @@
 
 // ---- requests ----
 // A web page cannot read how much of the game's allowance is left, and an open game tab uses the same one.
-// So this counts for itself, across reloads: at most 60 requests in any 60 seconds of the roughly 100 allowed.
+// So this counts for itself, across reloads: at most 80 requests in any 60 seconds of the 100 the game allows.
 const $sent = {
-  MOST: 60, SPAN: 60000, at: null,
+  MOST: 80, SPAN: 60000, at: null,
   now() { const t = Date.now(); if (!this.at) try { this.at = JSON.parse($J.store.get('loot-alerts-sent')) || []; } catch (e) { this.at = []; } return this.at = this.at.filter(x => x > t - this.SPAN && x <= t); },
   add() { this.now().push(Date.now()); $J.store.set('loot-alerts-sent', JSON.stringify(this.at)); },
 };

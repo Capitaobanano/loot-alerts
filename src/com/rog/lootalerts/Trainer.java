@@ -15,6 +15,7 @@ final class Trainer {
 
     /** One employee and the factory they work in. */
     static final class Man {
+        double extra; // Production from traits, which does not raise the pay
         double production = 4, bonus = 1, pay = 1, happy = 50; // bonus: all output bonuses together, 1.166 for +16.6%
         int luck = 1, age = 30, coworkers, left; // left: sessions left after this hand
         double price; // coins per point of work
@@ -24,7 +25,7 @@ final class Trainer {
         int days() { return Math.max(5, 65 - age); }
         /** Points a day for each point of Production, before bonuses. */
         static final double POINTS = 24 / 4.0;
-        double earns() { return POINTS * production * bonus * price; }
+        double earns() { return POINTS * (production + extra) * bonus * price; }
         double wage() { return POINTS * production * pay * price; }
         double profit() { return earns() - wage(); }
         /** Production from training raises the pay. */
@@ -71,6 +72,20 @@ final class Trainer {
         t.add(new Trait("Patriot", SOMETIMES, m.free(2) + m.happiness(10), "In their homeland"));
         t.add(new Trait("Expat", SOMETIMES, m.free(2), "Working abroad"));
         t.add(new Trait("Statist", SOMETIMES, m.happiness(6), "With employee tax at 20% or more"));
+        // The rest, with what each does as listed on sim.warera.app on 1 January 2027.
+        t.add(new Trait("Handy", SOMETIMES, m.percent(40), "While holding a tool"));
+        t.add(new Trait("Improviser", SOMETIMES, m.percent(25), "While holding no tool"));
+        t.add(new Trait("Foreman", GOOD, c * m.happiness(9), "+9 happiness for each coworker, taken as similar workers"));
+        t.add(new Trait("Comic", MIXED, m.free(-1) + c * m.happiness(10), "-1 Production, but +10 happiness for each coworker"));
+        t.add(new Trait("Mentor", MIXED, m.free(-1) + c * m.free(2), "-1 Production, but +2 for each weaker coworker. Counted as if all are"));
+        t.add(new Trait("Nationalist", SOMETIMES, with ? m.happiness(10) : 0, "When at least half the coworkers share their nationality"));
+        t.add(new Trait("Cosmopolitan", SOMETIMES, m.free(Math.min(4, 2 * c)), "+2 for each foreign nationality beside them, up to 4"));
+        t.add(new Trait("Loner", GOOD, with ? 0 : m.percent(100) + m.happiness(5), with ? "Only when working alone" : "Doubles their work, alone only"));
+        t.add(new Trait("Sociable", MIXED, with ? m.percent(25 * Math.min(2, c)) : m.happiness(-10), "+25% for each coworker, up to 50%. Unhappy alone"));
+        t.add(new Trait("Rival", MIXED, with ? m.free(3) : 0, "+3 while a coworker makes more, -1 at the top"));
+        t.add(new Trait("Prima Donna", MIXED, with ? m.percent(20) : 0, "While paid more than every coworker, or else 10 less happiness"));
+        t.add(new Trait("Sweethearts", SOMETIMES, with ? m.percent(20) : 0, "Beside their sweetheart. Comes only from an office romance"));
+        t.add(new Trait("Jinx", BAD, 0, "-2 Luck for coworkers, not in coins"));
         t.add(new Trait("Loyal", MIXED, 0, "Half the happiness losses"));
         t.add(new Trait("Anchor", MIXED, 0, "Never quits, but -50% below 30 happiness"));
         t.add(new Trait("Scavenger", MIXED, m.percent(-25), "Twice the toolboxes, which are not in coins"));
@@ -104,6 +119,31 @@ final class Trainer {
         final boolean needs; // its worth depends on a trait that was not chosen yet
         Card(String name, double worth, String note) { this(name, worth, note, false); }
         Card(String name, double worth, String note, boolean needs) { this.name = name; this.worth = worth; this.note = note; this.needs = needs; }
+    }
+
+    /** One employee the player saved, in a factory they own. */
+    static Man man(org.json.JSONObject e, Core.Factory f, Core.Good g, int coworkers) {
+        Man m = new Man();
+        m.production = e.optDouble("p", 4); m.extra = e.optDouble("x", 0); m.bonus = 1 + e.optDouble("b", 0) / 100; m.pay = e.optDouble("w", 1); m.happy = e.optDouble("h", 50);
+        m.luck = e.optInt("l", 1); m.age = e.optInt("a", 30); m.left = e.optInt("s", 0); m.coworkers = coworkers;
+        m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
+        return m;
+    }
+    /** What one of the saved numbers may be, so that a file from elsewhere cannot break anything. */
+    static org.json.JSONObject clean(org.json.JSONObject e) throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject();
+        String n = e.optString("n").trim(), f = e.optString("f");
+        if (n.isEmpty() || n.length() > 60 || f.length() > 80) return null;
+        o.put("n", n).put("f", f);
+        for (Object[] k : new Object[][]{{"p", 0, 60}, {"x", -20, 40}, {"b", -90, 400}, {"w", 0, 5}, {"h", 0, 200}, {"l", 0, 40}, {"a", 15, 120}, {"s", 0, 30}}) {
+            double v = e.optDouble((String) k[0], Double.NaN);
+            if (!Double.isNaN(v)) o.put((String) k[0], Math.max((Integer) k[1], Math.min((Integer) k[2], v)));
+        }
+        org.json.JSONArray a = e.optJSONArray("t"), t = new org.json.JSONArray();
+        java.util.Set<String> known = new java.util.HashSet<String>();
+        for (Trait x : traits(new Man())) known.add(x.name);
+        for (int i = 0; a != null && i < a.length(); i++) if (known.contains(a.optString(i)) && t.length() < 6) t.put(a.optString(i));
+        return o.put("t", t);
     }
 
     /** Average worth of the traits a card could teach, at half for those that need a condition. */

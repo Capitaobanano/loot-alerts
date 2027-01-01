@@ -94,7 +94,7 @@ $L.DecimalFormatSymbols = class extends $L.Object { };
 $L.DecimalFormat = class extends $L.Object { format$1(v) { return String(+v.toFixed(4)); } }; // the app only uses 0.####
 
 // ---- dates ----
-$L.TimeZone = { getTimeZone$1: z => z };
+$L.TimeZone = { getTimeZone$1: z => z, getDefault$0: () => ({ getOffset$1: t => -new Date(t).getTimezoneOffset() * 60000 }) };
 $L.Date = class extends $L.Object { $c(t) { this.t = t === undefined ? Date.now() : t; return this; } getTime$0() { return this.t; } };
 const $DIAS = 'domingo segunda-feira terça-feira quarta-feira quinta-feira sexta-feira sábado'.split(' '), $MESES = 'janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
 const $DAYS = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' '), $MONTHS = 'January February March April May June July August September October November December'.split(' ');
@@ -135,7 +135,7 @@ $L.ArrayList = class extends $L.Object {
 };
 $L.Arrays = { asList$1: a => { const l = new $L.ArrayList(); l.a = a.slice(); return l; }, fill$2: (a, v) => { a.fill(v); } };
 $L.HashSet = class extends $L.Object { constructor() { super(); this.s = new Set(); } $c(from) { if (from && typeof from === 'object') for (const x of from) this.s.add(x); return this; } [Symbol.iterator]() { return this.s[Symbol.iterator](); }
-  add$1(x) { const n = this.s.size; this.s.add(x); return this.s.size > n; } addAll$1(c) { const n = this.s.size; for (const x of c) this.s.add(x); return this.s.size > n; } contains$1(x) { return this.s.has(x); } remove$1(x) { return this.s.delete(x); } size$0() { return this.s.size; } isEmpty$0() { return this.s.size === 0; } };
+  add$1(x) { const n = this.s.size; this.s.add(x); return this.s.size > n; } addAll$1(c) { const n = this.s.size; for (const x of c) this.s.add(x); return this.s.size > n; } contains$1(x) { return this.s.has(x); } remove$1(x) { return this.s.delete(x); } clear$0() { this.s.clear(); } size$0() { return this.s.size; } isEmpty$0() { return this.s.size === 0; } };
 $L.LinkedHashSet = class extends $L.HashSet { };
 $L.HashMap = class extends $L.Object { constructor() { super(); this.m = new Map(); } containsKey$1(k) { return this.m.has(k); } get$1(k) { const v = this.m.get(k); return v === undefined ? null : v; } isEmpty$0() { return this.m.size === 0; } clear$0() { this.m.clear(); } put$2(k, v) { const o = this.get$1(k); this.m.set(k, v); return o; } size$0() { return this.m.size; } values$0() { const l = new $L.ArrayList(); l.a = [...this.m.values()]; return l; } };
 $L.LinkedHashMap = class extends $L.HashMap { };
@@ -221,7 +221,7 @@ $L.View = class extends $L.Object {
   invalidate$0() { if (this.canvas && !this.due) { this.due = true; requestAnimationFrame(() => { this.due = false; const w = this.getWidth$0(), h = this.getHeight$0(), k = window.devicePixelRatio || 1; if (!w || !h) return; this.canvas.width = w * k; this.canvas.height = h * k; const x = this.canvas.getContext('2d'); x.scale(k, k); this.onDraw$1(new $Canvas(x)); }); } }
   setBackground$1(d) { const s = this.el.style; this.el.classList.add('cut'); this.el.classList.toggle('edge', d._edge !== 0); s.setProperty('--line', $J.over(d._line, $J.back)); s.setProperty('--fill', $J.over(d._fill, $J.back)); s.setProperty('--edge', $J.color(d._edge)); }
   setBackgroundColor$1(c) { this.el.style.background = $J.color(c); } setContentDescription$1(s) { this.el.setAttribute('aria-label', s); } setFocusableInTouchMode$1() { } setMinimumHeight$1(v) { this.el.style.minHeight = $px(v); } setMinimumWidth$1(v) { this.el.style.minWidth = $px(v); } setMinHeight$1(v) { this.setMinimumHeight$1(v); } setMinWidth$1(v) { this.setMinimumWidth$1(v); }
-  setPadding$4(l, t, r, b) { this.el.style.padding = [t, r, b, l].map($px).join(' '); } setSaveEnabled$1() { } setStateListAnimator$1() { } setVisibility$1(v) { this.el.classList.toggle('gone', v === 8); this.el.style.visibility = v === 4 ? 'hidden' : ''; } setSelected$1(on) { this.el.setAttribute('aria-pressed', on); } setEnabled$1(on) { this.el.disabled = !on; this.el.classList.toggle('off', !on); }
+  setPadding$4(l, t, r, b) { this.el.style.padding = [t, r, b, l].map($px).join(' '); } setSaveEnabled$1() { } setStateListAnimator$1() { } getTop$0() { const p = this.el.parentElement; return p ? this.el.offsetTop - p.offsetTop : 0; } setVisibility$1(v) { this.el.classList.toggle('gone', v === 8); this.el.style.visibility = v === 4 ? 'hidden' : ''; } setSelected$1(on) { this.el.setAttribute('aria-pressed', on); } setEnabled$1(on) { this.el.disabled = !on; this.el.classList.toggle('off', !on); }
   setOnClickListener$1(l) { const e = this.el; if (e.tagName !== 'BUTTON') { e.classList.add('tap'); e.tabIndex = 0; e.setAttribute('role', 'button'); e.onkeydown = x => { if (x.target === e && (x.key === 'Enter' || x.key === ' ')) { x.preventDefault(); l.onClick$1(this); } }; } e.onclick = l ? x => { x.stopPropagation(); l.onClick$1(this); } : null; }
 };
 $L.LinearLayout$LayoutParams = class extends $L.Object { constructor() { super(); this.topMargin = this.bottomMargin = this.leftMargin = this.rightMargin = 0; } $c(w, h, k) { this.w = w; this.h = h; this.k = k || 0; return this; } };
@@ -241,7 +241,7 @@ $L.LinearLayout = class extends $Group {
   setOrientation$1(o) { this.col = o === 1; this.el.classList.toggle('col', this.col); } setGravity$1(g) { this.el.style.alignItems = this.col ? (g & 7) === 1 ? 'center' : (g & 7) === 5 ? 'flex-end' : '' : (g & 112) === 16 ? 'center' : ''; }
 };
 $L.FrameLayout = class extends $Group { constructor() { super(); this.col = true; } make() { const e = super.make(); e.className = 'lin col'; return e; } };
-$L.ScrollView = class extends $L.FrameLayout { make() { const e = super.make(); e.className = 'scroll'; return e; } scrollTo$2(x, y) { this.el.scrollTo(x, y); } };
+$L.ScrollView = class extends $L.FrameLayout { make() { const e = super.make(); e.className = 'scroll'; return e; } scrollTo$2(x, y) { this.el.scrollTo(x, y); } smoothScrollTo$2(x, y) { this.scrollTo$2(x, y); } post$1(r) { setTimeout(() => r.run$0(), 0); return true; } };
 $L.TextView = class extends $L.View {
   make() { const e = document.createElement(this.tag || 'div'); e.className = 'text'; this.in = document.createElement('span'); e.append(this.in); return e; }
   setText$1(s) { if (s instanceof $L.SpannableStringBuilder) this.in.replaceChildren(...s.nodes()); else this.in.textContent = $J.words($J.str(s)); }

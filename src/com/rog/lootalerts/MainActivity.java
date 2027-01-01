@@ -36,7 +36,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final TextView[] tabs = new TextView[TABS.length];
     private final java.util.List<Runnable> choices = new java.util.ArrayList<Runnable>(); // each repaints one row of choices
     private final java.util.Set<String> opened = new java.util.HashSet<String>(); // goods whose details are shown
-    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, sellBox, diaryBox, flipBox, dealBox, floorBox, missedBox;
+    private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, priceList, logBox, holding, leagueBox, leagueNote, trainBox, sellBox, diaryBox, flipBox, dealBox, floorBox, missedBox;
     private ScrollView scroll;
     private Chart chart;
     private LinearLayout graphStyle;
@@ -314,6 +314,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         buildSnipes(p);
+        LinearLayout whose = panel(pages[BATTLES], null, 0);
+        choose(whose, null, new String[]{"My country and allies", "World"}, new int[]{0, 1}, "battlesAll", 0, new int[]{RED}, null);
         list = column();
         pages[BATTLES].addView(list);
         buildLeague(p);
@@ -380,6 +382,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         pages[SNIPES].addView(holding);
         LinearLayout f = panel(pages[SNIPES], null, 0);
         if (!p.contains("lighter")) p.edit().putBoolean("lighter", true).putInt("filterCloses", 60).apply(); // fewer requests by default
+        if (!p.contains("few")) p.edit().putBoolean("few", true).putInt("hits", 3).putInt("filterCloses", 60).apply(); // one or two hits in many battles, and lists read only near the end
         boolean known = false;
         for (int v : CLOSES) known |= v == p.getInt("filterCloses", 60);
         if (!known) p.edit().putInt("filterCloses", 60).apply(); // a choice an older version offered
@@ -458,7 +461,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         int li = 2;
         for (int i = 0; i < LEADS.length; i++) { leadNames[i] = LEADS[i] + " min"; if (LEADS[i] == p.getInt("lead", 20)) li = i; }
         row(set, "How long before closing", spinner(leadNames, li, "lead", LEADS));
-        max = field(p.getInt("hits", 5), "5", "Most hits I will spend", 3, null);
+        max = field(Scanner.few(p), "3", "Most hits I will spend", 3, null);
         row(set, "Most hits I will spend", max);
         max.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
@@ -621,7 +624,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
     private void takeCopy(JSONObject o) {
         try { Copy.use(this, o, System.currentTimeMillis()); } catch (org.json.JSONException e) { say("Part of that copy is damaged, so not all of it was taken."); }
-        max.setText(String.valueOf(Scanner.prefs(this).getInt("hits", 5))); // or leaving the screen would save the old number
+        max.setText(String.valueOf(Scanner.few(Scanner.prefs(this)))); // or leaving the screen would save the old number
         recreate(); // draws every field again with the new values
     }
 
@@ -655,14 +658,14 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (me == null) { maxNote.setText(""); return; }
         long unit = Math.round(Scanner.unitBonus(p));
         me = Scanner.usual(p, me);
-        maxNote.setText("For you about " + Core.need(Math.round((n > 0 ? n : p.getInt("hits", 5)) * me.perHit())) + " damage" + (unit > 0 ? ", with the " + unit + "% of your unit's headquarters. Each battle adds its own bonus to that" : "") + ". " + me.spread());
+        maxNote.setText("For you about " + Core.need(Math.round((n > 0 ? n : Scanner.few(p)) * me.perHit())) + " damage" + (unit > 0 ? ", with the " + unit + "% of your unit's headquarters. Each battle adds its own bonus to that" : "") + ". " + me.spread());
     }
 
     private void save() {
         SharedPreferences p = Scanner.prefs(this);
         int m;
-        try { m = Math.max(1, Math.min(999, Integer.parseInt(max.getText().toString().trim()))); } catch (NumberFormatException e) { m = 5; }
-        if (m != p.getInt("hits", 5)) { p.edit().putInt("hits", m).apply(); settingsChanged(); }
+        try { m = Math.max(1, Math.min(999, Integer.parseInt(max.getText().toString().trim()))); } catch (NumberFormatException e) { m = 3; }
+        if (m != Scanner.few(p)) { p.edit().putInt("hits", m).apply(); settingsChanged(); }
         max.setText(String.valueOf(m));
     }
 
@@ -817,9 +820,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (current == SNIPES) renderSnipes(p, Scanner.player(p));
         else if (current == BATTLES) renderBattles(p);
         else if (current == LEAGUE) renderLeague(p);
-        else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCases(p); renderCrafting(p); }
+        else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
-        else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
+        else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderStaff(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
         else renderSettings(p);
     }
 
@@ -903,7 +906,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 JSONObject o = a.getJSONObject(i);
                 long left = o.getLong("c") - now;
                 if (left < -2 * Scanner.MIN || Core.rarity(o.getString("i")) < rarity || (within > 0 && left > within * Scanner.MIN) || !Core.open(o, holds)) continue;
-                if (most > 0 && o.getLong("d") > most) continue;
+                if (most > 0 && o.getLong("d") > most || o.getLong("d") > Scanner.reach(p, field, o.optString("l"))) continue;
                 else if (field.at(o.optString("l")).hitsFor(o.getLong("d")) <= me.hitsAt(o.getLong("c"))) reach.add(o);
                 else far.add(o);
             }
@@ -921,8 +924,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         open.addAll(far);
         renderPlan(p, me, open, holds);
         if (unread > 0) note(snipes, unread + (unread == 1 ? " prize list is" : " prize lists are") + " not read yet" + ".", GOLD);
-        section(p, "Within your health", GREEN, "Your health covers no prize that fits these filters right now.", reach, me, now, reads, holds);
+        section(p, "Within your health", GREEN, "No prize within " + Scanner.few(p) + " hits fits your health and filters right now.", reach, me, now, reads, holds);
         section(p, "Needs more health or food", GOLD, null, far, me, now, reads, holds);
+        note(snipes, "Only prizes within " + Scanner.few(p) + " hits are read and shown. Change that under Most hits I will spend in Settings. Lists closing within an hour are read every 5 minutes, later ones every hour.", DIM);
         note(snipes, "Hits count your damage bonus for the side named with it, such as your unit, alliance and orders. One hit can still be about 10% more or less. Prices with ~ come from Settings. The others are recent sales in the game.", DIM);
     }
 
@@ -1130,10 +1134,11 @@ public class MainActivity extends Activity implements Worker.Screen {
             }
             long now = System.currentTimeMillis();
             boolean first = true;
+            java.util.Set<String> ours = p.getInt("battlesAll", 0) == 1 ? null : Scanner.friends(p);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 long left = o.getLong("c") - now;
-                if (left < -10 * Scanner.MIN) continue;
+                if (left < -10 * Scanner.MIN || ours != null && !ours.contains(o.optString("x")) && !ours.contains(o.optString("y"))) continue;
                 if (!first) line(box, 3, 3);
                 first = false;
                 LinearLayout r = across();
@@ -1165,7 +1170,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 r.setOnClickListener(opens(o.optString("l")));
                 box.addView(r);
             }
-            if (first) note(box, "Battles appear here once they are loaded.", DIM);
+            if (first) note(box, a.length() > 0 && ours != null ? "No open battle has your country or an ally in it right now." : "Battles appear here once they are loaded.", DIM);
         } catch (org.json.JSONException ignored) { }
         note(list, "The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.", DIM);
     }
@@ -1418,8 +1423,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         } }), gap);
         add.addView(st, below(8));
         buildFlips(p);
-        cases = column(); crafting = column();
-        pages[GEAR].addView(cases); pages[GEAR].addView(crafting);
+        crafting = column();
+        pages[GEAR].addView(crafting);
     }
 
     private static String amount(double v) { return String.format(java.util.Locale.ENGLISH, v < 100 ? "%.1f" : "%.0f", v); }
@@ -1578,7 +1583,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         flipBox = column();
         track.addView(flipBox);
         panel(pages[GEAR], "Flip: buy below", GOLD).addView(floorBox);
-        panel(pages[GEAR], "Flip: missed bargains", RED).addView(missedBox);
+        LinearLayout missing = panel(pages[GEAR], "Flip: missed bargains", RED);
+        choose(missing, null, new String[]{"All", "Com", "Unc", "Rare", "Epic"}, new int[]{0, 1, 2, 3, 4}, "missedRarity", 0, new int[]{GOLD, RARITY_COLOR[1], RARITY_COLOR[2], RARITY_COLOR[3], RARITY_COLOR[4]}, null);
+        missing.addView(missedBox);
     }
     private static String dealCode(SharedPreferences p) { return Core.pieces(p.getInt("dealRarity", 3))[p.getInt("dealPiece", 4)]; }
     private static double typed(EditText e) { try { return Double.parseDouble(e.getText().toString().trim().replace(',', '.')); } catch (NumberFormatException x) { return 0; } }
@@ -1692,9 +1699,51 @@ public class MainActivity extends Activity implements Worker.Screen {
         note(floorBox, "At 100% durability, any piece cheaper than this earns by scrapping it. Scraps at " + close(scrap) + ", the best offer from buyers. The game shows prices with your country's market tax in them, so compare with the price you see.", DIM);
     }
 
+    /** When during the day bargains are missed, and which rarities they are. */
+    private void renderHours(SharedPreferences p) {
+        JSONObject all = Scanner.json(p, "hours");
+        int pick = p.getInt("missedRarity", 0), seen = 0;
+        missedBox.addView(label("Best hours to trade", 14, GOLD), below(4));
+        double[] v = Core.missedByHour(all, pick, false), coins = Core.missedByHour(all, pick, true);
+        String[] l = new String[24];
+        java.util.List<Integer> best = new java.util.ArrayList<Integer>();
+        for (int h = 0; h < 24; h++) { l[h] = (h < 10 ? "0" : "") + h + ":00"; if (!Double.isNaN(v[h])) { seen++; if (v[h] > 0) best.add(h); } }
+        if (seen == 0) { note(missedBox, "Sales are read once an hour from now on. The hours fill in while the app is open or loads in the background.", DIM); return; }
+        final double[] by = v;
+        java.util.Collections.sort(best, new java.util.Comparator<Integer>() { public int compare(Integer a, Integer b) { return Double.compare(by[b], by[a]); } });
+        Chart c = new Chart(this);
+        c.show(v, l, true, pick == 0 ? GOLD : RARITY_COLOR[pick]);
+        missedBox.addView(c, new LinearLayout.LayoutParams(-1, dp(150)));
+        note(missedBox, "Missed bargains an hour, by your time of day. Tap a bar to read it.", DIM);
+        for (int i = 0; i < Math.min(3, best.size()); i++) {
+            int h = best.get(i);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(34));
+            r.addView(label(l[h] + " to " + ((h + 1) % 24 < 10 ? "0" : "") + (h + 1) % 24 + ":00", 14, i == 0 ? GREEN : TEXT), share(1));
+            two(r, amount(v[h]) + " an hour", "worth " + amount(coins[h]) + " coins", 130, i == 0 ? GREEN : TEXT);
+            missedBox.addView(r);
+        }
+        double sum = 0;
+        double[] part = new double[Core.HOURLY + 1];
+        for (int r = 1; r <= Core.HOURLY; r++) { for (double x : Core.missedByHour(all, r, false)) if (!Double.isNaN(x)) part[r] += x; sum += part[r]; }
+        if (sum > 0) {
+            line(missedBox, 4, 4);
+            for (int r = 1; r <= Core.HOURLY; r++) {
+                LinearLayout x = across();
+                x.setMinimumHeight(dp(28));
+                x.addView(label(Core.RARITY[r], 13, RARITY_COLOR[r]), share(1));
+                x.addView(number(String.format(java.util.Locale.ENGLISH, "%.0f%% of them", 100 * part[r] / sum), 13, TEXT));
+                missedBox.addView(x);
+            }
+        }
+        note(missedBox, (seen < 24 ? "Seen " + seen + " of 24 hours so far. " : "") + "It gets better with every day. Hours with no bar had no bargain or are not seen yet.", seen < 24 ? GOLD : DIM);
+        line(missedBox, 6, 4);
+    }
+
     private void renderMissed(SharedPreferences p) {
         missedBox.removeAllViews();
         if (!p.contains("apiKey")) { note(missedBox, "This needs an API key, which you can add in Settings.", DIM); return; }
+        renderHours(p);
         JSONObject all = Scanner.sales(p);
         final java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>(); // {code, bargains, profit a day}
         int read = 0;
@@ -1702,12 +1751,12 @@ public class MainActivity extends Activity implements Worker.Screen {
         while (it.hasNext()) {
             String code = it.next();
             JSONObject one = Scanner.sale(p, code), b = one == null ? null : one.optJSONObject("b");
-            if (b == null || !Core.isGear(code)) continue;
+            if (b == null || !Core.isGear(code) || Core.rarity(code) > Core.HOURLY) continue;
             read++;
             if (b.optInt("n") > 0) rows.add(new Object[]{code, b, b.optDouble("sum") / Math.max(1, b.optDouble("hours")) * 24});
         }
         java.util.Collections.sort(rows, new java.util.Comparator<Object[]>() { public int compare(Object[] a, Object[] b) { return Double.compare((Double) b[2], (Double) a[2]); } });
-        if (read < 36) note(missedBox, "Sales read for " + read + " of 36 pieces so far.", GOLD);
+        if (read < 6 * Core.HOURLY) note(missedBox, "Sales read for " + read + " of " + 6 * Core.HOURLY + " pieces so far.", GOLD);
         if (rows.isEmpty()) { if (read > 0) note(missedBox, "No recent sale was below what the piece was worth.", TEXT); return; }
         note(missedBox, "Pieces that sold for less than they were worth. Watch the top ones in the market.", DIM);
         for (int i = 0; i < Math.min(opened.contains("all missed") ? 36 : 8, rows.size()); i++) {
@@ -1742,43 +1791,6 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (rows.size() > 8) missedBox.addView(button(opened.contains("all missed") ? "Show fewer" : "Show all " + rows.size(), new View.OnClickListener() { public void onClick(View v) { if (!opened.remove("all missed")) opened.add("all missed"); renderMissed(Scanner.prefs(MainActivity.this)); } }), below(8));
         note(missedBox, "Worth is the scraps at the price when read, or the middle price of at least three other sales with the same stats. Tap a piece for its best ones. These are already sold, and other players look for them too.", DIM);
     }
-    /** What a case sells for against what one gives on average. */
-    private void renderCases(SharedPreferences p) {
-        cases.removeAllViews();
-        LinearLayout box = panel(cases, "Open or sell cases", GOLD);
-        Core.Player me = Scanner.player(p);
-        double scrap = Scanner.price(p, "scraps");
-        JSONObject everyone = Scanner.json(p, "caseOdds");
-        boolean any = false;
-        for (int i = 1; i <= 2; i++) {
-            double price = Scanner.price(p, "case" + i);
-            JSONObject mine = me == null ? null : me.cases.optJSONObject("case" + i), odds = everyone.optJSONObject("case" + i);
-            if (!(price > 0) || !(scrap > 0)) continue;
-            any = true;
-            boolean others = Core.opened(odds) >= 100 || Core.opened(odds) > Core.opened(mine);
-            if (!others) odds = mine;
-            int n = Core.opened(odds);
-            if (i > 1) line(box, 6, 4);
-            box.addView(label("Case " + i, 14, TEXT), below(2));
-            if (n < 20) { note(box, "Sells for " + amount(price) + ". " + (n == 0 ? "No openings are known yet" : "Only " + n + (n == 1 ? " opening is" : " openings are") + " known") + ", too few to say what one gives.", DIM); continue; }
-            double gives = Core.caseWorth(odds, Scanner.worths(p), scrap);
-            int v = Core.verdict(gives, price, others);
-            LinearLayout sum = across();
-            fact(sum, "Sells for", amount(price), TEXT);
-            fact(sum, "Gives about", amount(gives), TEXT);
-            fact(sum, "Do", v == Core.SELL ? "SELL" : v == Core.SCRAP ? "OPEN" : "EITHER", v == Core.SELL ? GREEN : v == Core.SCRAP ? GOLD : BLUE);
-            box.addView(sum, below(4));
-            StringBuilder s = new StringBuilder();
-            for (int k = 1; k <= 6; k++) {
-                int c = odds.optInt(Core.RARITY[k].toLowerCase());
-                if (c > 0) s.append(s.length() == 0 ? "" : ", ").append(Core.RARITY[k].toLowerCase()).append(" ").append(String.format(java.util.Locale.ENGLISH, "%.0f%%", 100.0 * c / n));
-            }
-            note(box, "From " + (others ? n + " recent openings by all players" : "your own " + n + " openings") + ": " + s + ".", DIM);
-        }
-        if (!any) note(box, "Case prices appear here once they are loaded.", DIM);
-        else note(box, "Each piece counts for its sale price or its scraps, whichever is more. Rare drops make up much of the value, so a few openings can be far from the average.", DIM);
-    }
-
     // ---- Snipe profit ----
     /** Start of the chosen time. Today, -1, starts at midnight on this phone. */
     private static long since(int days) {
@@ -2373,12 +2385,125 @@ public class MainActivity extends Activity implements Worker.Screen {
         box.addView(r, below(8));
     }
 
-    private void buildTrainer(SharedPreferences p) {
+    // ---- employees ----
+    private LinearLayout staffBox;
+    private JSONArray staff(SharedPreferences p) { return Scanner.list(Scanner.log(this), "staff:" + p.getString("userId", "")); }
+    private void keep(SharedPreferences p, JSONArray a) { Scanner.log(this).edit().putString("staff:" + p.getString("userId", ""), a.toString()).apply(); render(); }
+    /** The player's own list of employees: what each earns now and who gains most from a session. */
+    private void renderStaff(final SharedPreferences p) {
+        staffBox.removeAllViews();
+        final JSONArray a = staff(p), mine = Scanner.list(p, "factories");
+        java.util.Map<String, Core.Good> by = new java.util.HashMap<String, Core.Good>();
+        for (Core.Good g : allGoods(p)) by.put(g.code, g);
+        final java.util.Map<String, Integer> where = new java.util.HashMap<String, Integer>(), count = new java.util.HashMap<String, Integer>();
+        for (int i = 0; i < mine.length(); i++) where.put(mine.optJSONObject(i).optString("name"), i);
+        for (int i = 0; i < a.length(); i++) { String f = a.optJSONObject(i).optString("f"); count.put(f, (count.containsKey(f) ? count.get(f) : 0) + 1); }
+        final java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>(); // {employee, profit, worth of a session, sessions, place in the list}
+        double sum = 0; int left = 0, lost = 0;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject e = a.optJSONObject(i);
+            Integer at = where.get(e.optString("f"));
+            Core.Factory f = at == null ? null : Core.Factory.parse(mine.optJSONObject(at), 0);
+            Core.Good g = f == null ? null : by.get(f.item);
+            if (g == null) { rows.add(new Object[]{e, Double.NaN, 0.0, e.optInt("s"), i}); left += e.optInt("s"); lost++; continue; }
+            Trainer.Man m = Trainer.man(e, f, g, count.get(e.optString("f")) - 1);
+            double one = m.left > 0 ? Trainer.session(m, 0) : 0;
+            sum += m.profit(); left += m.left;
+            rows.add(new Object[]{e, m.profit(), one, m.left, i});
+        }
+        java.util.Collections.sort(rows, new java.util.Comparator<Object[]>() { public int compare(Object[] x, Object[] y) { return Double.compare((Double) y[2], (Double) x[2]); } });
+        if (a.length() == 0) { note(staffBox, "Save your employees here once to see what each earns and who to train first. Fill in the Trainer below and tap Save as employee.", DIM); return; }
+        LinearLayout top = across();
+        fact(top, "Employees", String.valueOf(a.length()), TEXT);
+        fact(top, "Profit a day", two(sum), sum >= 0 ? GREEN : RED);
+        fact(top, "Sessions left", String.valueOf(left), GOLD);
+        staffBox.addView(top, below(6));
+        for (Object[] x : rows) {
+            final JSONObject e = (JSONObject) x[0];
+            line(staffBox, 3, 3);
+            LinearLayout r = across();
+            r.setMinimumHeight(dp(48));
+            LinearLayout l = column();
+            l.addView(label(e.optString("n"), 14, e.optString("n").equals(p.getString("trWho", "")) ? GOLD : TEXT));
+            boolean known = !Double.isNaN((Double) x[1]);
+            l.addView(text(e.optString("f") + (known ? ", " + two((Double) x[1]) + " a day" : ""), 12, DIM));
+            r.addView(l, share(1));
+            two(r, (Integer) x[3] == 0 ? "Trained" : known ? plus((Double) x[2]) : "?", (Integer) x[3] == 0 ? "" : "a session, " + x[3] + " left", 116, (Integer) x[3] == 0 ? DIM : GREEN);
+            r.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { load(p, e, where); } });
+            staffBox.addView(r);
+        }
+        if (lost > 0) note(staffBox, lost + (lost == 1 ? " employee works" : " employees work") + " in a factory the app does not know, or its prices are still loading.", GOLD);
+        note(staffBox, "Those who gain most from a session come first. Tap one to open them in the Trainer. The app cannot read employees from the game, so change their numbers after a training.", DIM);
+    }
+    private void load(SharedPreferences p, JSONObject e, java.util.Map<String, Integer> where) {
+        SharedPreferences.Editor d = p.edit().putString("trWho", e.optString("n"));
+        String[][] k = {{"trProd", "p"}, {"trBonus", "b"}, {"trPay", "w"}, {"trHappy", "h"}, {"trLuck", "l"}, {"trAge", "a"}, {"trLeft", "s"}, {"trFree", "x"}};
+        for (String[] s : k) if (e.has(s[1])) d.putFloat(s[0], (float) e.optDouble(s[1])); else if (s[0].equals("trFree")) d.putFloat(s[0], 0);
+        int with = -1;
+        JSONArray a = staff(p);
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("f").equals(e.optString("f"))) with++;
+        d.putFloat("trWith", Math.max(0, with));
+        if (where.containsKey(e.optString("f"))) d.putInt("trFactory", where.get(e.optString("f")));
+        d.apply();
+        picked.clear();
+        draw(); tab(ECONOMY); // the number boxes are filled when they are made
+        render();
+        scroll.post(new Runnable() { public void run() { scroll.smoothScrollTo(0, trainPanel.getTop()); } });
+    }
+    private LinearLayout trainPanel;
+    private void saveEmployee(final SharedPreferences p) {
+        final EditText in = new EditText(this);
+        in.setSingleLine();
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        in.setText(p.getString("trWho", ""));
+        in.setHint(Lang.tr("Their name"));
+        in.setSelection(in.length());
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(in);
+        new Ask(this).setTitle("Save as employee").setMessage("An employee with the same name is replaced.").setView(box).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                    String n = in.getText().toString().trim();
+                    JSONArray mine = Scanner.list(p, "factories"), a = staff(p), out = new JSONArray();
+                    if (n.isEmpty() || mine.length() == 0) { say("Type their name first"); return; }
+                    try {
+                        JSONObject e = new JSONObject().put("n", n).put("f", mine.optJSONObject(Math.min(p.getInt("trFactory", 0), mine.length() - 1)).optString("name"));
+                        String[][] k = {{"trProd", "p"}, {"trBonus", "b"}, {"trPay", "w"}, {"trHappy", "h"}, {"trLuck", "l"}, {"trAge", "a"}, {"trLeft", "s"}, {"trFree", "x"}};
+                        float[] usual = {4, 0, 1, 50, 1, 30, 4, 0};
+                        for (int i = 0; i < k.length; i++) e.put(k[i][1], Math.round(p.getFloat(k[i][0], usual[i]) * 1000) / 1000.0);
+                        boolean there = false;
+                        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("n").equals(n)) { out.put(Trainer.clean(e.put("t", a.getJSONObject(i).optJSONArray("t")))); there = true; } else out.put(a.get(i));
+                        if (!there) out.put(Trainer.clean(e));
+                        p.edit().putString("trWho", n).apply();
+                        keep(p, out);
+                    } catch (org.json.JSONException e) { say("Could not save that"); }
+                } }).show();
+    }
+    private void removeEmployee(final SharedPreferences p) {
+        final String n = p.getString("trWho", "");
+        JSONArray a = staff(p), out = new JSONArray();
+        for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optString("n").equals(n)) out.put(a.optJSONObject(i));
+        if (out.length() == a.length()) { say("Tap an employee in the list first"); return; }
+        p.edit().remove("trWho").apply();
+        keep(p, out);
+        say(n + " is off your list");
+    }
+
+    private void buildTrainer(final SharedPreferences p) {
+        staffBox = column();
+        panel(pages[ECONOMY], "My employees", GREEN).addView(staffBox);
         LinearLayout box = panel(pages[ECONOMY], "Trainer", PURPLE);
+        trainPanel = box;
         note(box, "Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.", DIM);
         four(box, p, new String[]{"Production", "Bonus %", "Pay x", "Happy"}, new String[]{"trProd", "trBonus", "trPay", "trHappy"}, new float[]{4, 0, 1, 50});
         four(box, p, new String[]{"Luck", "Age", "Coworkers", "Sessions"}, new String[]{"trLuck", "trAge", "trWith", "trLeft"}, new float[]{1, 30, 0, 4});
+        four(box, p, new String[]{"Production from traits"}, new String[]{"trFree"}, new float[]{0});
         choose(box, null, new String[]{"Com", "Unc", "Rare", "Epic", "Leg"}, new int[]{0, 1, 2, 3, 4}, "trTier", 0, new int[]{DIM, GREEN, BLUE, PURPLE, GOLD}, null);
+        LinearLayout keep = across();
+        keep.addView(button("Save as employee", new View.OnClickListener() { public void onClick(View v) { saveEmployee(p); } }), share(1));
+        LinearLayout.LayoutParams gap = share(1); gap.leftMargin = dp(8);
+        keep.addView(button("Remove employee", new View.OnClickListener() { public void onClick(View v) { removeEmployee(p); } }), gap);
+        box.addView(keep, below(8));
         trainBox = column();
         box.addView(trainBox);
     }
@@ -2402,7 +2527,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         Trainer.Man m = new Trainer.Man();
         m.production = p.getFloat("trProd", 4); m.bonus = 1 + p.getFloat("trBonus", 0) / 100; m.pay = p.getFloat("trPay", 1); m.happy = p.getFloat("trHappy", 50);
         m.luck = (int) p.getFloat("trLuck", 1); m.age = (int) p.getFloat("trAge", 30); m.coworkers = (int) p.getFloat("trWith", 0); m.left = (int) p.getFloat("trLeft", 4);
-        m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
+        m.extra = p.getFloat("trFree", 0); m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
         note(trainBox, "Earns " + two(m.earns()) + " and costs " + two(m.wage()) + ", so " + two(m.profit()) + " a day for you.", m.profit() < 0 ? RED : TEXT);
 
         java.util.List<Trainer.Trait> traits = Trainer.traits(m);

@@ -7,9 +7,9 @@ An unofficial Android app for War Era players, made in Portugal. It works for ev
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
 - **Battles**: open battles and the earliest time each round can close
 - **League**: your place in the weekly league, what each paying place takes, and whether the rivals you enter can pass you
-- **Gear**: whether each piece is worth more as scraps or on the market, whether to open or sell cases, and what crafting costs and sells for
+- **Gear**: whether each piece is worth more as scraps or on the market, at which hours bargains are missed, and what crafting costs and sells for
 - **Economy**: whether to sell a good now or place an order, your accounts as double-entry books: profit, own capital, debit and credit, with factory upgrades as investments (with an API key), what your factories earn, and whether a finished good is worth making compared with its raw material
-- **Trainer** (in Economy): which training card or trait earns most for an employee you describe
+- **Trainer** (in Economy): which training card or trait earns most for an employee you describe, and who to train first among the employees you save
 - **Flipping** (in Gear): whether a piece you found in the market is worth buying, and which pieces have sold too cheaply
 - **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave
 - **Alerts**: optional notifications before a round closes, when a prize you hold is in danger or lost, when a bar or factory storage is about to fill, and when a price passes your limit
@@ -34,7 +34,7 @@ The same app also runs on a computer: **https://capitaobanano.github.io/loot-ale
 - Alerts come only while that tab is open. There is no widget.
 - Your settings, history and optional API key stay in that browser, separate from the phone app. The key is sent only to the game's API, and the page is not allowed to connect anywhere else.
 - To bring your phone's history along, use "Copy to another device" in Settings on both sides.
-- A web page cannot see how much of the game's request limit is left, so it sends at most 60 requests a minute and loads more slowly than the phone app.
+- A web page cannot see how much of the game's request limit is left, so it sends at most 80 requests a minute of the 100 the game allows and loads more slowly than the phone app.
 - The Portuguese texts are in `lang/pt.txt`. After changing them, run `python3 lang/make.py`.
 - `docs/app.js` is made from the phone app's own code: `web/ToJs.java` translates it, `web/runtime.js` stands in for Android, and `web/page.js` holds the browser's own parts. `web/build.sh` builds it and `web/test.sh` runs the app's checks on it.
 
@@ -68,7 +68,7 @@ All go to `https://api2.warera.io/trpc/`. You can find them all in `src/com/rog/
 | `itemTrading.getPrices` | Market prices |
 | `tradingOrder.getTopOrders` | The best offer for scraps, and the open orders for a good you want to sell |
 | `gameConfig.getGameConfig` | Recipes |
-| `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, recent case openings, and your own records of gear won, bought, crafted, sold and scrapped, and of scraps sold, your coins in and out by day, cases you opened, and the latest trades of a good you want to sell |
+| `transaction.getPaginatedTransactions` | Only if you add an API key: recent gear sales, and your own records of gear won, bought, crafted, sold and scrapped, and of scraps sold, your coins in and out by day, cases you opened, and the latest trades of a good you want to sell |
 
 All of them are in the [official API documentation](https://api2.warera.io/docs/). The app reads the limit the game reports with each answer. It sends up to four requests a second while most of the allowance is unused, slows down after that, and always leaves the last 20 for the game itself. It never asks for the same thing twice in one round. All of it is done by one worker, in `Worker.java`, and the screens only show what it saved. While the app is open it does a round every minute and a half, reading only what is due. About every 15 minutes, if you allow it in Settings, it also loads slowly while closed: one request every two seconds for at most eight minutes, leaving at least half the allowance unused. Tapping a battle, or the simulator button, opens a link in your browser.
 
@@ -117,7 +117,9 @@ The same code built with the same tools should give the same fingerprint. The si
 - **Trainer**: an employee makes 6 points a day for each point of Production, times their bonuses, and is paid 6 points times their pay multiplier. Production from training raises the pay, and Production from traits is taken not to. Traits that change with time are averaged until age 65. A training session is worth the best card of an average hand. Card and trait effects are copied from the game's pages of 30 December 2026, and the formulas come from players' guides.
 - **Scraps**: the scrap calculator only counts spare pieces at full durability. Equipped and worn ones are left out, because they give fewer scraps and sell differently. The cost of a hit still assumes a worn-out piece gives a third of its scraps.
 - **Sell or scrap**: the market price is the middle of the five newest sales at full durability with exactly the same stats. If there is only one it uses that, and if there is none it uses the closest stats. Both are marked with ~. The live offers on the market are not in the public data, so the cheapest one can differ. Whenever the market pays more than the scraps it says SELL, otherwise SCRAP. For cases, a price from real openings must differ by 5% and one from your own openings by 15%.
-- **Cases**: each piece counts for its sale price or its scraps, whichever is more.
+- **How often it reads**: prize lists that close within an hour every 5 minutes, later ones every hour if you ask for them. Prices, factories, gear, money records and the league every hour, and the league every 5 minutes in its last 6 hours. Refresh reads at once. A prize list is only read as far as prizes within your hit limit, and from the second time on it starts at the page where those were.
+- **Best hours to trade**: one page of sales an hour for each common to epic piece. For each hour of your day, the missed bargains seen are divided by the time those pages covered, and added up over the pieces.
+- **Employees**: the public data does not show them, so you save them yourself. They stay on the device and go into the copy you save.
 - **Snipe profit**: hits are charged at the cost of a hit when you made them. Prizes, cases and bounty count at today's prices.
 - **Crafting**: a random craft gives the weapon 30% of the time and each other piece 14%.
 - **Economy ratio**: sale price ÷ (ingredients at market price + work paid at what the raw material earns). Above 1 is worth making. Regional bonuses, wages and tax are not counted.
