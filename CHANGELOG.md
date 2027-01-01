@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.19 (1 January 2027)
+
+- Prizes you hold now show what each one cost in ammo and gear wear, what it leaves you if you keep it, and the total cost on top.
+
 ## 5.6.18 (1 January 2027)
 
 - New tab, **Staff**: My employees and the Trainer moved there from Economy. Tap an employee to open them in the Trainer below.

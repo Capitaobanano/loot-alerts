@@ -947,9 +947,13 @@ public class MainActivity extends Activity implements Worker.Screen {
             held++; sum += v; danger |= h.optInt("risk") == Core.DANGER;
             if (h.optInt("risk") == Core.SAFE) safe += v;
         }
+        double[] costs = Core.heldCosts(all, Scanner.json(Scanner.log(this), "fights:" + p.getString("userId", "")));
+        double spent = 0;
+        for (double c : costs) if (!Double.isNaN(c)) spent += c;
         LinearLayout box = panel(holding, "Prizes you hold (" + held + ")", danger || held < all.size() ? RED : BLUE);
         entry(box, "Total value", much(sum) + " coins", TEXT, GOLD, 16);
         entry(box, "Safe so far", much(safe) + " coins", DIM, GREEN, 14);
+        entry(box, "Total cost", much(spent) + " coins", DIM, RED, 14);
         if (gone > 0) entry(box, "Lost, still open to win back", much(gone) + " coins", DIM, RED, 14);
         line(box, 6, 4);
         int n = 0;
@@ -974,6 +978,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             one.addView(r);
             double scraps = Core.SCRAPS[k] * Scanner.scrapNow(p);
             one.addView(text("Worth " + much(Scanner.worth(p, h.optString("i"))) + " coins" + (scraps > 0 ? ", or " + much(scraps) + " as " + Core.SCRAPS[k] + " scraps" : ""), 13, out ? DIM : GOLD));
+            double cost = costs[n - 1], left = Scanner.worth(p, h.optString("i")) - cost;
+            one.addView(text(Double.isNaN(cost) ? "Cost not known yet" : "Cost " + much(cost) + " coins" + (out ? ", spent" : ", so " + (left < 0 ? "-" : "+") + much(Math.abs(left)) + " if you keep it"), 13, Double.isNaN(cost) ? DIM : out || left < 0 ? RED : GREEN));
             StringBuilder s = new StringBuilder();
             if (out) {
                 s.append("Lost by ").append(Scanner.time(h.optLong("lostAt"))).append(".");
@@ -999,6 +1005,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             box.addView(one);
         }
         note(box, "Based on how fast players behind you gained in the last minutes. Someone new can still hit hard at the end, so SAFE is not a promise. Rounds can also run past the time shown.", DIM);
+        note(box, "Cost is the ammo and gear wear of your hits. A round prize carries its round's hits, and a battle prize the rest. When one battle gives you both, they share that round's cost.", DIM);
         note(box, "Worth is what a new piece sells for, from recent sales if you use an API key, or else the gear prices in Settings. Stats can move it up or down.", DIM);
     }
 

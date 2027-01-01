@@ -539,6 +539,28 @@ final class Core {
         JSONObject h = holds.optJSONObject(row.optString("k"));
         return h == null || h.optBoolean("gone") ? "" : h.optString("i");
     }
+    /**
+     * What each held or lost prize has cost in ammo and wear, from the battle log, or NaN if unknown. A round prize carries its
+     * round's part of the battle's cost, by damage. A battle prize carries the rest; with both, the round's part is halved
+     * between them, because the same hits won both. So the costs add up to what was spent, once.
+     */
+    static double[] heldCosts(List<JSONObject> held, JSONObject fights) {
+        double[] out = new double[held.size()];
+        for (int i = 0; i < out.length; i++) {
+            JSONObject h = held.get(i), f = fight(fights, h);
+            double cost = f == null ? 0 : f.optDouble("cost", 0);
+            if (!(cost > 0)) { out[i] = Double.NaN; continue; }
+            JSONObject other = null; // the other prize of the same battle
+            for (JSONObject o : held) if (o != h && o.optString("l").equals(h.optString("l")) && o.optBoolean("w") != h.optBoolean("w")) other = o;
+            if (h.optBoolean("w")) out[i] = other == null ? cost : cost - part(other, f) * cost / 2;
+            else out[i] = part(h, f) * cost / (other == null ? 1 : 2);
+        }
+        return out;
+    }
+    private static JSONObject fight(JSONObject fights, JSONObject h) { String l = h.optString("l"); return fights.optJSONObject(l.substring(l.lastIndexOf("/") + 1)); }
+    /** How much of the damage in a battle was dealt in the round of a prize. All of it if that was not read yet. */
+    private static double part(JSONObject h, JSONObject f) { double all = f.optDouble("dmg", 0), mine = h.optDouble("mine", 0); return mine > 0 && all > 0 ? Math.min(1, mine / all) : 1; }
+
     /** The saved prizes, with those the player has lost and could win back where the list itself was not read again since. */
     static JSONArray withLost(JSONArray rows, JSONObject holds, JSONArray pools) throws JSONException {
         JSONArray out = new JSONArray();
@@ -2197,7 +2219,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.18 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.19 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

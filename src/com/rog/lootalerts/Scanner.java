@@ -501,6 +501,7 @@ final class Scanner {
             if (held > 0) {
                 JSONObject g = depth <= held ? Core.guard(pool.ranking, user, now, closes, me == null ? 0 : 3 * me.perHit(), gone ? null : old)
                         : before == held ? new JSONObject(old.toString()) : new JSONObject(); // not read far enough down
+                for (Core.Entry e : pool.ranking) if (e.user.equals(user)) g.put("mine", e.value);
                 g.put("i", code).put("at", now).put("w", pool.whole).put("t", pool.battle.attacker + " vs " + pool.battle.defender).put("l", pool.battle.link());
                 boolean told = before == held && old.optBoolean("told") && g.optInt("risk") != Core.SAFE;
                 boolean there = told && visible(c, ("slip" + k).hashCode());
@@ -517,7 +518,7 @@ final class Scanner {
                 all.put(k, g.put("told", told));
                 expect(c, user, pool.battle.id, k, code, g.optInt("risk"));
             } else {
-                all.put(k, new JSONObject().put("gone", true).put("i", old.optString("i")).put("at", now).put("lostAt", now).put("back", back(pool, user, before))
+                all.put(k, new JSONObject().put("gone", true).put("mine", old.optDouble("mine", 0)).put("i", old.optString("i")).put("at", now).put("lostAt", now).put("back", back(pool, user, before))
                         .put("w", pool.whole).put("t", pool.battle.attacker + " vs " + pool.battle.defender).put("l", pool.battle.link()));
                 expect(c, user, pool.battle.id, k, null, 0);
             }

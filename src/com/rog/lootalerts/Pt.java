@@ -1343,5 +1343,14 @@ final class Pt {
         "predicted # for # of the hits", "previsto # para # dos hits",
         "predicted # for # of them", "previsto # para # deles",
         "Staff", "Staff",
+        "Total cost", "Custo total",
+        "Cost not known yet", "Custo ainda não conhecido",
+        "Cost # coins, spent", "Custou # moedas, gastas",
+        "Cost # coins, so +# if you keep it", "Custou # moedas, ou seja +# se o mantiveres",
+        "Cost # coins, so -# if you keep it", "Custou # moedas, ou seja -# se o mantiveres",
+        "Cost is the ammo and gear wear of your hits. A round prize carries its round's hits, and a battle prize the rest. When one battle gives you both, they share that round's cost", "O custo é a munição e o desgaste dos teus hits. Um prémio de ronda leva os hits dessa ronda, e um de batalha leva o resto. Quando uma batalha te dá os dois, dividem o custo dessa ronda",
+        "Cost is the ammo and gear wear of your hits", "O custo é a munição e o desgaste dos teus hits",
+        "A round prize carries its round's hits, and a battle prize the rest", "Um prémio de ronda leva os hits dessa ronda, e um de batalha leva o resto",
+        "When one battle gives you both, they share that round's cost", "Quando uma batalha te dá os dois, dividem o custo dessa ronda",
     };
 }
