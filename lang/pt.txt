@@ -1020,6 +1020,7 @@ Those who gain most from a session come first. Tap one to open them in the Train
 Those who gain most from a session come first. Click one to open them in the Trainer. The app cannot read employees from the game, so change their numbers after a training.|Primeiro os que mais ganham com uma sessão. Clica num para o abrires no Treinador. A app não consegue ler os empregados do jogo, por isso muda os números depois de um treino.
 # employee works in a factory the app does not know, or its prices are still loading.|# empregado trabalha numa fábrica que a app não conhece, ou os preços ainda estão a carregar.
 # employees work in a factory the app does not know, or its prices are still loading.|# empregados trabalham numa fábrica que a app não conhece, ou os preços ainda estão a carregar.
+The game no longer accepts your API key. Make a new one in the game and add it in Settings.|O jogo já não aceita a tua chave API. Cria uma nova no jogo e adiciona-a nas Definições.
 Their name|O nome dele
 Save as employee|Guardar empregado
 Remove employee|Tirar empregado

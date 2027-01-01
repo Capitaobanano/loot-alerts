@@ -884,6 +884,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (me != null) renderHolds(p, me);
         String problem = p.getString("badSnipes", "");
         if (!problem.isEmpty()) note(snipes, problem, RED);
+        if (Core.keyRefused && p.contains("apiKey")) note(holding, "The game no longer accepts your API key. Make a new one in the game and add it in Settings.", RED);
         if (me == null || !p.contains("snipes")) { if (problem.isEmpty()) note(snipes, "Prizes appear here as they load.", TEXT); return; }
         final long now = System.currentTimeMillis();
         int rarity = p.getInt("filterRarity", 2), within = p.getInt("filterCloses", 60), most = p.getInt("filterDamage", 0);
@@ -1128,7 +1129,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             java.util.Map<String, java.util.List<JSONObject>> prizes = new java.util.HashMap<String, java.util.List<JSONObject>>();
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject o = rows.getJSONObject(i);
-                if (!Core.open(o, holds)) continue;
+                if (!Core.open(o, holds) || o.optLong("d") > Scanner.reach(p, field, o.optString("l"))) continue;
                 if (!prizes.containsKey(o.optString("l"))) prizes.put(o.optString("l"), new java.util.ArrayList<JSONObject>());
                 prizes.get(o.optString("l")).add(o);
             }
@@ -1743,6 +1744,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void renderMissed(SharedPreferences p) {
         missedBox.removeAllViews();
         if (!p.contains("apiKey")) { note(missedBox, "This needs an API key, which you can add in Settings.", DIM); return; }
+        if (Core.keyRefused) note(missedBox, "The game no longer accepts your API key. Make a new one in the game and add it in Settings.", RED);
         renderHours(p);
         JSONObject all = Scanner.sales(p);
         final java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>(); // {code, bargains, profit a day}

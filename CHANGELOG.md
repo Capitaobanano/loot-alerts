@@ -1,5 +1,10 @@
 # Changes
 
+## 5.6.13 (1 January 2027)
+
+- Battles no longer shows prizes beyond your hit limit that an older version had saved.
+- The app now says on the first screen when the game stops accepting your API key.
+
 ## 5.6.12 (1 January 2027)
 
 Far fewer requests, so the app should rarely have to wait for the game's limit.
