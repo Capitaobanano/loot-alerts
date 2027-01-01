@@ -60,88 +60,11 @@ final class Core {
         String label() { return RARITY[rarity] + " " + itemName(code); }
     }
 
-    // ---- who the app is for: everyone except Portugal's enemies in the game ----
-    static final String PORTUGAL = "6813b6d446e731854c7ac7aa";
-    /** DR Congo and Brazil. Like Portugal's allies, they are only shut out if they are at war with Portugal themselves. */
-    static final List<String> FRIENDS = java.util.Arrays.asList("6873d0ea1758b40e712b5f28", "6813b6d546e731854c7ac82f");
-    /** An alliance counts as a rival once this many of its members are at war with Portugal. */
-    static final int RIVALS = 3;
-    /** How many of Portugal's latest battles are looked at, and how many of the hardest hitters against it in each. */
-    static final int LATEST = 10, HITTERS = 20;
-    /** The ids of enemy countries, or null while they are not known. Read from the game, see Scanner.foes. */
-    static volatile java.util.Set<String> enemies = null;
-    /** The ids of the players who dealt the most damage against Portugal lately, whatever their country. */
-    static volatile java.util.Set<String> hitters = new java.util.HashSet<String>();
-
-    /** Whether a player is shut out. Never true for a player of Portugal, or while something needed is unknown. */
-    static boolean foe(String id, String country) {
-        java.util.Set<String> bad = enemies;
-        return bad != null && !country.isEmpty() && !country.equals(PORTUGAL) && (bad.contains(country) || hitters.contains(id));
-    }
-
-    /** The countries at war with Portugal, and every member of an alliance that several of them share. */
-    static JSONArray foes(JSONArray lands) throws IOException {
-        JSONObject home = null;
-        for (int i = 0; i < lands.length(); i++) if (PORTUGAL.equals(lands.optJSONObject(i).optString("_id"))) home = lands.optJSONObject(i);
-        if (home == null || home.optJSONArray("warsWith") == null) throw new IOException("The list of countries is not complete");
-        java.util.Set<String> war = ids(home, "warsWith"), safe = ids(home, "allies"), out = new java.util.HashSet<String>();
-        safe.addAll(ids(home, "defensivePacts"));
-        safe.addAll(FRIENDS);
-        safe.add(PORTUGAL);
-        String ours = home.optString("allianceId");
-        Map<String, Integer> count = new HashMap<String, Integer>();
-        for (int i = 0; i < lands.length(); i++) {
-            JSONObject c = lands.optJSONObject(i);
-            String id = c.optString("_id"), group = c.optString("allianceId");
-            if (id.equals(PORTUGAL) || !war.contains(id) && !ids(c, "warsWith").contains(PORTUGAL)) continue;
-            out.add(id);
-            if (!group.isEmpty()) count.put(group, count.containsKey(group) ? count.get(group) + 1 : 1);
-        }
-        for (int i = 0; i < lands.length(); i++) {
-            JSONObject c = lands.optJSONObject(i);
-            String id = c.optString("_id"), group = c.optString("allianceId");
-            if (!group.isEmpty() && !group.equals(ours) && count.containsKey(group) && count.get(group) >= RIVALS && !safe.contains(id)) out.add(id);
-        }
-        JSONArray list = new JSONArray();
-        for (String id : out) list.put(id);
-        return list;
-    }
-    private static java.util.Set<String> ids(JSONObject c, String key) {
-        java.util.Set<String> out = new java.util.HashSet<String>();
-        JSONArray a = c.optJSONArray(key);
-        for (int i = 0; a != null && i < a.length(); i++) out.add(a.optString(i));
-        return out;
-    }
-
-    /** The hardest hitters against Portugal in its latest battles with enemies: {battle: [players]}. Battles in known are not read again. */
-    JSONObject hitters(java.util.Set<String> bad, JSONObject known) throws IOException, JSONException {
-        JSONObject out = new JSONObject();
-        JSONArray items = ((JSONObject) call("battle.getBattles", new JSONObject().put("isActive", false).put("countryId", PORTUGAL).put("limit", LATEST))).getJSONArray("items");
-        for (int i = 0; i < items.length(); i++) {
-            JSONObject b = items.getJSONObject(i);
-            String id = b.getString("_id"), by = b.getJSONObject("attacker").optString("country"), at = b.getJSONObject("defender").optString("country");
-            boolean ours = by.equals(PORTUGAL);
-            if (!ours && !at.equals(PORTUGAL) || !bad.contains(ours ? at : by)) continue; // friends also fight each other for practice
-            if (known.has(id)) { out.put(id, known.getJSONArray(id)); continue; }
-            JSONObject in = new JSONObject().put("battleId", id).put("side", ours ? "defender" : "attacker").put("type", "user").put("dataType", "damage").put("limit", HITTERS);
-            List<Entry> top = new ArrayList<Entry>();
-            addEntries((JSONObject) call("battleRanking.getRanking", in), top);
-            JSONArray who = new JSONArray();
-            for (Entry e : top) if (!e.user.isEmpty()) who.put(e.user);
-            out.put(id, who);
-        }
-        return out;
-    }
-
     /** A player's public combat stats, and what they mean in hits. */
     static final class Player {
         String unit = ""; // the id of the military unit
         String id, name, country = ""; // the country's id, empty if not read yet
         int level;
-        /** Known to be no enemy. */
-        boolean welcome() { return enemies != null && !country.isEmpty() && !foe(id, country); }
-        /** Known to be an enemy. Both are false while that is unknown. */
-        boolean refused() { return foe(id, country); }
         double attack, precision, crit, critDamage, armor, dodge, health, maxHealth, regen;
         double fought;  // all damage ever dealt: it only changes when the player fights
         double[][] bars = new double[BARS.length][]; // {now, most, refill an hour}, or null if unknown
@@ -2007,13 +1930,6 @@ final class Core {
         return out;
     }
 
-    /** Without the players who are shut out. */
-    static List<String[]> home(List<String[]> players) {
-        List<String[]> out = new ArrayList<String[]>();
-        for (String[] p : players) if (!foe(p[0], p[2])) out.add(p);
-        return out;
-    }
-
     private List<String[]> search(String text, String exact) throws IOException, JSONException {
         List<String[]> out = new ArrayList<String[]>();
         JSONObject d = (JSONObject) call("search.searchAnything", new JSONObject().put("searchText", text));
@@ -2200,7 +2116,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.14 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.15 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

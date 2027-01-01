@@ -65,7 +65,7 @@ let $next = 0;
 Scanner.schedule$2 = (c, at) => { Scanner.prefs$1(c).edit$0().putLong$2('next', at).apply$0(); clearTimeout($next); $next = setTimeout(() => Scanner.run$1(c).catch(e => console.error(e)), Math.max(1000, at - Date.now())); };
 Scanner.backup$1 = Scanner.planLoads$1 = () => { };
 Scanner.stop$1 = () => clearTimeout($next);
-const $load = c => { if (document.hidden && !$app._leaving) Worker.background$1(c).catch(e => console.error(e)); };
+const $load = c => { if (document.hidden) Worker.background$1(c).catch(e => console.error(e)); };
 Scanner.finishLater$1 = c => { setTimeout($load, 5000, c); };
 
 // ---- wording and the few parts that need a browser's own way ----
@@ -93,13 +93,6 @@ class WebApp extends MainActivity {
     // Loading follows the tab here, so the phone's Wi-Fi choice has no use.
     for (const p of this._pages[6].el.children) { const t = p.querySelector('.text'); if (t && t.textContent === Lang.tr$1('Load data while the app is closed').toUpperCase()) p.classList.add('gone'); }
   }
-  leave$0() {
-    if (this._leaving) return;
-    this._leaving = true; Worker.close$2(this, this); clearTimeout($next); $line.ask = async () => $J.fail('IOException', 'Stopped');
-    document.querySelectorAll('dialog').forEach(d => d.remove());
-    const e = document.createElement('p'); e.className = 'gone-wrong'; e.textContent = Lang.tr$1('Unknown error, contact Capitaobanano'); document.getElementById('app').replaceChildren(e);
-    window.close(); // works only where the browser allows it
-  }
   saveCopy$0() {
     if (Scanner.prefs$1(this).getString$2('userId', null) == null) { this.askName$1(null); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([this.copyText$0()], { type: 'application/json' })); a.download = MainActivity.copyName$0(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
@@ -115,9 +108,9 @@ let $app;
 const $start = () => {
   $app = new WebApp().$c$0();
   $app.onCreate$1(null);
-  const show = () => $app._leaving || (document.hidden ? $app.onPause$0() : $app.onResume$0());
+  const show = () => document.hidden ? $app.onPause$0() : $app.onResume$0();
   document.addEventListener('visibilitychange', show);
-  addEventListener('pagehide', () => { if ($app._drawn && !$app._leaving) $app.save$0(); });
+  addEventListener('pagehide', () => { if ($app._drawn) $app.save$0(); });
   if (!document.hidden) $app.onResume$0();
   if (Scanner.any$1($app)) Scanner.schedule$2($app, Date.now() + 5 * 60000);
   setInterval($load, 15 * 60000, $app);

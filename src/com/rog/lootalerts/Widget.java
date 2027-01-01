@@ -32,8 +32,7 @@ public class Widget extends AppWidgetProvider {
     static RemoteViews draw(Context c, long now) {
         SharedPreferences p = Scanner.prefs(c);
         Scanner.language(p);
-        Core.Player me = p.contains("outsider") ? null : Scanner.player(p);
-        if (me != null && me.refused()) me = null;
+        Core.Player me = Scanner.player(p);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         Core.Step s = me == null ? null : next(p, me, now);
         // A tap anywhere opens the battle in the game, or the game itself when no snipe pays. Only an app without a player opens itself.

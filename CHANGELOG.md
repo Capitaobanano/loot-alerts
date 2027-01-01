@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.15 (1 January 2027)
+
+- The app now works for players of every country. Devices that were shut out open again, and the lists of countries and players the app kept for this are deleted from the device.
+
 ## 5.6.14 (1 January 2027)
 
 - New in My employees: a button that opens the simulator, and "Paste employees". Copy the text of its Workforce page yourself, and the app fills in your list. It asks nothing of that site. The copy has no names, so the app recognises the people you saved by factory, traits and sessions, and new ones get a name you can change.

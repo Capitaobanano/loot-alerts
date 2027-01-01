@@ -33,4 +33,3 @@ dialog{margin:auto;width:min(460px,92vw);max-height:86vh;overflow:auto;backgroun
 dialog .edit:not(.cut){background:#06080c;border:1px solid #33425a;padding:12px 10px;font-size:15px}
 /* Numbers too wide for their column, in a wider font, reach into the free space on their left instead of being cut. */
 .text.one[style*="right"],.text.one[style*="right"]>span{overflow:visible}.text.one[style*="right"]>span{flex:none}
-.gone-wrong{padding:40vh 24px 0;text-align:center;font-size:18px}

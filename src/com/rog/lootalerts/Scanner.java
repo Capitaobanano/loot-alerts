@@ -199,7 +199,7 @@ final class Scanner {
         if (!json(p, "unit").optString("id").equals(me.unit) || now - p.getLong("unitAt", 0) > 180 * MIN) try {
             p.edit().putString("unit", Bonus.unit(me.unit, me.unit.isEmpty() ? null : core.unit(me.unit)).toString()).putLong("unitAt", now).apply();
         } catch (Exception e) { bad = e; }
-        if (!json(p, "ties").optString("c").equals(me.country) || now - p.getLong("tiesAt", 0) > FOES) try {
+        if (!json(p, "ties").optString("c").equals(me.country) || now - p.getLong("tiesAt", 0) > 12 * 60 * MIN) try {
             p.edit().putString("ties", Bonus.ties(core.lands(), me.country).toString()).putLong("tiesAt", now).apply();
         } catch (Exception e) { bad = e; }
         if (now - p.getLong("placesAt", 0) > 180 * MIN) try {
@@ -374,68 +374,6 @@ final class Scanner {
 
     /** Portuguese or English: what was chosen in Settings, or else the phone's own language. */
     static void language(SharedPreferences p) { Lang.pt = p.getInt("language", "pt".equals(java.util.Locale.getDefault().getLanguage()) ? 1 : 0) == 1; }
-
-    // ---- enemies of Portugal ----
-    private static volatile String landsRead = "", hittersRead = "";
-    /** Puts the saved lists where Core looks for them. */
-    static void foes(SharedPreferences p) {
-        String a = p.getString("foes", ""), b = p.getString("hitters", "");
-        if (!a.isEmpty() && !a.equals(landsRead)) {
-            java.util.Set<String> out = new java.util.HashSet<String>();
-            JSONArray list = list(p, "foes");
-            for (int i = 0; i < list.length(); i++) out.add(list.optString(i));
-            Core.enemies = out;
-            landsRead = a;
-        }
-        if (!b.equals(hittersRead)) {
-            java.util.Set<String> out = new java.util.HashSet<String>();
-            JSONObject all = json(p, "hitters");
-            Iterator<String> it = all.keys();
-            while (it.hasNext()) { JSONArray one = all.optJSONArray(it.next()); for (int i = 0; one != null && i < one.length(); i++) out.add(one.optString(i)); }
-            Core.hitters = out;
-            hittersRead = b;
-        }
-    }
-    static final long FOES = 12 * 60 * MIN;
-    /** Reads which countries are enemies now, twice a day: one request, which also gives the countries' names. */
-    static void readFoes(SharedPreferences p, Core core, long now, boolean always) throws Exception {
-        if (always || !p.contains("foes") || now - p.getLong("foesAt", 0) > FOES) try {
-            JSONArray lands = core.lands(), bad = Core.foes(lands);
-            p.edit().putString("foes", bad.toString()).putLong("foesAt", now)
-                    .putString("countries", new JSONObject(Core.names(lands)).toString()).putLong("countriesAt", now).apply();
-        } catch (Exception e) { if (always || !p.contains("foes")) throw e; } // the saved list still works
-        foes(p);
-    }
-    /** Reads who hit Portugal hardest lately, twice a day: one request, and one for each battle that is new. */
-    static void readHitters(SharedPreferences p, Core core, long now, boolean always) throws Exception {
-        if (Core.enemies != null && (always || now - p.getLong("hittersAt", 0) > FOES))
-            p.edit().putString("hitters", core.hitters(Core.enemies, json(p, "hitters")).toString()).putLong("hittersAt", now).apply();
-        foes(p);
-    }
-
-    // ---- players who are shut out ----
-    /** Notes, on this device only, that an enemy player was tried here. From then on the app does not open. */
-    static void outsider(Context c, String id, String name, String country) {
-        SharedPreferences p = prefs(c);
-        try {
-            JSONArray was = list(p, "outsider"), now = new JSONArray();
-            for (int i = Math.max(0, was.length() - 19); i < was.length(); i++) if (!id.equals(was.getJSONObject(i).optString("id"))) now.put(was.getJSONObject(i));
-            p.edit().putString("outsider", now.put(new JSONObject().put("id", id).put("name", name).put("country", country).put("at", System.currentTimeMillis())).toString()).apply();
-        } catch (org.json.JSONException ignored) { }
-    }
-    /** Whether none of the players noted by outsider() is an enemy by now. */
-    static boolean welcomeNow(Context c) {
-        try {
-            JSONArray a = list(prefs(c), "outsider");
-            Core core = new Core(Core.NET);
-            long now = System.currentTimeMillis();
-            boolean fresh = now - prefs(c).getLong("foesAt", 0) > 10 * MIN; // opening it again and again reads nothing twice
-            readFoes(prefs(c), core, now, fresh);
-            readHitters(prefs(c), core, now, fresh);
-            for (int i = 0; i < a.length(); i++) if (!core.player(a.getJSONObject(i).getString("id"), System.currentTimeMillis()).welcome()) return false;
-            return true;
-        } catch (Exception e) { return false; }
-    }
 
     /** Follows another player from now on. What was read for the last one goes. */
     static void become(SharedPreferences p, String id, String name) {
@@ -753,7 +691,6 @@ final class Scanner {
 
     private static void scanNow(Context c, Core core, List<Core.Battle> battles, long now) {
         SharedPreferences p = prefs(c);
-        if (p.contains("outsider")) return;
         String user = p.getString("userId", null);
         if (user == null) {
             p.edit().putString("status", "Enter your name in the game to start.").apply();
@@ -766,14 +703,9 @@ final class Scanner {
         // Set a fallback first, so one failed or interrupted check never stops the alerts.
         if (any(c)) schedule(c, now + 5 * MIN);
         try {
-            readFoes(p, core, now, false);
             Core.Player me = player(p);
-            if (me == null || !user.equals(me.id) || !me.welcome() || now - me.at > MIN) try { me = refreshPlayer(c, core, user, now); }
-            catch (Exception e) { if (me == null || !user.equals(me.id) || !me.welcome()) throw e; }
-            if (!me.welcome()) { // looked at again now and then, in case that changes
-                if (any(c)) schedule(c, now + 60 * MIN);
-                return;
-            }
+            if (me == null || !user.equals(me.id) || me.country.isEmpty() || now - me.at > MIN) try { me = refreshPlayer(c, core, user, now); }
+            catch (Exception e) { if (me == null || !user.equals(me.id)) throw e; }
             if (battles == null) { battles = core.battles(countries(c, core, now), now); saveBattles(p, battles, now); }
             Core.Own own = own(c, core, user);
             JSONObject alerted = json(p, "alerted"), looked = json(p, "looked"); // rounds that had their alert, and when the others were last read
@@ -844,7 +776,7 @@ final class Scanner {
         catch (org.json.JSONException e) { return new JSONArray(); }
     }
 
-    static Core.Player player(SharedPreferences p) { foes(p); return Core.Player.load(p.getString("player", "")); }
+    static Core.Player player(SharedPreferences p) { return Core.Player.load(p.getString("player", "")); }
 
     static Core.Player refreshPlayer(Context c, Core core, String id, long now) throws Exception {
         Core.Player me = core.player(id, now);

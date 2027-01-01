@@ -207,7 +207,6 @@ final class Pt {
         "Try another name", "Tentar outro nome",
         "Who are you in the game?", "Quem és tu no jogo?",
         "Not chosen yet", "Ainda não escolhido",
-        "Unknown error, contact Capitaobanano", "Erro desconhecido, contacta Capitaobanano",
         "Close", "Fechar",
         "# HP", "# VIDA",
         "#/# HP", "#/# VIDA",

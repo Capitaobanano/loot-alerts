@@ -245,7 +245,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         super.onCreate(b);
         final SharedPreferences p = Scanner.prefs(this);
         Scanner.language(p);
-        if (p.contains("outsider")) { again(); return; }
+        if (p.contains("foes") || p.contains("outsider")) p.edit().remove("outsider").remove("foes").remove("foesAt").remove("hitters").remove("hittersAt").apply(); // the app is open to everyone since 5.6.15
         begin();
     }
 
@@ -331,41 +331,6 @@ public class MainActivity extends Activity implements Worker.Screen {
         buildSettings(p);
         setContentView(root);
         drawn = 1;
-    }
-
-    // ---- players who are shut out ----
-    private boolean leaving;
-    /** Remembers on this device that an enemy player was tried, says that something went wrong, and closes the app. */
-    private void outsider(String id, String name, String country) {
-        if (leaving) return;
-        Scanner.outsider(this, id, name, country);
-        leave();
-    }
-    void leave() {
-        if (leaving) return;
-        leaving = true;
-        Worker.close(this, this);
-        clock.removeCallbacks(minute);
-        final Runnable end = new Runnable() { public void run() { finishAndRemoveTask(); } };
-        new Ask(this).setMessage("Unknown error, contact Capitaobanano")
-                .setPositiveButton("Close", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { end.run(); } }).setCancelable(false).show();
-        clock.postDelayed(end, 8000);
-    }
-    /** Opened after an enemy player was tried. It opens again only if none of them is an enemy by now. */
-    private void again() {
-        LinearLayout root = column();
-        root.setBackgroundColor(BACK);
-        setContentView(root);
-        new Thread(new Runnable() { public void run() {
-            final boolean fine = Scanner.welcomeNow(MainActivity.this);
-            runOnUiThread(new Runnable() { public void run() {
-                if (isFinishing() || isDestroyed()) return;
-                if (!fine) { leave(); return; }
-                Scanner.prefs(MainActivity.this).edit().remove("outsider").apply();
-                begin();
-                onResume();
-            } });
-        } }).start();
     }
 
     private void buildSnipes(final SharedPreferences p) {
@@ -696,7 +661,6 @@ public class MainActivity extends Activity implements Worker.Screen {
             java.util.List<String[]> got = null;
             try {
                 Core core = new Core(Core.NET);
-                Scanner.readFoes(Scanner.prefs(MainActivity.this), core, System.currentTimeMillis(), false);
                 got = core.findPlayers(name);
             } catch (Exception ignored) { }
             final java.util.List<String[]> found = got;
@@ -705,10 +669,8 @@ public class MainActivity extends Activity implements Worker.Screen {
                 render();
                 if (found == null) askName("Could not reach the game. Check your connection and try again.");
                 else if (found.size() == 1 && found.get(0)[1].equalsIgnoreCase(name)) use(found.get(0));
-                else {
-                    java.util.List<String[]> close = Core.home(found); // so nobody taps an enemy by mistake
-                    if (close.isEmpty()) askName("No player found called " + name + "."); else choose(close);
-                }
+                else if (found.isEmpty()) askName("No player found called " + name + ".");
+                else choose(found);
             } });
         } }).start();
     }
@@ -723,7 +685,6 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     private void use(String[] player) {
-        if (Core.foe(player[0], player[2])) { outsider(player[0], player[1], player[2]); return; }
         Scanner.become(Scanner.prefs(this), player[0], player[1]);
         render();
         reread(false);
@@ -748,8 +709,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         } });
     }
 
-    @Override protected void onPause() { super.onPause(); if (drawn == 0 || leaving) return; clock.removeCallbacks(minute); use(); since = 0; save(); Worker.close(this, this); }
-    @Override protected void onResume() { super.onResume(); if (drawn == 0 || leaving) return;
+    @Override protected void onPause() { super.onPause(); if (drawn == 0) return; clock.removeCallbacks(minute); use(); since = 0; save(); Worker.close(this, this); }
+    @Override protected void onResume() { super.onResume(); if (drawn == 0) return;
         clock.postDelayed(minute, 30000);
         since = System.currentTimeMillis();
         render();
@@ -827,11 +788,9 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     private void render() {
-        if (leaving || drawn == 0) return;
+        if (drawn == 0) return;
         drawn = System.currentTimeMillis();
         SharedPreferences p = Scanner.prefs(this);
-        Core.Player who = Scanner.player(p);
-        if (who != null && who.refused()) { outsider(who.id, who.name, who.country); return; }
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         battery.setVisibility(pm.isIgnoringBatteryOptimizations(getPackageName()) || p.getBoolean("batteryHidden", false) ? View.GONE : View.VISIBLE);
         for (Runnable r : choices) r.run();
