@@ -406,6 +406,15 @@ final class Core {
     }
 
     /** Cheapest prize of each rarity that beats what the player already holds, cheapest first. */
+    /** What an alert that is still on the screen should say: the prizes in reach, or else the better ones that no longer are. */
+    static List<Prize> stillOpen(List<Entry> round, List<Entry> whole, String userId, int minRarity, long max) {
+        for (long limit : new long[]{max, Long.MAX_VALUE}) {
+            List<Prize> out = prizes(round, userId, minRarity, limit, false);
+            if (whole != null) out.addAll(prizes(whole, userId, minRarity, limit, true));
+            if (!out.isEmpty()) return out;
+        }
+        return new ArrayList<Prize>();
+    }
     static List<Prize> prizes(List<Entry> ranking, String userId, int minRarity, long maxDamage, boolean wholeBattle) {
         double own = 0; int held = 0;
         for (Entry e : ranking) if (userId != null && userId.equals(e.user)) { own = e.value; held = rarity(e.code); }
@@ -597,7 +606,7 @@ final class Core {
         return null;
     }
 
-    /** Starting gear prices by rarity, in coins. The player can change them in Settings. */
+    /** Usual gear prices by rarity, in coins, for when no sale is known. */
     static final int[] GEAR_PRICE = {0, 0, 4, 14, 55, 135, 490};
 
     /** One thing a factory can make, with what it costs and earns. */
@@ -2069,7 +2078,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.3 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.4 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

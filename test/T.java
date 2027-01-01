@@ -22,6 +22,9 @@ static void copies()throws Exception{long N=1000000L*3600000,H=3600000;JSONArray
   JSONObject lg=new JSONObject("{\"week\":7,\"rivals\":[{\"name\":\"1994\"},{\"name\":\"Al\"}],\"ask\":[\"Bo\",\"Al\"]}");eq(Core.rivalNames(lg,7)+" "+Core.rivalNames(lg,8)+" "+Core.rivalNames(null,8),"[1994, Al, Bo] [] []","league names only for the same week");}
 static JSONObject rec(String type,String at,String who,String money,String rest)throws Exception{return new JSONObject("{\"_id\":\""+type+at+rest.hashCode()+"\",\"transactionType\":\""+type+"\",\"createdAt\":\"2026-12-31T"+at+":00.000Z\","+who+"\"money\":"+money+","+rest+"}");}
 static String piece(String id,String code,int state){return "\"item\":{\"_id\":\""+id+"\",\"code\":\""+code+"\",\"state\":"+state+",\"maxState\":100,\"skills\":{\"armor\":12}}";}
+static Core.Entry en(String u,double v,String c){Core.Entry e=new Core.Entry();e.user=u;e.value=v;e.code=c;return e;}
+static void alerts()throws Exception{List<Core.Entry> q=new ArrayList<>();q.add(en("a",9000,"sniper"));q.add(en("b",3000,"rifle"));q.add(en("ME",1000,null));q.add(en("c",500,null));
+ List<Core.Prize> z=Core.stillOpen(q,null,"ME",2,2500);eq(z.size()+" "+z.get(0).extra,"1 2001","an alert on the screen: the prize in reach");z=Core.stillOpen(q,null,"ME",2,100);eq(z.size()+" "+(z.get(0).extra==8001||z.get(0).extra==2001),"2 true","with a weaker build: what it would take now");q.get(2).value=9500;q.get(2).code="sniper";eq(Core.stillOpen(q,q,"ME",2,2500).size(),0,"nothing better left: the alert goes");}
 static String near(double d){return String.valueOf(Math.round(d*1000)/1000.0);}
 static JSONArray orders(double... v)throws Exception{JSONArray a=new JSONArray();for(int i=0;i<v.length;i+=2)a.put(new JSONObject().put("price",v[i]).put("quantity",v[i+1]));return a;}
 static Core.Book bk(JSONArray buy,JSONArray sell)throws Exception{Core.Book b=new Core.Book();b.code="scraps";b.moreBuy=Core.levels(buy,b.buy,true);b.moreSell=Core.levels(sell,b.sell,false);return Core.Book.load(new JSONObject(b.save().toString()));}
@@ -300,7 +303,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("Weekly league #1 x\n#3 1994 4.99k 75\n1994\n165\n#4 user_38JCEJ","me").toString(),"[1994, user_38JCEJ]","a name of digits counts beside its place");
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
- enemies();holding();tracker();selling();diary();books();
+ enemies();holding();tracker();selling();diary();books();alerts();
  eq(Core.exact(16.800000000000104)+" "+Core.exact(29.999)+" "+Core.exact(1.399999999999999)+" "+Core.exact(30)+" "+Core.exact(30.25)+" "+Core.exact(16.799999999999997)+" "+Core.most(130)+" "+Core.most(5.5),"16.8 29.99 1.4 30.0 30.25 16.8 130 5.5","bars keep their decimals and are never rounded up");
  copies();tongue();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");

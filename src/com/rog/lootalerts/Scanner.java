@@ -86,7 +86,7 @@ final class Scanner {
     static double worth(SharedPreferences p, String code) {
         double sold = salePrice(p, code);
         if (sold > 0) return sold;
-        int v = 0;
+        double v = 0;
         for (int k = Core.rarity(code); k >= 2 && v == 0; k--) v = gearPrice(p, k);
         return v;
     }
@@ -107,8 +107,17 @@ final class Scanner {
     /** Coins one hit costs now, in ammo and wear. */
     static double hitCost(SharedPreferences p, Core.Player me) { return Core.hitCost(json(p, "worn"), json(p, "goods"), me.dodge, worths(p)); }
 
-    /** Gear price the player set for a rarity, or the starting one. */
-    static int gearPrice(SharedPreferences p, int rarity) { return p.getInt("gear" + rarity, Core.GEAR_PRICE[rarity]); }
+    /** Gear price the player set for a rarity, or the market's. Older versions kept whole numbers. */
+    static double gearPrice(SharedPreferences p, int rarity) { return gearPriceSet(p, rarity) ? setPrice(p, rarity) : marketPrice(p, rarity); }
+    static boolean gearPriceSet(SharedPreferences p, int rarity) { return p.contains("gearPrice" + rarity) || p.getInt("gear" + rarity, 0) > 0; }
+    /** The price as it was typed. Saved as a float, so it is rounded back to the market's three decimals. */
+    static double setPrice(SharedPreferences p, int rarity) { return p.contains("gearPrice" + rarity) ? Math.round(p.getFloat("gearPrice" + rarity, 0) * 1000.0) / 1000.0 : p.getInt("gear" + rarity, 0); }
+    /** The average of what the pieces of a rarity last sold for, or without an API key a usual price, and never less than its scraps. */
+    static double marketPrice(SharedPreferences p, int rarity) {
+        double sum = 0; int n = 0;
+        for (String code : Core.pieces(rarity)) { double v = salePrice(p, code); if (v > 0) { sum += v; n++; } }
+        return n > 0 ? sum / n : Math.max(Core.GEAR_PRICE[rarity], Core.SCRAPS[rarity] * scrapNow(p));
+    }
 
     // ---- loading in the background ----
     static final int LOAD_OFF = 0, LOAD_WIFI = 1, LOAD_ANY = 2;
@@ -453,12 +462,13 @@ final class Scanner {
                         : before == held ? new JSONObject(old.toString()) : new JSONObject(); // not read far enough down
                 g.put("i", code).put("at", now).put("w", pool.whole).put("t", pool.battle.attacker + " vs " + pool.battle.defender).put("l", pool.battle.link());
                 boolean told = before == held && old.optBoolean("told") && g.optInt("risk") != Core.SAFE;
-                if (g.optInt("risk") == Core.DANGER && !told && held >= before && me != null && p.getBoolean("slip", true) && closes > now && !quiet(p, now)) {
+                boolean there = told && visible(c, ("slip" + k).hashCode());
+                if (g.optInt("risk") == Core.DANGER && (!told && held >= before && !quiet(p, now) || there) && me != null && p.getBoolean("slip", true) && closes > now) {
                     told = true;
-                    show(c, CHANNEL, ("slip" + k).hashCode(), "Your " + Core.RARITY[held] + " " + Core.itemName(code) + " is in danger",
+                    post(c, CHANNEL, ("slip" + k).hashCode(), "Your " + Core.RARITY[held] + " " + Core.itemName(code) + " is in danger",
                             "At this pace you lose it at about " + time(g.optLong("lost")) + ".",
                             pool.battle.attacker + " vs " + pool.battle.defender + (pool.whole ? ", whole battle" : ", this round") + ", closes " + time(closes) + " at the earliest\n"
-                            + safer(g, me) + "\n" + healthText(me, closes), pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN));
+                            + safer(g, me) + "\n" + healthText(me, closes), pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN), there);
                 }
                 all.put(k, g.put("told", told));
             } else all.remove(k);
@@ -687,8 +697,19 @@ final class Scanner {
             long max = (long) (p.getInt("hits", 5) * me.perHit());
             boolean quiet = quiet(p, now);
             int found = 0, failed = 0;
+            boolean changed = Math.abs(me.perHit() - p.getFloat("toldHit", 0)) > 1; // another build than in the alerts on the screen
             for (Core.Battle b : battles) {
                 if (!on(c)) break;
+                if (alerted.has(b.roundId) && visible(c, b.roundId.hashCode())) { // keeps its text right while it is there
+                    next = Math.min(next, now + Core.AGAIN);
+                    if ((changed || Core.lookAgain(looked.optLong(b.roundId), now)) && System.currentTimeMillis() - started < 30000) try {
+                        List<Core.Entry> round = core.ranking(b, false, user, minRarity, own), whole = b.battleMayEnd ? core.ranking(b, true, user, minRarity, own) : null;
+                        List<Core.Prize> now2 = Core.stillOpen(round, whole, user, minRarity, max);
+                        if (now2.isEmpty()) manager(c).cancel(b.roundId.hashCode()); // nothing better left to win there
+                        else notifyBattle(c, b, now2, me, true);
+                        looked.put(b.roundId, now);
+                    } catch (Exception e) { failed++; }
+                }
                 boolean due = b.closesAt - now <= lead;
                 List<Core.Prize> prizes = null;
                 boolean open = due && !quiet && !alerted.has(b.roundId), alert = open && Core.lookAgain(looked.optLong(b.roundId), now);
@@ -701,7 +722,7 @@ final class Scanner {
                     } catch (Exception e) { failed++; next = Math.min(next, now + 3 * MIN); }
                 } else if (alert) next = Math.min(next, now + 2 * MIN);
                 if (prizes != null) {
-                    if (!prizes.isEmpty()) { notifyBattle(c, b, prizes, me); found++; alerted.put(b.roundId, now); }
+                    if (!prizes.isEmpty()) { notifyBattle(c, b, prizes, me, false); found++; alerted.put(b.roundId, now); }
                     looked.put(b.roundId, now);
                 }
                 if (!due) next = Math.min(next, b.closesAt - lead);
@@ -710,7 +731,7 @@ final class Scanner {
             while (it.hasNext()) if (now - alerted.optLong(it.next()) > 24 * 60 * MIN) it.remove();
             it = looked.keys();
             while (it.hasNext()) if (now - looked.optLong(it.next()) > 60 * MIN) it.remove();
-            p.edit().putString("alerted", alerted.toString()).putString("looked", looked.toString()).apply();
+            p.edit().putFloat("toldHit", (float) me.perHit()).putString("alerted", alerted.toString()).putString("looked", looked.toString()).apply();
             // The other alerts do not stop each other when one cannot be read.
             if (p.getBoolean("slip", true)) try { next = Math.min(next, watch(c, core, battles, user, now, started + 45000)); }
             catch (Exception e) { failed++; next = Math.min(next, now + 3 * MIN); }
@@ -808,12 +829,12 @@ final class Scanner {
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
 
-    static void notifyBattle(Context c, Core.Battle b, List<Core.Prize> prizes, Core.Player me) {
+    static void notifyBattle(Context c, Core.Battle b, List<Core.Prize> prizes, Core.Player me, boolean quiet) {
         Core.Prize first = prizes.get(0);
         long mins = Math.max(1, (b.closesAt - System.currentTimeMillis()) / MIN);
-        show(c, CHANNEL, b.roundId.hashCode(), first.label() + ": " + me.needText(first.extra),
+        post(c, CHANNEL, b.roundId.hashCode(), first.label() + ": " + me.needText(first.extra),
                 b.attacker + " vs " + b.defender + ", closes in about " + mins + " min (" + time(b.closesAt) + ")",
-                describe(prizes, me) + "\n" + healthText(me, b.closesAt), b.link(), Math.max(MIN, b.closesAt - System.currentTimeMillis() + 10 * MIN));
+                describe(prizes, me) + "\n" + healthText(me, b.closesAt), b.link(), Math.max(MIN, b.closesAt - System.currentTimeMillis() + 10 * MIN), quiet);
     }
 
     static String healthText(Core.Player me, long closesAt) {
@@ -822,7 +843,17 @@ final class Scanner {
     }
 
     /** Tapping it opens the link, or the app if there is none. */
-    static void show(Context c, String channel, int id, String title, String text, String more, String link, long ttl) {
+    static void show(Context c, String channel, int id, String title, String text, String more, String link, long ttl) { post(c, channel, id, title, text, more, link, ttl, false); }
+
+    /** Whether an alert is still on the screen. */
+    static boolean visible(Context c, int id) {
+        try { for (android.service.notification.StatusBarNotification n : manager(c).getActiveNotifications()) if (n.getId() == id) return true; }
+        catch (RuntimeException ignored) { } // some phones refuse; the alert then just keeps its text
+        return false;
+    }
+
+    /** quiet: changes the text of an alert that is already there, without a sound. */
+    static void post(Context c, String channel, int id, String title, String text, String more, String link, long ttl, boolean quiet) {
         language(prefs(c));
         title = Lang.tr(title); text = Lang.tr(text); more = Lang.tr(more);
         channel(c);
@@ -831,7 +862,7 @@ final class Scanner {
         Notification.Builder n = builder(c, channel).setSmallIcon(R.drawable.ic_stat).setColor(0xFFF0B64B)
                 .setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text + "\n" + more))
-                .setContentIntent(pi).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER);
+                .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(quiet).setCategory(Notification.CATEGORY_REMINDER);
         try { Notification.Builder.class.getMethod("setTimeoutAfter", long.class).invoke(n, ttl); } catch (Exception ignored) { }
         manager(c).notify(id, n.build());
     }

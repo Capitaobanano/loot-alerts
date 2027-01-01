@@ -108,7 +108,7 @@ Key saved.|Chave guardada.
 No key saved. The app works without one.|Nenhuma chave guardada. A app funciona sem ela.
 The game refused your saved key. The app is working without it. Paste a new one or remove it.|O jogo recusou a tua chave guardada. A app está a funcionar sem ela. Cola uma nova ou remove-a.
 Gear prices, in coins|Preços do equipamento, em moedas
-Used to sort snipes by value when there is no real sale price. The simulator shows current prices in Battle, Chase.|Servem para ordenar os snipes por valor quando não há um preço de venda real. O simulador mostra os preços atuais em Battle, Chase.
+Used to sort snipes by value when a piece has no recent sale. Empty follows the market: with an API key, the average of the latest sales. Type a price to use your own.|Servem para ordenar os snipes por valor quando uma peça não tem vendas recentes. Vazio segue o mercado: com uma chave API, a média das últimas vendas. Escreve um preço para usares o teu.
 Unknown|Desconhecido
 * price|Preço: *
 Open the simulator|Abrir o simulador

@@ -42,6 +42,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private int current;
     private long drawn; private boolean waiting; // when the screen was last drawn, and whether a drawing is on its way
     private TextView status, strip, keyState, graphNote, loadState, playerName;
+    private final EditText[] gearPrices = new EditText[7];
     private TextView maxNote; // the hit limit in damage
     private EditText max, alertPrice, addStat, addCrit, rivals, leagueLevel, dealStat, dealCrit, dealAsk;
     private String pastedNote = "";
@@ -451,6 +452,11 @@ public class MainActivity extends Activity implements Worker.Screen {
         row(set, "How long before closing", spinner(leadNames, li, "lead", LEADS));
         max = field(p.getInt("hits", 5), "5", "Most hits I will spend", 3, null);
         row(set, "Most hits I will spend", max);
+        max.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+            public void onTextChanged(CharSequence s, int x, int y, int z) { }
+            public void afterTextChanged(android.text.Editable s) { if (maxNote != null) limit(p); }
+        });
         maxNote = text("", 12, DIM);
         set.addView(maxNote);
         row(set, "Lowest prize", spinner(new String[]{"Uncommon", "Rare", "Epic", "Legendary", "Mythic"}, p.getInt("rarity", 2) - 2, "rarity", new int[]{2, 3, 4, 5, 6}));
@@ -465,7 +471,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             }
             String link = "https://app.warera.io";
             try { link = new JSONArray(p.getString("list", "[]")).getJSONObject(0).getString("l"); } catch (org.json.JSONException ignored) { }
-            Scanner.show(c, Scanner.CHANNEL, 7, "Test alert", "Tap to open the battle that closes next", "Real alerts name the prize and the damage needed.", link, 10 * Scanner.MIN);
+            Scanner.show(c, Scanner.CHANNEL, 7, "Test alert", "Tap to open the battle that closes next", "Real alerts name the prize and the damage needed." + (Scanner.player(p) == null ? "" : "\n" + Scanner.player(p).spread()), link, 10 * Scanner.MIN);
         } });
         set.addView(test, below(8));
 
@@ -515,10 +521,23 @@ public class MainActivity extends Activity implements Worker.Screen {
         } });
 
         LinearLayout gear = panel(page, "Gear prices, in coins", GOLD);
-        note(gear, "Used to sort snipes by value when there is no real sale price. The simulator shows current prices in Battle, Chase.", DIM);
+        note(gear, "Used to sort snipes by value when a piece has no recent sale. Empty follows the market: with an API key, the average of the latest sales. Type a price to use your own.", DIM);
         for (int k = 2; k <= 6; k++) {
             final int rarity = k;
-            row(gear, Core.RARITY[k], field(Scanner.gearPrice(p, k), "Unknown", Core.RARITY[k] + " price", 6, new Number() { public void changed(int v) { p.edit().putInt("gear" + rarity, v).apply(); } }));
+            final EditText e = field(0, "Unknown", Core.RARITY[k] + " price", 9, null);
+            e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            if (Scanner.gearPriceSet(p, k)) e.setText(close(Scanner.setPrice(p, k)));
+            e.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                public void afterTextChanged(android.text.Editable s) { // empty: follow the market
+                    double v = typed(e);
+                    SharedPreferences.Editor to = p.edit().remove("gear" + rarity);
+                    if (v > 0) to.putFloat("gearPrice" + rarity, (float) v).apply(); else to.remove("gearPrice" + rarity).apply();
+                }
+            });
+            gearPrices[k] = e;
+            row(gear, Core.RARITY[k], e);
         }
         gear.addView(button("Open the simulator", new View.OnClickListener() { public void onClick(View v) {
             open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://sim.warera.app/battleintel")));
@@ -619,6 +638,13 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
     private View.OnClickListener opens(final String link) {
         return new View.OnClickListener() { public void onClick(View v) { open(new Intent(Intent.ACTION_VIEW, Uri.parse(link))); } };
+    }
+
+    /** What the hit limit means in damage, for the number typed and the player's build now. */
+    private void limit(SharedPreferences p) {
+        Core.Player me = Scanner.player(p);
+        int n = (int) typed(max);
+        maxNote.setText(me == null ? "" : "For you about " + Core.need(Math.round((n > 0 ? n : p.getInt("hits", 5)) * me.perHit())) + " damage. " + me.spread());
     }
 
     private void save() {
@@ -761,7 +787,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             part(s, Core.exact(me.healthAt(now)) + "/" + Core.most(me.maxHealth) + " HP", GREEN);
             part(s, n + (n == 1 ? " HIT" : " HITS"), GOLD);
             part(s, Core.brief(Math.round(me.damageAt(now))) + " DMG", RED);
-            maxNote.setText("For you about " + Core.need(Math.round(p.getInt("hits", 5) * me.perHit())) + " damage. " + me.spread());
+            limit(p);
             if (me.bars[1] != null) part(s, Core.exact(me.barAt(1, now)) + " EN", BLUE);
             strip.setText(s);
         }
@@ -1009,8 +1035,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             time.addView(in); time.addView(at);
             r.addView(time, new LinearLayout.LayoutParams(dp(CLOSES_W), -2));
             double sold = Scanner.salePrice(p, code);
-            int price = Scanner.gearPrice(p, k);
-            cell(number(sold > 0 ? String.format(java.util.Locale.ENGLISH, sold < 100 ? "%.1f" : "%.0f", sold) : price > 0 ? "~" + price : "?", 13, GOLD), r, COINS_W);
+            double price = Scanner.gearPrice(p, k);
+            cell(number(sold > 0 ? String.format(java.util.Locale.ENGLISH, "%.1f", sold) : price > 0 ? "~" + String.format(java.util.Locale.ENGLISH, "%.1f", price) : "?", 13, GOLD), r, COINS_W);
             r.setOnClickListener(opens(o.optString("l")));
             box.addView(r);
         }
@@ -2481,6 +2507,7 @@ public class MainActivity extends Activity implements Worker.Screen {
 
     // ---- Settings ----
     private void renderSettings(SharedPreferences p) {
+        for (int k = 2; k <= 6; k++) gearPrices[k].setHint(close(Scanner.marketPrice(p, k)));
         playerName.setText(p.getString("name", "Not chosen yet"));
         keyState.setText(!p.contains("apiKey") ? "No key saved. The app works without one."
                 : Core.keyRefused ? "The game refused your saved key. The app is working without it. Paste a new one or remove it." : "Key saved.");

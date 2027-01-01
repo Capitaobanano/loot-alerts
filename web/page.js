@@ -48,12 +48,15 @@ Core$Net.prototype.get$2 = function (url, slow) { return $line.ask(url, slow); }
 // ---- alerts ----
 const $can = () => typeof Notification === 'undefined' ? 'denied' : Notification.permission;
 Scanner.channel$1 = () => { };
-Scanner.show$8 = (c, channel, id, title, text, more, link, ttl) => {
+const $shown = new Map(); // alerts on the screen now
+Scanner.visible$2 = (c, id) => $shown.has(id);
+Scanner.post$9 = (c, channel, id, title, text, more, link, ttl, quiet) => {
   if ($can() !== 'granted') return;
   Scanner.language$1(Scanner.prefs$1(c)); title = Lang.tr$1(title); text = Lang.tr$1(text); more = Lang.tr$1(more);
-  let n; try { n = new Notification(title, { body: text + (more ? '\n' + more : ''), tag: 'loot' + id, icon: 'icon.png' }); } catch (e) { return; }
+  let n; try { n = new Notification(title, { body: text + (more ? '\n' + more : ''), tag: 'loot' + id, icon: 'icon.png', silent: quiet }); } catch (e) { return; }
+  $shown.set(id, n); n.onclose = () => { if ($shown.get(id) === n) $shown.delete(id); };
   n.onclick = () => { n.close(); if (link && /^https:\/\/app\.warera\.io(\/|$)/.test(link)) window.open(link, '_blank', 'noopener'); else window.focus(); };
-  setTimeout(() => n.close(), Math.min(ttl, 2147483647));
+  setTimeout(() => { n.close(); n.onclose(); }, Math.min(ttl, 2147483647));
 };
 const $ask = async () => { const r = typeof Notification === 'undefined' ? 'denied' : await Notification.requestPermission(); if (r !== 'granted') $tell('Your browser blocks alerts from this page. Allow notifications for it in the browser settings.'); $app.render$0(); return r === 'granted'; };
 

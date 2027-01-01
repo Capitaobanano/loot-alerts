@@ -1,5 +1,11 @@
 # Changes
 
+## 5.6.4 (1 January 2027)
+
+- Gear prices in Settings now have three decimals, as in the market. Left empty, they follow the market by themselves: the average of the latest sales with an API key, or a usual price without one. A price you type is used as it is.
+- A battle alert that is still on your screen now keeps its text right. About every 5 minutes, and at the next check after your build changes, it shows the damage and hits needed now, without another sound. It goes away when there is nothing better left to win there. The alert about a held prize in danger is kept right in the same way.
+- "Most hits I will spend" shows its damage as you type, for the build you have now.
+
 ## 5.6.3 (1 January 2027)
 
 - My accounts: cases you bought and opened now have their own line with their full gain or loss, apart from flips.
