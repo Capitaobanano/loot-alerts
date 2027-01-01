@@ -740,6 +740,8 @@ final class Pt {
         "# XP in this range, about # a day", "# XP neste período, cerca de # por dia",
         "# works in this range, about # a day", "# trabalhos neste período, cerca de # por dia",
         "Net worth counts money, factories, goods and gear, so spending on food or ammo and price changes move it too", "O património conta dinheiro, fábricas, bens e equipamento, por isso gastos em comida ou munição e mudanças de preço também o mexem",
+        "Running total", "Acumulado",
+        "The line adds everything up from the start of the range", "A linha soma tudo desde o início do período",
         "Tap the graph to read a value", "Toca no gráfico para leres um valor",
         "Click the graph to read a value", "Clica no gráfico para leres um valor",
         "Income graph", "Gráfico de ganhos",

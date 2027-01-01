@@ -1,5 +1,10 @@
 # Changes
 
+## 5.6.8 (1 January 2027)
+
+- The Growth graph has a new choice for Income, Damage, XP and Works: **Bars** shows each day or hour on its own, **Running total** draws a line that adds them up from the start of the range. Worth was already a line.
+- Lines now end at your last reading, and reading a value on a week's line also gives the time.
+
 ## 5.6.7 (1 January 2027)
 
 - Tapping the widget anywhere now opens the battle in the game. Before, only the prize did, and the health line and edges opened Loot Alerts. When no snipe pays, it opens the game.

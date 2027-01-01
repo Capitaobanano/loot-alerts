@@ -39,6 +39,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     private LinearLayout list, battery, snipes, goods, planBox, factories, crafting, tiles, gearList, cases, priceList, logBox, holding, leagueBox, leagueNote, trainBox, sellBox, diaryBox, flipBox, dealBox, floorBox, missedBox;
     private ScrollView scroll;
     private Chart chart;
+    private LinearLayout graphStyle;
     private int current;
     private long drawn; private boolean waiting; // when the screen was last drawn, and whether a drawing is on its way
     private TextView status, strip, keyState, graphNote, loadState, playerName;
@@ -409,6 +410,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         LinearLayout g = panel(pages[GROWTH], "Growth over time", GREEN);
         choose(g, null, new String[]{"Income", "Worth", "Damage", "XP", "Works"}, new int[]{0, 1, 2, 3, 4}, "graph", 0, GRAPH_COLOR, null);
         choose(g, null, new String[]{"24 h", "7 days", "30 days", "All"}, new int[]{1, 7, 30, 0}, "graphDays", 7, new int[]{TEXT}, null);
+        graphStyle = column();
+        choose(graphStyle, null, new String[]{"Bars", "Running total"}, new int[]{0, 1}, "graphLine", 0, new int[]{TEXT}, null);
+        g.addView(graphStyle);
         chart = new Chart(this);
         g.addView(chart, new LinearLayout.LayoutParams(-1, dp(210)));
         graphNote = text("", 13, DIM);
@@ -2216,7 +2220,8 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void renderGraph(SharedPreferences p, JSONArray h, long now) {
         int which = p.getInt("graph", 0), days = p.getInt("graphDays", 7), figure = GRAPH_OF[which];
         long first = h.length() == 0 ? now : h.optJSONArray(0).optLong(0);
-        boolean line = which == 1;
+        boolean total = which != 1 && p.getInt("graphLine", 0) == 1, line = which == 1 || total; // worth is a line already, and its bars are Income
+        graphStyle.setVisibility(which == 1 ? View.GONE : View.VISIBLE);
         if (h.length() < 2) {
             chart.setVisibility(View.GONE);
             graphNote.setText("The graph starts with your first reading today and fills in from here, because the game does not give past figures. It needs a second reading to draw anything.");
@@ -2225,11 +2230,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         chart.setVisibility(View.VISIBLE);
         long[] edges; // the borders between bars, or the moments along the line
         String format;
-        if (line) {
-            long from = days == 0 ? first : Math.max(first, now - days * Core.DAY);
-            edges = new long[61];
-            for (int i = 0; i <= 60; i++) edges[i] = from + (now - from) * i / 60;
-            format = now - from < 2 * Core.DAY ? "EEE HH:mm" : "d MMM";
+        if (which == 1) {
+            edges = new long[]{days == 0 ? first : now - days * Core.DAY};
+            format = "d MMM";
         } else if (days == 1) {
             edges = new long[13];
             for (int i = 0; i <= 12; i++) edges[i] = now - (12 - i) * 2 * Core.HOUR;
@@ -2248,12 +2251,18 @@ public class MainActivity extends Activity implements Worker.Screen {
             for (int i = n - 1; i >= 0; i--) { edges[i] = c.getTimeInMillis(); c.add(java.util.Calendar.DAY_OF_MONTH, -step); }
             format = "d MMM";
         }
+        if (line) { // from where the bars would start, to the last reading
+            long end = Math.min(now, h.optJSONArray(h.length() - 1).optLong(0)), from = Math.min(end, Math.max(first, edges[0]));
+            edges = new long[61];
+            for (int i = 0; i <= 60; i++) edges[i] = from + (end - from) * i / 60;
+            format = end - from < 2 * Core.DAY ? "EEE HH:mm" : end - from < 9 * Core.DAY ? "d MMM HH:mm" : "d MMM";
+        }
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat(format, Lang.locale());
         int n = line ? edges.length : edges.length - 1;
         double[] v = new double[n];
         String[] l = new String[n];
         for (int i = 0; i < n; i++) {
-            v[i] = line ? Core.figureAt(h, figure, edges[i]) : Core.change(h, figure, edges[i], edges[i + 1]);
+            v[i] = line ? Core.figureAt(h, figure, edges[i]) - (total ? Core.figureAt(h, figure, edges[0]) : 0) : Core.change(h, figure, edges[i], edges[i + 1]);
             l[i] = f.format(new java.util.Date(edges[i]));
         }
         chart.show(v, l, !line, GRAPH_COLOR[which]);
@@ -2262,6 +2271,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         String unit = new String[]{" coins", " coins", " damage", " XP", " works"}[which];
         String s = Double.isNaN(all) ? "No readings in this range yet." : (all > 0 ? "+" : "") + Chart.number(all) + unit + " in this range" + (span >= 1 ? ", about " + Chart.number(all / span) + " a day" : "") + ".";
         if (which <= 1) s += " Net worth counts money, factories, goods and gear, so spending on food or ammo and price changes move it too.";
+        if (total) s += " The line adds everything up from the start of the range.";
         graphNote.setText(s + " Tap the graph to read a value.");
         chart.setContentDescription(Lang.tr(new String[]{"Income", "Net worth", "Damage", "XP", "Works"}[which] + " graph. " + s));
     }
