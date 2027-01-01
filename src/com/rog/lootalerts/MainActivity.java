@@ -26,10 +26,10 @@ public class MainActivity extends Activity implements Worker.Screen {
     static final int[] RARITY_COLOR = {0, DIM, 0xFF4CC38A, BLUE, PURPLE, GOLD, RED};
     static final String[] SHORT = {"", "Com", "Unc", "Rare", "Epic", "Leg", "Mythic"};
     static final int[] CLOSES = {0, 5, 15, 30, 60};
-    static final String[] TABS = {"Snipes", "Battles", "League", "Gear", "Growth", "Eco", "Set"};
-    static final int[] TAB_COLOR = {GOLD, RED, BLUE, PURPLE, GREEN, GOLD, BLUE};
-    static final int SNIPES = 0, BATTLES = 1, LEAGUE = 2, GEAR = 3, GROWTH = 4, ECONOMY = 5, SETTINGS = 6;
-    private static final float[] TAB_WIDTH = {49, 55, 51, 42, 55, 40, 40};
+    static final String[] TABS = {"Snipes", "Battles", "League", "Gear", "Growth", "Eco", "Staff", "Set"};
+    static final int[] TAB_COLOR = {GOLD, RED, BLUE, PURPLE, GREEN, GOLD, PURPLE, BLUE};
+    static final int SNIPES = 0, BATTLES = 1, LEAGUE = 2, GEAR = 3, GROWTH = 4, ECONOMY = 5, STAFF = 6, SETTINGS = 7;
+    private static final float[] TAB_WIDTH = {46, 61, 47, 40, 52, 33, 41, 33};
     private final android.os.Handler clock = new android.os.Handler();
     private final Runnable minute = new Runnable() { public void run() { use(); render(); clock.postDelayed(this, 30000); } };
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
@@ -773,7 +773,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     /** The simple view leaves out the tabs for planning and trading. */
-    private boolean hidden(int n) { return (n == LEAGUE || n == GEAR || n == ECONOMY) && Scanner.prefs(this).getInt("simple", 0) == 1; }
+    private boolean hidden(int n) { return (n == LEAGUE || n == GEAR || n == ECONOMY || n == STAFF) && Scanner.prefs(this).getInt("simple", 0) == 1; }
     private void tab(int n) {
         if (hidden(n)) n = SNIPES;
         boolean moved = current != n;
@@ -799,7 +799,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         else if (current == LEAGUE) renderLeague(p);
         else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
-        else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderStaff(p); renderTrainer(p); renderPriceAlerts(p); renderGoods(p); }
+        else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderPriceAlerts(p); renderGoods(p); }
+        else if (current == STAFF) { renderStaff(p); renderTrainer(p); }
         else renderSettings(p);
     }
 
@@ -2431,7 +2432,7 @@ public class MainActivity extends Activity implements Worker.Screen {
                 float v = 0;
                 try { v = Float.parseFloat(s.toString().trim().replace(',', '.')); } catch (NumberFormatException ignored) { }
                 p.edit().putFloat(key, v).apply();
-                if (current == ECONOMY) renderTrainer(p);
+                if (current == STAFF) renderTrainer(p);
             }
         });
         return e;
@@ -2508,7 +2509,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (where.containsKey(e.optString("f"))) d.putInt("trFactory", where.get(e.optString("f")));
         d.apply();
         picked.clear();
-        draw(); tab(ECONOMY); // the number boxes are filled when they are made
+        draw(); tab(STAFF); // the number boxes are filled when they are made
         render();
         scroll.post(new Runnable() { public void run() { scroll.smoothScrollTo(0, trainPanel.getTop()); } });
     }
@@ -2597,14 +2598,14 @@ public class MainActivity extends Activity implements Worker.Screen {
 
     private void buildTrainer(final SharedPreferences p) {
         staffBox = column();
-        LinearLayout people = panel(pages[ECONOMY], "My employees", GREEN), two = across();
+        LinearLayout people = panel(pages[STAFF], "My employees", GREEN), two = across();
         two.addView(button("Open the simulator", opens("https://sim.warera.app/economy/workforce")), share(1));
         LinearLayout.LayoutParams beside = share(1); beside.leftMargin = dp(8);
         two.addView(button("Paste employees", new View.OnClickListener() { public void onClick(View v) { pasteStaff(); } }), beside);
         people.addView(two, below(6));
         note(people, "Load your name there and open Economy, Workforce. Select all the text, copy it, and tap Paste employees here.", DIM);
         people.addView(staffBox);
-        LinearLayout box = panel(pages[ECONOMY], "Trainer", PURPLE);
+        LinearLayout box = panel(pages[STAFF], "Trainer", PURPLE);
         trainPanel = box;
         note(box, "Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.", DIM);
         four(box, p, new String[]{"Production", "Bonus %", "Pay x", "Happy"}, new String[]{"trProd", "trBonus", "trPay", "trHappy"}, new float[]{4, 0, 1, 50});

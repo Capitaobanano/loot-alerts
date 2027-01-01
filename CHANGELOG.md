@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.18 (1 January 2027)
+
+- New tab, **Staff**: My employees and the Trainer moved there from Economy. Tap an employee to open them in the Trainer below.
+
 ## 5.6.17 (1 January 2027)
 
 - New: **Check now** under each snipe, plan step and prize you hold. It reads only that battle again, with your health, in about 5 requests.

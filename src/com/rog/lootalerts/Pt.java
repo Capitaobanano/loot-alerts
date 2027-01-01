@@ -1342,5 +1342,6 @@ final class Pt {
         "predicted #", "previsto #",
         "predicted # for # of the hits", "previsto # para # dos hits",
         "predicted # for # of them", "previsto # para # deles",
+        "Staff", "Staff",
     };
 }
