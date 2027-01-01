@@ -407,6 +407,10 @@ public class MainActivity extends Activity implements Worker.Screen {
             Widget.update(MainActivity.this);
         } });
 
+        LinearLayout open = panel(page, "Update while the app is open", GREEN);
+        choose(open, null, new String[]{"5m", "15m", "1h", "Never"}, new int[]{5, 15, 60, 0}, "pace", Worker.usual, new int[]{GREEN}, new Runnable() { public void run() { Worker.paced(); } });
+        note(open, "How often battles and prizes are read by themselves. Coming back to the app before that reads only your health. Press Refresh before you snipe, because prizes move. Alerts keep their own checks.", DIM);
+
         LinearLayout load = panel(page, "Load data while the app is closed", GREEN);
         choose(load, null, new String[]{"Off", "Wi-Fi only", "Wi-Fi and data"}, new int[]{Scanner.LOAD_OFF, Scanner.LOAD_WIFI, Scanner.LOAD_ANY}, "load", Scanner.LOAD_WIFI,
                 new int[]{GREEN}, new Runnable() { public void run() { Scanner.planLoads(MainActivity.this); } });
@@ -886,7 +890,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (unread > 0) note(snipes, unread + (unread == 1 ? " prize list is" : " prize lists are") + " not read yet" + ".", GOLD);
         section(p, "Within your health", GREEN, "No prize within " + Scanner.few(p) + " hits fits your health and filters right now.", reach, me, now, reads, holds);
         section(p, "Needs more health or food", GOLD, null, far, me, now, reads, holds);
-        note(snipes, "Only prizes within " + Scanner.few(p) + " hits are read and shown. Change that under Most hits I will spend in Settings. Lists closing within an hour are read every 5 minutes, later ones every hour.", DIM);
+        note(snipes, "Only prizes within " + Scanner.few(p) + " hits are read and shown. Change that under Most hits I will spend in Settings. How often they are read is also there.", DIM);
         note(snipes, "Hits count your damage bonus for the side named with it, such as your unit, alliance and orders. One hit can still be about 10% more or less. Prices with ~ come from Settings. The others are recent sales in the game.", DIM);
     }
 

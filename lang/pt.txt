@@ -995,7 +995,7 @@ My country and allies|O meu país e aliados
 World|Mundo
 No open battle has your country or an ally in it right now.|Agora nenhuma batalha aberta tem o teu país ou um aliado.
 No prize within # hits fits your health and filters right now.|Agora nenhum prémio até # hits cabe na tua vida e nos teus filtros.
-Only prizes within # hits are read and shown. Change that under Most hits I will spend in Settings. Lists closing within an hour are read every 5 minutes, later ones every hour.|Só se leem e mostram prémios até # hits. Muda isso em Máximo de hits que gasto, nas Definições. As listas que fecham dentro de uma hora leem-se a cada 5 minutos, as outras a cada hora.
+Only prizes within # hits are read and shown. Change that under Most hits I will spend in Settings. How often they are read is also there.|Só se leem e mostram prémios até # hits. Muda isso em Máximo de hits que gasto, nas Definições. A frequência das leituras também está lá.
 Best hours to trade|Melhores horas para negociar
 Sales are read once an hour from now on. The hours fill in while the app is open or loads in the background.|A partir de agora as vendas leem-se uma vez por hora. As horas preenchem-se enquanto a app está aberta ou carrega em segundo plano.
 Missed bargains an hour, by your time of day. Tap a bar to read it.|Pechinchas perdidas por hora, na tua hora local. Toca numa barra para a leres.
@@ -1075,3 +1075,6 @@ Could not read that text|Não deu para ler esse texto
 Your factories and prices are still loading. Try again in a moment|As tuas fábricas e preços ainda estão a carregar. Tenta de novo daqui a pouco
 The browser did not allow reading what you copied. Allow it for this site and try again.|O browser não deixou ler o que copiaste. Permite-o para este site e tenta de novo.
 New at * #|Novo em * #
+Update while the app is open|Atualizar com a app aberta
+How often battles and prizes are read by themselves. Coming back to the app before that reads only your health. Press Refresh before you snipe, because prizes move. Alerts keep their own checks.|De quanto em quanto tempo as batalhas e os prémios são lidos sozinhos. Voltar à app antes disso lê só a tua vida. Carrega em Atualizar antes de atacar, porque os prémios mudam. Os alertas têm as suas próprias verificações.
+Never|Nunca

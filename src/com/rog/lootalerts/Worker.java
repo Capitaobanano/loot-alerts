@@ -22,10 +22,18 @@ final class Worker {
 
     private static final Object ROUND = new Object(), BELL = new Object();
     private static final long EVERY = Core.AGAIN, LONGEST = 8 * Scanner.MIN, GLANCE = 20000;
-    /** When a round last finished, or 0 if it was cut short. Coming back to the app within EVERY starts no new one. */
+    /** When a round last finished, or 0 if it was cut short. Coming back to the app before the next one is due starts none. */
     private static volatile long done;
     private static volatile boolean cut, back;
-    private static long restLeft() { return Math.max(0, Math.min(EVERY, done + EVERY - System.currentTimeMillis())); }
+    private static long restLeft(long every) { return Math.max(0, Math.min(every, done + every - System.currentTimeMillis())); }
+    /** Minutes between rounds on the screen unless chosen in Settings. The web version, left open for hours, sets a longer time. */
+    static int usual = 5;
+    /** Time between rounds while the app is on the screen, as chosen in Settings. "Never" is a month. */
+    static long pace(Context c) { int m = Scanner.prefs(c).getInt("pace", usual); return m <= 0 ? 30 * Core.DAY : m * Scanner.MIN; }
+    /** Time until the next round on the screen. */
+    static long wait(Context c) { return restLeft(pace(c)); }
+    /** The time between rounds was changed. */
+    static void paced() { synchronized (BELL) { BELL.notifyAll(); } }
     private static volatile Screen screen;
     private static volatile boolean again, strict, stop;
     private static Thread front;
@@ -67,11 +75,11 @@ final class Worker {
             boolean look = false, rest = false;
             synchronized (BELL) {
                 if (!inFront()) { front = null; return; }
-                if (again || restLeft() == 0) again = false;
+                if (again || wait(c) == 0) again = false;
                 else if (back) look = true;
                 else {
                     rest = true;
-                    try { BELL.wait(restLeft() + 1); } catch (InterruptedException e) { front = null; return; }
+                    try { BELL.wait(Math.min(wait(c), Core.HOUR) + 1); } catch (InterruptedException e) { front = null; return; }
                 }
                 back = false;
             }
@@ -96,7 +104,7 @@ final class Worker {
             tell();
             if (me.fought == before) return false;
             p.edit().remove("wornAt").apply(); // their gear wore down too
-            return true;
+            return pace(c) <= EVERY; // with a longer time chosen, the battles wait for it or for Refresh
         } catch (Exception e) { return false; } // the next round reads it anyway
     }
 
@@ -104,7 +112,7 @@ final class Worker {
     static void background(Context c) {
         stop = false;
         synchronized (ROUND) {
-            if (stop || inFront() || Scanner.loading(Scanner.prefs(c)) == Scanner.LOAD_OFF || restLeft() > 0) return;
+            if (stop || inFront() || Scanner.loading(Scanner.prefs(c)) == Scanner.LOAD_OFF || restLeft(EVERY) > 0) return;
             again = false;
             round(c);
         }

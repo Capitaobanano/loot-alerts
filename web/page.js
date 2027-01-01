@@ -65,7 +65,7 @@ let $next = 0;
 Scanner.schedule$2 = (c, at) => { Scanner.prefs$1(c).edit$0().putLong$2('next', at).apply$0(); clearTimeout($next); $next = setTimeout(() => Scanner.run$1(c).catch(e => console.error(e)), Math.max(1000, at - Date.now())); };
 Scanner.backup$1 = Scanner.planLoads$1 = () => { };
 Scanner.stop$1 = () => clearTimeout($next);
-const $load = c => { if (document.hidden) Worker.background$1(c).catch(e => console.error(e)); };
+const $load = c => { if (document.hidden && Worker.wait$1(c) <= 0) Worker.background$1(c).catch(e => console.error(e)); };
 Scanner.finishLater$1 = c => { setTimeout($load, 5000, c); };
 
 // ---- wording and the few parts that need a browser's own way ----
@@ -106,9 +106,12 @@ class WebApp extends MainActivity {
 }
 let $app;
 const $start = () => {
+  Worker._usual = 60; // a tab stays open for hours
+  // A browser may drop a tab in the background to save memory, and load the page again when it is shown. That is no new start.
+  try { if (document.wasDiscarded) Worker._done = Math.min(Date.now(), Number(sessionStorage.getItem('loot-alerts-done')) || 0); } catch (e) { }
   $app = new WebApp().$c$0();
   $app.onCreate$1(null);
-  const show = () => document.hidden ? $app.onPause$0() : $app.onResume$0();
+  const show = () => { if (document.hidden) { try { sessionStorage.setItem('loot-alerts-done', String(Worker._done)); } catch (e) { } $app.onPause$0(); } else $app.onResume$0(); };
   document.addEventListener('visibilitychange', show);
   addEventListener('pagehide', () => { if ($app._drawn) $app.save$0(); });
   if (!document.hidden) $app.onResume$0();

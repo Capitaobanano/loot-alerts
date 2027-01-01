@@ -1,5 +1,10 @@
 # Changes
 
+## 5.6.16 (1 January 2027)
+
+- New in Settings: "Update while the app is open", every 5 minutes, 15 minutes, an hour, or never, so only when you press Refresh. The web version now starts at an hour, the phone app stays at 5 minutes.
+- Fixed in the web version: coming back to the tab no longer starts a new update, not after a fight and not when the browser had put the tab to sleep. Only your health is read.
+
 ## 5.6.15 (1 January 2027)
 
 - The app now works for players of every country. Devices that were shut out open again, and the lists of countries and players the app kept for this are deleted from the device.
