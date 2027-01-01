@@ -152,6 +152,8 @@ final class Core {
         long fullAt(int i) { return fillsAt(bars[i][0], bars[i][1], bars[i][2], at); }
         int hitsAt(long t) { return (int) Math.floor(healthAt(t) / healthPerHit()); }
         int hitsFor(long damage) { return (int) Math.max(1, Math.ceil(damage / Math.max(1, perHit()))); }
+        /** When there is health for so many hits in all, counting the refill. Now or earlier if there already is. */
+        long readyAt(int hits) { return fillsAt(health, hits * healthPerHit(), regen, at); }
         /** Damage left with the health at a time, at the average hit. */
         double damageAt(long t) { return hitsAt(t) * perHit(); }
         /** Damage first, because it is exact, then what it means in average hits. */
@@ -535,7 +537,24 @@ final class Core {
     /** The prize the player holds in the list a saved prize comes from, or "". The holds are read more often than the lists. */
     static String heldBeside(JSONObject row, JSONObject holds) {
         JSONObject h = holds.optJSONObject(row.optString("k"));
-        return h == null ? "" : h.optString("i");
+        return h == null || h.optBoolean("gone") ? "" : h.optString("i");
+    }
+    /** The saved prizes, with those the player has lost and could win back where the list itself was not read again since. */
+    static JSONArray withLost(JSONArray rows, JSONObject holds, JSONArray pools) throws JSONException {
+        JSONArray out = new JSONArray();
+        java.util.Set<String> there = new java.util.HashSet<String>();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject o = rows.getJSONObject(i);
+            out.put(o);
+            if (o.optLong("d") > 0) there.add(o.optString("k") + rarity(o.optString("i")));
+        }
+        for (int i = 0; i < pools.length(); i++) {
+            String k = pools.getJSONObject(i).optString("k");
+            JSONObject h = holds.optJSONObject(k);
+            if (h == null || !h.optBoolean("gone") || h.optLong("back") <= 0 || there.contains(k + rarity(h.optString("i")))) continue;
+            out.put(new JSONObject().put("k", k).put("i", h.optString("i")).put("d", h.optLong("back")).put("w", h.optBoolean("w")).put("c", pools.getJSONObject(i).optLong("c")).put("t", h.optString("t")).put("l", h.optString("l")));
+        }
+        return out;
     }
     /** Whether a saved prize is still worth suggesting: not held, and rarer than what the player holds in the same list. */
     static boolean open(JSONObject row, JSONObject holds) { return row.optLong("d") > 0 && rarity(row.optString("i")) > rarity(heldBeside(row, holds)); }
@@ -893,7 +912,61 @@ final class Core {
         o.put("cost", (before == null ? 0 : before.optDouble("cost", 0)) + more * eachHit);
         o.put("hp", (before == null ? 0 : before.optDouble("hp", 0)) + more * healthPerHit);
         o.put("at", before == null || more > 0 ? now : before.optLong("at", now)).put("t", before == null ? "" : before.optString("t")).put("read", now);
+        for (String k : PREDICTED) if (before != null && before.has(k)) o.put(k, before.get(k));
         return o;
+    }
+
+    // ---- what the app predicted, beside what happened ----
+    /** In a battle of the log: hits that had a prediction, the damage predicted and dealt with them, and {list: {i, r: how safe}} as last shown. */
+    static final String[] PREDICTED = {"ph", "pd", "pa", "pr"};
+    /** Notes what the hits since the last reading should have done. */
+    static void predict(JSONObject o, JSONObject before, double perHit) throws JSONException {
+        int more = o.optInt("hits") - (before == null ? 0 : before.optInt("hits"));
+        double dealt = o.optDouble("dmg", 0) - (before == null ? 0 : before.optDouble("dmg", 0));
+        if (more <= 0 || dealt <= 0 || !(perHit > 0)) return;
+        o.put("ph", o.optInt("ph") + more).put("pd", o.optDouble("pd", 0) + more * perHit).put("pa", o.optDouble("pa", 0) + dealt);
+    }
+    static final class Record { int hits; double said, did; int[] shown = new int[4], came = new int[4]; }
+    /** Prizes count only once their battle is over and its loot is read. A rarer one than shown counts as come. */
+    static Record record(JSONObject fights, long from) {
+        Record r = new Record();
+        java.util.Iterator<String> it = fights.keys();
+        while (it.hasNext()) {
+            JSONObject o = fights.optJSONObject(it.next());
+            if (o == null || o.optLong("at") < from) continue;
+            r.hits += o.optInt("ph"); r.said += o.optDouble("pd", 0); r.did += o.optDouble("pa", 0);
+            JSONObject all = o.optJSONObject("pr");
+            if (all == null || !o.optBoolean("done")) continue;
+            List<String> round = new ArrayList<String>(), whole = new ArrayList<String>();
+            JSONArray loot = o.optJSONArray("loot");
+            for (int i = 0; loot != null && i < loot.length(); i++) (loot.optJSONObject(i).optBoolean("w") ? whole : round).add(loot.optJSONObject(i).optString("i"));
+            List<String> keys = new ArrayList<String>();
+            java.util.Iterator<String> k = all.keys();
+            while (k.hasNext()) keys.add(k.next());
+            for (int pass = 0; pass < 2; pass++) for (java.util.Iterator<String> one = keys.iterator(); one.hasNext();) { // the same piece first, then a rarer one
+                String key = one.next();
+                JSONObject q = all.optJSONObject(key);
+                int risk = Math.max(0, Math.min(3, q.optInt("r"))), at = -1;
+                List<String> got = key.startsWith("b") ? whole : round;
+                for (int i = 0; i < got.size() && at < 0; i++) if (pass == 0 ? got.get(i).equals(q.optString("i")) : rarity(got.get(i)) >= rarity(q.optString("i"))) at = i;
+                if (pass == 0) r.shown[risk]++;
+                if (at >= 0) { got.remove(at); r.came[risk]++; one.remove(); }
+            }
+        }
+        return r;
+    }
+
+    /** What the battles of each stretch of time left, after ammo and wear. edges are the borders between them. */
+    static double[] profits(JSONObject fights, long[] edges, Priced worth, double case1, double case2) throws JSONException {
+        double[] out = new double[edges.length - 1];
+        java.util.Iterator<String> it = fights.keys();
+        while (it.hasNext()) {
+            JSONObject o = fights.optJSONObject(it.next());
+            long at = o == null ? 0 : o.optLong("at");
+            for (int i = 0; i < out.length; i++) if (at >= edges[i] && (at < edges[i + 1] || i == out.length - 1))
+                { out[i] += log(new JSONObject().put("x", o), 0, worth, case1, case2).net(); break; }
+        }
+        return out;
     }
 
     /** Prices one piece, stats included. */
@@ -1987,11 +2060,19 @@ final class Core {
             JSONObject o = more.optJSONObject(id), mine = here.optJSONObject(id);
             if (o == null || !id.matches("[0-9a-f]{24}") || o.optLong("at") <= 0 || mine != null && mine.optLong("read") >= o.optLong("read")) continue;
             JSONObject f = new JSONObject().put("t", o.optString("t").length() > 90 ? "" : o.optString("t")).put("done", o.optBoolean("done"));
-            for (String k : new String[]{"hits", "c1", "c2"}) f.put(k, Math.max(0, o.optInt(k)));
-            for (String k : new String[]{"dmg", "money", "cost", "hp"}) { double v = o.optDouble(k, 0); f.put(k, v >= 0 && v < 1e15 ? v : 0); }
+            for (String k : new String[]{"hits", "c1", "c2", "ph"}) f.put(k, Math.max(0, o.optInt(k)));
+            for (String k : new String[]{"dmg", "money", "cost", "hp", "pd", "pa"}) { double v = o.optDouble(k, 0); f.put(k, v >= 0 && v < 1e15 ? v : 0); }
             for (String k : new String[]{"at", "read", "ended"}) if (o.optLong(k) > 0) f.put(k, o.optLong(k));
             JSONArray loot = new JSONArray(), was = o.optJSONArray("loot");
             for (int i = 0; was != null && i < was.length(); i++) { JSONObject g = goodPiece(was.optJSONObject(i), "id"); if (g != null) loot.put(g); }
+            JSONObject said = o.optJSONObject("pr"), good = new JSONObject();
+            java.util.Iterator<String> key = said == null ? good.keys() : said.keys();
+            while (key.hasNext() && good.length() < 60) {
+                String k = key.next();
+                JSONObject q = said.optJSONObject(k);
+                if (q != null && k.matches("[br][0-9a-f]{24}") && isGear(q.optString("i"))) good.put(k, new JSONObject().put("i", q.optString("i")).put("r", Math.max(0, Math.min(3, q.optInt("r")))));
+            }
+            if (good.length() > 0) f.put("pr", good);
             here.put(id, f.put("loot", loot));
         }
         List<long[]> ages = new ArrayList<long[]>();
@@ -2116,7 +2197,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.16 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.17 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

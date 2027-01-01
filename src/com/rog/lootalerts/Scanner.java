@@ -278,6 +278,8 @@ final class Scanner {
                 JSONArray open = list(p, "list");
                 for (int i = 0; i < open.length(); i++) if (battleId.equals(open.getJSONObject(i).optString("b"))) o.put("t", open.getJSONObject(i).getString("t"));
             }
+            JSONArray running = list(p, "list"); // hits in a battle read only after it ended may be from another build
+            for (int i = 0; i < running.length(); i++) if (battleId.equals(running.getJSONObject(i).optString("b"))) Core.predict(o, before, field(p, me).at(running.getJSONObject(i).optString("l")).perHit());
             all.put(battleId, o);
             while (all.length() > 400) { // the oldest go first
                 String old = null; long t = Long.MAX_VALUE;
@@ -286,6 +288,19 @@ final class Scanner {
                 all.remove(old);
             }
             g.edit().putString("fights:" + user, all.toString()).apply();
+        }
+    }
+
+    /** Keeps in the log what the app last showed about a list of prizes: the piece held and how safe it looked, or null if none. */
+    private static void expect(Context c, String user, String battleId, String k, String code, int risk) throws org.json.JSONException {
+        synchronized (LOG) {
+            JSONObject all = json(log(c), "fights:" + user), o = all.optJSONObject(battleId);
+            if (o == null) return;
+            JSONObject pr = o.has("pr") ? o.getJSONObject("pr") : new JSONObject(), was = pr.optJSONObject(k);
+            if (code == null ? was == null : was != null && was.optString("i").equals(code) && was.optInt("r") == risk) return;
+            if (code == null) pr.remove(k); else pr.put(k, new JSONObject().put("i", code).put("r", risk));
+            o.put("pr", pr);
+            log(c).edit().putString("fights:" + user, all.toString()).apply();
         }
     }
 
@@ -471,13 +486,20 @@ final class Scanner {
         long now = System.currentTimeMillis(), closes = pool.closesAt();
         synchronized (HOLDS) {
             JSONObject all = json(p, "holds"), old = all.optJSONObject(k);
-            int before = old == null ? 0 : Core.rarity(old.optString("i")), held = Core.rarity(code);
+            boolean gone = old != null && old.optBoolean("gone"); // lost before, and kept on the screen until the list closes
+            int before = old == null || gone ? 0 : Core.rarity(old.optString("i")), held = Core.rarity(code);
+            if (gone && held == 0) { // what it takes to win it back changes
+                if (depth > Core.rarity(old.optString("i"))) return;
+                old.put("back", back(pool, user, Core.rarity(old.optString("i")))).put("at", now);
+                p.edit().putString("holds", all.toString()).apply();
+                return;
+            }
             if (held == 0 && before == 0) return;
             if (held < before && depth > before) return; // not read far enough down to be sure
             Core.Player me = player(p);
             if (me != null) me = field(p, me).at(pool.battle.link());
             if (held > 0) {
-                JSONObject g = depth <= held ? Core.guard(pool.ranking, user, now, closes, me == null ? 0 : 3 * me.perHit(), old)
+                JSONObject g = depth <= held ? Core.guard(pool.ranking, user, now, closes, me == null ? 0 : 3 * me.perHit(), gone ? null : old)
                         : before == held ? new JSONObject(old.toString()) : new JSONObject(); // not read far enough down
                 g.put("i", code).put("at", now).put("w", pool.whole).put("t", pool.battle.attacker + " vs " + pool.battle.defender).put("l", pool.battle.link());
                 boolean told = before == held && old.optBoolean("told") && g.optInt("risk") != Core.SAFE;
@@ -489,8 +511,16 @@ final class Scanner {
                             pool.battle.attacker + " vs " + pool.battle.defender + (pool.whole ? ", whole battle" : ", this round") + ", closes " + time(closes) + " at the earliest\n"
                             + safer(g, me) + "\n" + healthText(me, closes), pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN), there);
                 }
+                if (held < before) g.put("was", old.optString("i")).put("wasAt", now);
+                else if (!gone && old != null && held < Core.rarity(old.optString("was"))) g.put("was", old.optString("was")).put("wasAt", old.optLong("wasAt"));
+                else { g.remove("was"); g.remove("wasAt"); }
                 all.put(k, g.put("told", told));
-            } else all.remove(k);
+                expect(c, user, pool.battle.id, k, code, g.optInt("risk"));
+            } else {
+                all.put(k, new JSONObject().put("gone", true).put("i", old.optString("i")).put("at", now).put("lostAt", now).put("back", back(pool, user, before))
+                        .put("w", pool.whole).put("t", pool.battle.attacker + " vs " + pool.battle.defender).put("l", pool.battle.link()));
+                expect(c, user, pool.battle.id, k, null, 0);
+            }
             p.edit().putString("holds", all.toString()).apply();
             if (held >= before || me == null || !p.getBoolean("slip", true) || closes < now || quiet(p, now)) return;
             Core.Prize back = null;
@@ -500,6 +530,18 @@ final class Scanner {
                     pool.battle.attacker + " vs " + pool.battle.defender + (pool.whole ? ", whole battle" : ", this round") + ", closes " + time(closes) + " at the earliest\n" + healthText(me, closes),
                     pool.battle.link(), Math.max(MIN, closes - now + 5 * MIN));
         }
+    }
+
+    /** Damage that wins a prize at least that rare again, or 0 if the list shows none in reach. */
+    private static long back(Core.Pool pool, String user, int rarity) {
+        long least = 0;
+        for (Core.Prize z : Core.prizes(pool.ranking, user, rarity, Long.MAX_VALUE, pool.whole)) if (z.extra > 0 && (least == 0 || z.extra < least)) least = z.extra;
+        return least;
+    }
+
+    /** The saved prizes and those lost, for the lists on the screen and the plan. */
+    static JSONArray prizes(SharedPreferences p) {
+        try { return Core.withLost(list(p, "snipes"), json(p, "holds"), list(p, "pools")); } catch (org.json.JSONException e) { return new JSONArray(); }
     }
 
     /** What it takes to be safer, or how things stand if the player is first. */
@@ -523,7 +565,7 @@ final class Scanner {
             JSONObject h = holds.optJSONObject(k);
             long left = pool.closesAt() - now;
             if (h != null) kept.put(k, h);
-            boolean bare = h != null && !h.has("cush"); // never read far enough down to say how safe it is
+            boolean bare = h != null && !h.has("cush") && !h.optBoolean("gone"); // never read far enough down to say how safe it is
             if (left > 60 * MIN && !bare) { if (h != null) next = Math.min(next, pool.closesAt() - 60 * MIN); continue; }
             boolean look = bare || h != null && now - h.optLong("at") >= Core.watchEvery(left) - 20000;
             if (System.currentTimeMillis() > until) { all = false; if (h != null) next = Math.min(next, now + MIN); continue; }
@@ -600,7 +642,7 @@ final class Scanner {
     /** Every open prize the player does not hold yet, inside the filters of the Snipes tab, for the planner. */
     static List<Core.Aim> aims(SharedPreferences p, long now) {
         int rarity = p.getInt("filterRarity", 2), within = p.getInt("filterCloses", 60), most = p.getInt("filterDamage", 0);
-        JSONArray a = list(p, "snipes");
+        JSONArray a = prizes(p);
         JSONObject holds = json(p, "holds");
         Bonus.Field field = field(p, player(p));
         List<JSONObject> open = new ArrayList<JSONObject>();

@@ -114,6 +114,20 @@ static void holding()throws Exception{JSONObject h=new JSONObject().put("r1",new
  for(String[] x:w)eq(Core.open(new JSONObject().put("k",x[0]).put("i",x[1]).put("d",Long.parseLong(x[2])),h)+"",x[3],"suggested beside held rare boots: "+x[1]+" in "+x[0]+" for "+x[2]);
  eq(Core.heldBeside(new JSONObject().put("k","r1"),h)+"/"+Core.heldBeside(new JSONObject().put("k","b1"),h),"boots3/","the prize that would be replaced");
  Lang.pt=true;eq(Lang.tr("You would win this instead of the rare boots: each round gives one prize."),"Ganhavas isto em vez do que tens (botas raras): cada ronda dá um prémio.","replaced prize in Portuguese");Lang.pt=false;}
+static void lately()throws Exception{
+ String A="aaaaaaaaaaaaaaaaaaaaaaaa";JSONArray pools=new JSONArray("[{\"k\":\"r1\",\"c\":900},{\"k\":\"b1\",\"c\":950}]"),rows=new JSONArray("[{\"k\":\"r1\",\"i\":\"gloves3\",\"d\":0},{\"k\":\"b1\",\"i\":\"boots2\",\"d\":40}]");
+ JSONObject h=new JSONObject("{\"r1\":{\"gone\":true,\"i\":\"gloves3\",\"back\":300,\"t\":\"A vs B\",\"l\":\"L\"},\"b1\":{\"gone\":true,\"i\":\"boots2\",\"back\":70},\"r9\":{\"gone\":true,\"i\":\"boots2\",\"back\":70}}");
+ JSONArray w=Core.withLost(rows,h,pools);eq(w.length()+" "+w.getJSONObject(2),"3 "+new JSONObject("{\"k\":\"r1\",\"i\":\"gloves3\",\"d\":300,\"w\":false,\"c\":900,\"t\":\"A vs B\",\"l\":\"L\"}"),"a lost prize can be planned again, once, and not in a closed list");
+ eq(Core.open(w.getJSONObject(2),h)+" "+Core.heldBeside(w.getJSONObject(2),h).isEmpty(),"true true","a lost prize is not held");
+ Core.Player m=new Core.Player();m.health=0.6;m.maxHealth=120;m.regen=12;m.at=10*Core.HOUR+5;m.armor=0;double e=m.healthPerHit();int five=(int)Math.ceil(13/e);eq(m.readyAt((int)Math.floor(12.5/e))+" "+m.readyAt(five),11*Core.HOUR+" "+12*Core.HOUR,"when the health for so many hits is there");
+ JSONObject f=new JSONObject("{\"hits\":3,\"dmg\":330}"),g=new JSONObject("{\"hits\":5,\"dmg\":500,\"ph\":3,\"pd\":300,\"pa\":330}");Core.predict(f,null,100);Core.predict(g,new JSONObject("{\"hits\":3,\"dmg\":330}"),90);
+ eq(f.getInt("ph")+" "+f.getDouble("pd")+" "+f.getDouble("pa")+" / "+g.getInt("ph")+" "+g.getDouble("pd")+" "+g.getDouble("pa"),"3 300.0 330.0 / 5 480.0 500.0","predicted beside dealt");
+ Core.predict(g,g,90);eq(g.getInt("ph"),5,"no new hits, nothing noted");eq(Core.addFight(g,new JSONObject("{\"hits\":5,\"dmg\":500}"),1,1,9).getInt("ph"),5,"kept at the next reading");
+ JSONObject fs=new JSONObject("{\"x\":{\"at\":5,\"done\":true,\"ph\":5,\"pd\":480,\"pa\":500,\"cost\":2,\"loot\":[{\"i\":\"gloves3\",\"w\":false},{\"i\":\"boots2\",\"w\":false},{\"i\":\"pants4\",\"w\":true}],\"pr\":{\"r1\":{\"i\":\"boots2\",\"r\":1},\"r2\":{\"i\":\"gloves3\",\"r\":3},\"r3\":{\"i\":\"pants2\",\"r\":1},\"b1\":{\"i\":\"helmet3\",\"r\":2}}},\"y\":{\"at\":25,\"cost\":3,\"pr\":{\"r1\":{\"i\":\"boots2\",\"r\":1}}}}");
+ Core.Record r=Core.record(fs,0);eq(r.hits+" "+Arrays.toString(r.shown)+" "+Arrays.toString(r.came),"5 [0, 2, 1, 1] [0, 1, 1, 1]","prizes shown and prizes that came, open battles left out");eq(Core.record(fs,10).hits,0,"only the chosen days");
+ Core.Priced ten=new Core.Priced(){public double of(JSONObject p){return 10;}};double[] pf=Core.profits(fs,new long[]{0,10,20,25},ten,0,0);eq(Math.round(pf[0])+" "+Math.round(pf[1])+" "+Math.round(pf[2]),"28 0 -3","profit by stretch of time");
+ Lang.pt=true;eq(Lang.tr("Lost by 08:46 PM. It is out of reach now.")+" / "+Lang.tr("You lost the rare boots here by 08:46 PM.")+" / "+Lang.tr("It was to be lost at about 08:46 PM and has not been read since."),"Perdido até às 08:46 PM. Agora está fora de alcance. / Perdeste aqui: botas raras, até às 08:46 PM. / Ia perder-se por volta das 08:46 PM e não foi lido desde então.","lost prizes in Portuguese");Lang.pt=false;
+ JSONObject mf=Core.mergeFights(new JSONObject(),new JSONObject().put(A,new JSONObject("{\"at\":5,\"read\":6,\"ph\":2,\"pd\":9,\"pa\":8,\"pr\":{\"r"+A+"\":{\"i\":\"boots2\",\"r\":7},\"zz\":{\"i\":\"boots2\"}}}")));eq(mf.getJSONObject(A).getJSONObject("pr")+" "+mf.getJSONObject(A).getInt("ph"),"{\"r"+A+"\":{\"i\":\"boots2\",\"r\":3}} 2","predictions go along in a copy, checked");}
 public static void main(String[] x)throws Exception{
  // one-sided rounds, where only the leader has scored
  int[][] s={{0,368},{93,182},{272,20},{186,82},{134,134},{60,248}};
@@ -322,7 +336,7 @@ public static void main(String[] x)throws Exception{
   eq(Core.pasted("Weekly league #1 x\n#3 1994 4.99k 75\n1994\n165\n#4 user_38JCEJ","me").toString(),"[1994, user_38JCEJ]","a name of digits counts beside its place");
   eq(Core.pasted("165\n0\nx1.10\n\n","me").size()+" "+Core.pasted("","me").size()+" "+Core.pasted("#2 Jo\u00e3o Silva 12k","me"),"0 0 [Jo\u00e3o Silva]","nothing to find, and letters of other languages");
   eq(Core.names(want.substring(1,want.length()-1)).size(),9,"what is filled in can be saved");}
- holding();tracker();selling();diary();books();alerts();bonuses();
+ holding();lately();tracker();selling();diary();books();alerts();bonuses();
  eq(Core.exact(16.800000000000104)+" "+Core.exact(29.999)+" "+Core.exact(1.399999999999999)+" "+Core.exact(30)+" "+Core.exact(30.25)+" "+Core.exact(16.799999999999997)+" "+Core.most(130)+" "+Core.most(5.5),"16.8 29.99 1.4 30.0 30.25 16.8 130 5.5","bars keep their decimals and are never rounded up");
  copies();tongue();
  eq(Core.validKey("abc\nX: y12345"),false,"key with a line break");eq(Core.validKey("abcDEF123_-."),true,"normal key");

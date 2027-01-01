@@ -1,5 +1,13 @@
 # Changes
 
+## 5.6.17 (1 January 2027)
+
+- New: **Check now** under each snipe, plan step and prize you hold. It reads only that battle again, with your health, in about 5 requests.
+- Prizes you hold are in order of closing time. A prize you lose stays there as LOST with what it takes to win it back, and the plan can suggest it again. If the time it was to be lost has passed unread, it says LIKELY LOST.
+- Fixed: the plan showed the health all its hits need as if it were yours. It now shows your health now, what the whole plan uses, and from when you can go for each prize.
+- New in Growth, under Snipe profit: a graph as bars or a running total, and **Predicted and real**: the damage the app expected beside what you did, and how many prizes shown as safe, watch or danger really came.
+- New in Settings: **Tabs**, All or Simple. Simple leaves out League, Gear and Economy.
+
 ## 5.6.16 (1 January 2027)
 
 - New in Settings: "Update while the app is open", every 5 minutes, 15 minutes, an hour, or never, so only when you press Refresh. The web version now starts at an hour, the phone app stays at 5 minutes.

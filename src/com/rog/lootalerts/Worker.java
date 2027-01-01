@@ -70,19 +70,63 @@ final class Worker {
         synchronized (BELL) { if (hard) strict = true; again = true; BELL.notifyAll(); }
     }
 
+    // ---- one battle, as soon as the player asks ----
+    private static volatile String one; // the battle still to be read
+    static volatile String checking = ""; // the battle asked for, until it is read
+    static volatile String answer = ""; // something to tell the player about it once
+    private static volatile Lists lists; // those a round is reading now
+    /** Reads one battle before anything else: its score, its prizes and the player's health, about 5 requests. */
+    static void check(String link) {
+        synchronized (BELL) {
+            if (!checking.isEmpty()) return;
+            checking = link; one = link;
+            BELL.notifyAll();
+        }
+        tell();
+    }
+    private static String next() { synchronized (BELL) { String s = one; one = null; return s; } }
+    /** On the thread of the round under way, between two of its requests, or else on its own. */
+    private static void alone(Context c) {
+        String link = next();
+        if (link == null) return;
+        String was = doing;
+        doing = "Checking one battle";
+        tell();
+        SharedPreferences p = Scanner.prefs(c);
+        String user = p.getString("userId", "");
+        Scanner.useKey(p);
+        try {
+            Core core = new Core(Core.patient(Core.NET, null));
+            long now = System.currentTimeMillis();
+            Core.Player me = Scanner.player(p);
+            if (me == null || now - me.at > GLANCE) Scanner.refreshPlayer(c, core, user, now);
+            List<Core.Battle> battles = core.battles(Scanner.countries(c, core, now), now);
+            Scanner.saveBattles(p, battles, now);
+            Lists l = lists;
+            if (l == null) l = new Lists(p, battles);
+            if (!l.one(c, core, user, battles, link)) answer = "That battle is over";
+        } catch (Exception e) { answer = "Could not check that battle: " + why(e); }
+        checking = "";
+        doing = was;
+        Widget.update(c);
+        tell();
+    }
+
     private static void rounds(Context c) {
         while (true) {
-            boolean look = false, rest = false;
+            boolean look = false, rest = false, ask = false;
             synchronized (BELL) {
-                if (!inFront()) { front = null; return; }
-                if (again || wait(c) == 0) again = false;
+                if (!inFront()) { front = null; one = null; checking = ""; return; }
+                if (one != null) ask = true;
+                else if (again || wait(c) == 0) again = false;
                 else if (back) look = true;
                 else {
                     rest = true;
                     try { BELL.wait(Math.min(wait(c), Core.HOUR) + 1); } catch (InterruptedException e) { front = null; return; }
                 }
-                back = false;
+                if (!ask) back = false;
             }
+            if (ask) { synchronized (ROUND) { alone(c); } continue; }
             if (rest || look && !fought(c)) continue;
             done = System.currentTimeMillis(); // also for a round that ends early, such as with no player chosen
             try { synchronized (ROUND) { round(c); } }
@@ -126,11 +170,11 @@ final class Worker {
     private static boolean enough(long started) { return again || !inFront() && System.currentTimeMillis() - started > LONGEST; }
 
     /** Quick while the app is open and slow otherwise, decided again for every request. */
-    private static Core.Http http(Core.Progress progress) {
+    private static Core.Http http(final Context c, Core.Progress progress) {
         final Core.Http quick = Core.patient(Core.NET, progress);
         return Core.remember(new Core.Http() { public String get(String url) throws java.io.IOException {
             while (true) {
-                if (inFront()) return quick.get(url);
+                if (inFront()) { if (one != null) alone(c); return quick.get(url); }
                 if (stop) throw new Stopped();
                 try { return Core.NET.gently(url); }
                 catch (Core.LimitReached e) { if (!inFront()) throw e; } // the app was opened meanwhile
@@ -159,7 +203,7 @@ final class Worker {
             public void waiting(int seconds) { doing = (total == 0 ? "" : "Updating prizes: " + read + " of " + total + " lists. ") + "Pausing " + seconds + " seconds for the game's request limit"; tell(); }
         };
         Scanner.useKey(p);
-        Core core = new Core(http(progress));
+        Core core = new Core(http(c, progress));
         String said;
         doing = "Checking battles…";
         tell();
@@ -195,12 +239,13 @@ final class Worker {
                 Scanner.saveBattles(p, battles, read);
                 tell();
                 try { Scanner.readBonuses(p, core, battles, me, read); } catch (Exception e) { serious(e); } // the hits then lack a part of the bonus
-                Lists lists = new Lists(p, battles);
+                lists = new Lists(p, battles);
                 tell();
                 int within = p.getInt("filterCloses", 60);
                 String bad = lists.read(c, core, user, read, inFront() ? within : 60, hard, started, progress);
                 p.edit().putString("badSnipes", bad).apply();
             } catch (Exception e) { serious(e); p.edit().putString("badSnipes", "Could not load the prizes: " + why(e)).apply(); }
+            finally { lists = null; }
             doing = "Updating";
             tell();
 
@@ -472,6 +517,35 @@ final class Worker {
             return true;
         }
 
+        /** Keeps what a list just read says. */
+        private void take(Context c, Core.Pool pool, String user, int rarity, Core.Own own, double fought) throws org.json.JSONException {
+            Scanner.seen(c, pool, user, rarity, own);
+            List<JSONObject> l = new ArrayList<JSONObject>();
+            long reach = Scanner.reach(p, field, pool.battle.link());
+            addRows(l, pool, user, rarity, reach);
+            rows.put(Scanner.key(pool), l);
+            double mine = 0;
+            for (Core.Entry e : pool.ranking) if (e.user.equals(user)) mine = pool.whole ? e.value : -1;
+            reads.put(Scanner.key(pool), new JSONObject().put("at", System.currentTimeMillis()).put("depth", rarity).put("reach", reach).put("fought", fought).put("mine", mine));
+            pool.ranking = null; // read and no longer needed
+        }
+
+        /** Reads the lists of one battle now. False if it is over. */
+        boolean one(Context c, Core core, String user, List<Core.Battle> battles, String link) throws Exception {
+            int rarity = p.getInt("filterRarity", 2);
+            double fought = Scanner.fought(p);
+            Core.Own own = Scanner.own(c, core, user);
+            boolean found = false;
+            for (Core.Pool pool : Core.pools(battles, 0)) if (pool.battle.link().equals(link)) {
+                pool.ranking = Scanner.list(core, p, pool.battle, pool.whole, user, rarity, own, field);
+                take(c, pool, user, rarity, own, fought);
+                for (JSONObject o : rows.get(Scanner.key(pool))) o.put("c", pool.closesAt());
+                found = true;
+            }
+            save();
+            return found;
+        }
+
         /** Reads every list that needs it, soonest to close first, until something else is wanted. */
         String read(Context c, Core core, final String user, final long now, int within, boolean strict, long started, Core.Progress progress) throws Exception {
             final int rarity = p.getInt("filterRarity", 2);
@@ -495,17 +569,7 @@ final class Worker {
                     catch (Stopped e) { throw e; }
                     catch (Core.LimitReached e) { if (!inFront()) throw e; failed++; pool.failed = true; }
                     catch (java.io.IOException e) { failed++; pool.failed = true; }
-                    if (!pool.failed) {
-                        Scanner.seen(c, pool, user, rarity, own);
-                        List<JSONObject> l = new ArrayList<JSONObject>();
-                        long reach = Scanner.reach(p, field, pool.battle.link());
-                        addRows(l, pool, user, rarity, reach);
-                        rows.put(Scanner.key(pool), l);
-                        double mine = 0;
-                        for (Core.Entry e : pool.ranking) if (e.user.equals(user)) mine = pool.whole ? e.value : -1;
-                        reads.put(Scanner.key(pool), new JSONObject().put("at", System.currentTimeMillis()).put("depth", rarity).put("reach", reach).put("fought", fought).put("mine", mine));
-                        pool.ranking = null; // read and no longer needed
-                    }
+                    if (!pool.failed) take(c, pool, user, rarity, own, fought);
                     if (System.currentTimeMillis() - shown > 1500) { shown = System.currentTimeMillis(); save(); tell(); }
                     progress.at(i + 1, need.size(), pool);
                 }
