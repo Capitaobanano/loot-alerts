@@ -221,6 +221,11 @@ SAFE|SEGURO
 WATCH|ATENÇÃO
 DANGER|PERIGO
 AHEAD|À FRENTE
+Total value|Valor total
+Safe so far|Seguro até agora
+Worth # coins|Vale # moedas
+Worth # coins, or # as # scraps|Vale # moedas, ou # em # sucatas
+Worth is what a new piece sells for, from recent sales if you use an API key, or else the gear prices in Settings. Stats can move it up or down.|O valor é o preço de venda de uma peça nova, das vendas recentes se usares uma chave API, ou então dos preços de equipamento nas Definições. Os atributos podem subi-lo ou baixá-lo.
 Prizes you hold (#)|Prémios que tens (#)
 And # more.|E mais #.
 And # more. Use the filters to narrow the list.|E mais #. Usa os filtros para encurtar a lista.

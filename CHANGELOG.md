@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.11 (1 January 2027)
+
+- Prizes you hold now show what they are worth: each one on its own line, to sell and as scraps, with a total on top and how much of it looks safe so far.
+
 ## 5.6.10 (1 January 2027)
 
 - Fixed: the cookie card of 5.6.9 came far too early, because its time in use was saved in the same place as the data used today. That also made the data figure in Settings wrong for a day.

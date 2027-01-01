@@ -947,6 +947,12 @@ public class MainActivity extends Activity implements Worker.Screen {
             return k != 0 ? k : Long.compare(x.optLong("c"), y.optLong("c"));
         } });
         LinearLayout box = panel(holding, "Prizes you hold (" + all.size() + ")", all.get(0).optInt("risk") == Core.DANGER ? RED : BLUE);
+        // What they are worth together, and how much of it looks safe now.
+        double sum = 0, safe = 0;
+        for (JSONObject h : all) { double v = Scanner.worth(p, h.optString("i")); sum += v; if (h.optInt("risk") == Core.SAFE) safe += v; }
+        entry(box, "Total value", much(sum) + " coins", TEXT, GOLD, 16);
+        entry(box, "Safe so far", much(safe) + " coins", DIM, GREEN, 14);
+        line(box, 6, 4);
         int n = 0;
         for (JSONObject h : all) {
             if (++n > 20) { note(box, "And " + (all.size() - 20) + " more.", DIM); break; }
@@ -966,6 +972,8 @@ public class MainActivity extends Activity implements Worker.Screen {
             LinearLayout one = column();
             one.setMinimumHeight(dp(48));
             one.addView(r);
+            double scraps = Core.SCRAPS[k] * Scanner.scrapNow(p);
+            one.addView(text("Worth " + much(Scanner.worth(p, h.optString("i"))) + " coins" + (scraps > 0 ? ", or " + much(scraps) + " as " + Core.SCRAPS[k] + " scraps" : ""), 13, GOLD));
             StringBuilder s = new StringBuilder();
             if (!h.has("cush")) s.append("Not read closely yet.");
             else {
@@ -983,6 +991,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             box.addView(one);
         }
         note(box, "Based on how fast players behind you gained in the last minutes. Someone new can still hit hard at the end, so SAFE is not a promise. Rounds can also run past the time shown.", DIM);
+        note(box, "Worth is what a new piece sells for, from recent sales if you use an API key, or else the gear prices in Settings. Stats can move it up or down.", DIM);
     }
 
     /** The best set of prizes for the health to spend, after ammo, gear wear and any prize given up. */
@@ -1959,12 +1968,13 @@ public class MainActivity extends Activity implements Worker.Screen {
     private static String account(String code) { for (String[] a : ACCOUNTS) if (a[0].equals(code)) return a[1]; return code; }
 
     /** One line: a name and an amount. */
-    private void entry(String name, String value, int nameColor, int color, int size) {
+    private void entry(String name, String value, int nameColor, int color, int size) { entry(diaryBox, name, value, nameColor, color, size); }
+    private void entry(LinearLayout box, String name, String value, int nameColor, int color, int size) {
         LinearLayout r = across();
         r.setMinimumHeight(dp(28));
         r.addView(label(name, size, nameColor), share(1));
         r.addView(number(value, size, color));
-        diaryBox.addView(r);
+        box.addView(r);
     }
 
     /** Income, expenses, and what was only turned into something else the player owns. */
