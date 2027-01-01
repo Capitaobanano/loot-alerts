@@ -1139,7 +1139,6 @@ Replace: at least 9 in 10 hands of three hold somebody who brings more over a wh
 Traits that cannot go with theirs are left out.|Os traços que não podem ir com os deles ficam de fora.
 * (has it)|* (já tem)
 Counted for both: every training session left, the energy it costs at what your own work earns, traits that change with age or days here, what coworkers gain or lose, and the 20% for one good that grows over 20 days. A recruit takes over the same tool. Recruits are dealt as the game does with your Management, and hiring is counted like one session.|Contado para os dois: cada sessão de treino por fazer, a energia que custa ao que o teu trabalho rende, os traços que mudam com a idade ou os dias aqui, o que os colegas ganham ou perdem, e os 20% de um bem que crescem em 20 dias. Um recruta fica com a mesma ferramenta. Os recrutas saem como no jogo com o teu Management, e contratar conta como uma sessão.
-Not counted: coworkers are unhappy for a while after somebody is fired, and traits about nationality or sex can change with a recruit. Estimates, so look at the candidates before you let anyone go.|Não contado: os colegas ficam infelizes algum tempo depois de um despedimento, e os traços sobre nacionalidade ou sexo podem mudar com um recruta. São estimativas, por isso vê os candidatos antes de mandares alguém embora.
 Of that, # through coworkers|Disso, # através dos colegas
 Not in the figure: *|Fora da conta: *
 Tap, and set in the Trainer which stat Diamond in the Rough gives|Toca e diz no Treinador que atributo dá o Diamante em Bruto
@@ -1149,3 +1148,16 @@ Diamond in the Rough gives: *|Diamante em Bruto dá: *
 Which stat does it add to?|A que atributo soma?
 Not known yet|Ainda não sei
 Happiness|Felicidade
+Firing is for good. Hiring is free, and a new hand of three costs 10 energy. Not counted: coworkers are unhappy for a while after somebody is fired. Estimates, so look at the candidates before you let anyone go.|Despedir é definitivo. Contratar é grátis, e uma nova mão de três custa 10 de energia. Não contado: os colegas ficam infelizes algum tempo depois de um despedimento. São estimativas, por isso vê os candidatos antes de mandares alguém embora.
+From traits|De traços
+Days here|Dias aqui
+Specialized %|Especializ. %
+Sex|Sexo
+Sex: *|Sexo: *
+Woman|Mulher
+Man|Homem
+Works in: *|Trabalha: *
+Where do they work?|Onde trabalha?
+Their own country|No seu país
+Abroad|No estrangeiro
+Some traits of coworkers depend on these two.|Alguns traços dos colegas dependem destes dois.

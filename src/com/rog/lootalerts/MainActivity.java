@@ -2515,7 +2515,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
     private static Trainer.Man fit(Trainer.Man m, Core.Player me, double market) { m.market = market; m.manage = me == null ? 0 : me.manage; return m; }
     /** Percent that Management adds to everybody's output. */
-    private static double company(Core.Player me) { return 2 * (1 + (me == null ? 0 : me.manage)); }
+    private static double company(Core.Player me) { return 2 * (me == null ? 1 : me.boss); }
 
     private static final java.util.Map<String, double[]> RECRUITS = new java.util.HashMap<String, double[]>();
     /** Whether each employee brings more from now on than the best of three recruits would over a career. */
@@ -2561,9 +2561,9 @@ public class MainActivity extends Activity implements Worker.Screen {
             int beside = count.get(e.optString("f")) - 1;
             Trainer.Man m = men[i], shape = fit(new Trainer.Man(), me, market);
             shape.price = g.perWork(); shape.raw = g.raw; shape.engine = f.engine; shape.storage = f.storage; shape.coworkers = beside;
-            String key = f.item + "/" + Math.round(shape.price * 2000) + "/" + Math.round(market * 2000) + "/" + me.manage + "/" + Math.round(energy * 50) + "/" + beside + "/" + f.engine + "/" + f.storage + "/" + e.optInt("g") + "/" + cheer + "/" + extra;
+            String key = f.item + "/" + Math.round(shape.price * 2000) + "/" + Math.round(market * 2000) + "/" + me.manage + "/" + Math.round(energy * 50) + "/" + beside + "/" + f.engine + "/" + f.storage + "/" + e.optInt("g") + "/" + cheer + "/" + extra + "/" + e.optDouble("k", 0) + "/" + me.boss;
             double[] hands = RECRUITS.get(key);
-            if (hands == null) { hands = Trainer.recruits(shape, company(me), e.optInt("g"), cheer, extra, energy, 200); RECRUITS.put(key, hands); }
+            if (hands == null) { hands = Trainer.recruits(shape, company(me) + e.optDouble("k", 0), e.optInt("g"), cheer, extra, energy, 200); RECRUITS.put(key, hands); }
             double others = Trainer.others(m, crew), now = Trainer.future(m, energy) + others, sum = 0;
             int better = 0;
             for (double v : hands) { sum += v; if (v > now) better++; }
@@ -2599,7 +2599,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         }
         note(keepBox, "Replace: at least 9 in 10 hands of three hold somebody who brings more over a whole career. Below average: more than half do, so replace only for a candidate you really like.", DIM);
         note(keepBox, "Counted for both: every training session left, the energy it costs at what your own work earns, traits that change with age or days here, what coworkers gain or lose, and the 20% for one good that grows over 20 days. A recruit takes over the same tool. Recruits are dealt as the game does with your Management, and hiring is counted like one session.", DIM);
-        note(keepBox, "Not counted: coworkers are unhappy for a while after somebody is fired, and traits about nationality or sex can change with a recruit. Estimates, so look at the candidates before you let anyone go.", DIM);
+        note(keepBox, "Firing is for good. Hiring is free, and a new hand of three costs 10 energy. Not counted: coworkers are unhappy for a while after somebody is fired. Estimates, so look at the candidates before you let anyone go.", DIM);
     }
     private LinearLayout keepBox;
 
@@ -2609,6 +2609,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         d.putFloat("trAge", Trainer.age(e, System.currentTimeMillis()));
         for (String[] s : k) if (s[1].equals("a")) continue; else if (e.has(s[1])) d.putFloat(s[0], (float) e.optDouble(s[1])); else if (s[0].equals("trFree")) d.putFloat(s[0], 0);
         d.putFloat("trDays", Trainer.hereNow(e, System.currentTimeMillis()));
+        d.putFloat("trSpec", e.has("q") ? Trainer.specNow(e, System.currentTimeMillis()) : 0);
         if (e.has("q")) d.putFloat("trBonus", (float) e.optDouble("b") + Trainer.specNow(e, System.currentTimeMillis()) - e.optInt("q"));
         int with = -1;
         JSONArray a = staff(p);
@@ -2643,7 +2644,22 @@ public class MainActivity extends Activity implements Worker.Screen {
                         float[] usual = {4, 0, 1, 50, 1, 30, 4, 0};
                         for (int i = 0; i < k.length; i++) e.put(k[i][1], Math.round(p.getFloat(k[i][0], usual[i]) * 1000) / 1000.0);
                         e.put("u", System.currentTimeMillis()).put("c", Math.round(p.getFloat("trDays", 0)));
-                        for (int i = 0; i < a.length(); i++) if ((a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) && a.getJSONObject(i).has("m")) { int most = a.getJSONObject(i).optInt("m"); e.put("m", most).put("o", Math.max(0, most - e.optInt("s"))); if (a.getJSONObject(i).has("j")) e.put("j", a.getJSONObject(i).optInt("j")); if (a.getJSONObject(i).has("g")) e.put("g", a.getJSONObject(i).optInt("g")); if (a.getJSONObject(i).has("q")) e.put("q", Trainer.specNow(a.getJSONObject(i), System.currentTimeMillis())); }
+                        for (int i = 0; i < a.length(); i++) if ((a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) && a.getJSONObject(i).has("m")) { int most = a.getJSONObject(i).optInt("m"); e.put("m", most).put("o", Math.max(0, most - e.optInt("s"))); if (a.getJSONObject(i).has("j")) e.put("j", a.getJSONObject(i).optInt("j")); if (a.getJSONObject(i).has("g")) e.put("g", a.getJSONObject(i).optInt("g")); for (String c : new String[]{"y", "z"}) if (a.getJSONObject(i).has(c)) e.put(c, a.getJSONObject(i).optInt(c)); }
+                        int spec = Math.round(p.getFloat("trSpec", 0));
+                        e.put("q", spec);
+                        java.util.Set<String> has = new java.util.HashSet<String>();
+                        int beside = 0;
+                        for (int i = 0; i < a.length(); i++) {
+                            JSONObject o = a.getJSONObject(i);
+                            if (!o.optString("n").equals(n) && !o.optString("n").equals(p.getString("trWho", ""))) { if (o.optString("f").equals(e.optString("f"))) beside++; continue; }
+                            JSONArray t = o.optJSONArray("t");
+                            for (int q = 0; t != null && q < t.length(); q++) has.add(t.optString(q));
+                        }
+                        double place = Trainer.place(e.getDouble("b"), e.getDouble("h"), e.optInt("g"), has, beside, company(Scanner.player(p)), spec);
+                        if (spec > 0 && Math.abs(place) < 40) { // the same for everybody in that factory
+                            e.put("k", place);
+                            for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("f").equals(e.optString("f"))) a.getJSONObject(i).put("k", place);
+                        }
                         boolean there = false;
                         for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("n").equals(n) || a.getJSONObject(i).optString("n").startsWith("New at ") && a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) { out.put(Trainer.clean(e.put("t", a.getJSONObject(i).optJSONArray("t")))); there = true; } else out.put(a.get(i));
                         if (!there) out.put(Trainer.clean(e));
@@ -2720,7 +2736,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         note(box, "Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.", DIM);
         four(box, p, new String[]{"Production", "Bonus %", "Pay x", "Happy"}, new String[]{"trProd", "trBonus", "trPay", "trHappy"}, new float[]{4, 0, 1, 50});
         four(box, p, new String[]{"Luck", "Age", "Coworkers", "Sessions"}, new String[]{"trLuck", "trAge", "trWith", "trLeft"}, new float[]{1, 30, 0, 4});
-        four(box, p, new String[]{"Production from traits", "Days in factory"}, new String[]{"trFree", "trDays"}, new float[]{0, 0});
+        four(box, p, new String[]{"From traits", "Days here", "Specialized %"}, new String[]{"trFree", "trDays", "trSpec"}, new float[]{0, 0, 0});
         choose(box, null, new String[]{"Com", "Unc", "Rare", "Epic", "Leg"}, new int[]{0, 1, 2, 3, 4}, "trTier", 0, new int[]{DIM, GREEN, BLUE, PURPLE, GOLD}, null);
         LinearLayout keep = across();
         keep.addView(button("Save as employee", new View.OnClickListener() { public void onClick(View v) { saveEmployee(p); } }), share(1));
@@ -2758,8 +2774,19 @@ public class MainActivity extends Activity implements Worker.Screen {
         if (m.has.contains("Diamond in the Rough")) {
             final String[] stats = {"Not known yet", "Production", "Luck", "Happiness"};
             trainBox.addView(button("Diamond in the Rough gives: " + stats[m.gem], new View.OnClickListener() { public void onClick(View v) {
-                new Ask(MainActivity.this).setTitle("Which stat does it add to?").setItems(Lang.all(stats), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { gem(p, i); } }).show();
+                new Ask(MainActivity.this).setTitle("Which stat does it add to?").setItems(Lang.all(stats), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { mark(p, "j", i); } }).show();
             } }), below(8));
+        }
+        JSONObject who = null;
+        for (int i = 0; i < known.length(); i++) if (known.optJSONObject(i).optString("n").equals(p.getString("trWho", ""))) who = known.optJSONObject(i);
+        if (who != null) {
+            final String[] sexes = {"Not known yet", "Woman", "Man"}, homes = {"Not known yet", "Their own country", "Abroad"};
+            LinearLayout r = across();
+            r.addView(button("Sex: " + sexes[who.optInt("y")], new View.OnClickListener() { public void onClick(View v) { ask(p, "Sex", "y", sexes); } }), share(1));
+            LinearLayout.LayoutParams gap = share(1); gap.leftMargin = dp(8);
+            r.addView(button("Works in: " + homes[who.optInt("z")], new View.OnClickListener() { public void onClick(View v) { ask(p, "Where do they work?", "z", homes); } }), gap);
+            trainBox.addView(r, below(8));
+            note(trainBox, "Some traits of coworkers depend on these two.", DIM);
         }
         note(trainBox, "Earns " + two(m.earns()) + " and costs " + two(m.wage()) + ", so " + two(m.profit()) + " a day for you.", m.profit() < 0 ? RED : TEXT);
 
@@ -2804,10 +2831,13 @@ public class MainActivity extends Activity implements Worker.Screen {
         trainBox.addView(button(all ? "Show fewer" : "Show all " + traits.size() + " traits", new View.OnClickListener() { public void onClick(View v) { if (!opened.remove("all traits")) opened.add("all traits"); renderTrainer(p); } }), below(8));
         note(trainBox, "Estimates, averaged until they turn 65, a day being a year. Traits with a condition count as if it holds. Luck, toolboxes and recruits have no price here.", DIM);
     }
-    /** Keeps which stat the Diamond in the Rough of the employee on the screen adds to. */
-    private void gem(SharedPreferences p, int stat) {
+    private void ask(final SharedPreferences p, String title, final String key, String[] names) {
+        new Ask(this).setTitle(title).setItems(Lang.all(names), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { mark(p, key, i); } }).show();
+    }
+    /** Keeps one thing about the employee on the screen. */
+    private void mark(SharedPreferences p, String key, int value) {
         JSONArray a = staff(p);
-        try { for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) a.getJSONObject(i).put("j", stat); } catch (org.json.JSONException e) { return; }
+        try { for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("n").equals(p.getString("trWho", ""))) a.getJSONObject(i).put(key, value); } catch (org.json.JSONException e) { return; }
         keep(p, a);
     }
     private final java.util.Set<String> picked = new java.util.HashSet<String>(); // traits named on the cards in hand

@@ -27,6 +27,7 @@ final class Trainer {
         int spec = -1; // days counted towards the 20% for their good, or -1 if unknown
         java.util.Set<String> has = new java.util.HashSet<String>(); // their traits
         int here; // full days in this factory: some traits grow with them
+        int sex, home; // 0 unknown; 1 woman, 2 man; 1 working in their own country, 2 abroad
         int gem; // what Diamond in the Rough adds to: 0 unknown, 1 Production, 2 Luck, 3 happiness
         double paid() { return market > 0 ? market : price; }
         /** Days until they ask to retire, a year being a day. */
@@ -171,7 +172,7 @@ final class Trainer {
         m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
         org.json.JSONArray t = e.optJSONArray("t");
         for (int i = 0; t != null && i < t.length(); i++) m.has.add(t.optString(i));
-        m.here = hereNow(e, System.currentTimeMillis()); m.gem = e.optInt("j");
+        m.here = hereNow(e, System.currentTimeMillis()); m.gem = e.optInt("j"); m.sex = e.optInt("y"); m.home = e.optInt("z");
         if (e.has("q")) { // the 20% for one good goes on growing after they were saved, a percent a day
             m.spec = specNow(e, System.currentTimeMillis());
             m.bonus += (m.spec - e.optInt("q")) / 100.0;
@@ -192,7 +193,7 @@ final class Trainer {
         String n = e.optString("n").trim(), f = e.optString("f");
         if (n.isEmpty() || n.length() > 60 || f.length() > 80) return null;
         o.put("n", n).put("f", f);
-        for (Object[] k : new Object[][]{{"p", 0, 60}, {"x", -20, 40}, {"b", -90, 400}, {"w", 0, 5}, {"h", 0, 200}, {"l", 0, 40}, {"a", 15, 120}, {"s", 0, 30}, {"m", 0, 40}, {"o", 0, 40}, {"g", 0, 200}, {"q", 0, 20}, {"c", 0, 400}, {"j", 0, 3}}) {
+        for (Object[] k : new Object[][]{{"p", 0, 60}, {"x", -20, 40}, {"b", -90, 400}, {"w", 0, 5}, {"h", 0, 200}, {"l", 0, 40}, {"a", 15, 120}, {"s", 0, 30}, {"m", 0, 40}, {"o", 0, 40}, {"g", 0, 200}, {"q", 0, 20}, {"c", 0, 400}, {"j", 0, 3}, {"y", 0, 2}, {"z", 0, 2}, {"k", -60, 60}}) {
             double v = e.optDouble((String) k[0], Double.NaN);
             if (!Double.isNaN(v)) o.put((String) k[0], Math.max((Integer) k[1], Math.min((Integer) k[2], v)));
         }
@@ -266,7 +267,12 @@ final class Trainer {
      * tool and the traits. -1 if it does not add up. Some traits work only at times, so they are tried both ways.
      */
     static int spec(double bonus, double happy, double tool, java.util.Collection<String> has, int coworkers, double company) {
-        double v = bonus - company - (happy - 50) - tool;
+        for (double v : rest(bonus, happy, tool, has, coworkers)) if (v - company > -1.5 && v - company < 21.5) return (int) Math.max(0, Math.min(20, Math.round(v - company)));
+        return -1;
+    }
+    /** What is left of the whole bonus after happiness, the tool and the traits: the employer's part and the days together. */
+    private static double[] rest(double bonus, double happy, double tool, java.util.Collection<String> has, int coworkers) {
+        double v = bonus - (happy - 50) - tool;
         if (has.contains("Handy") && tool > 0) v -= 40;
         if (has.contains("Improviser") && tool <= 0) v -= 25;
         if (has.contains("Sociable")) v -= 25 * Math.min(2, coworkers);
@@ -275,8 +281,14 @@ final class Trainer {
         if (has.contains("Gambler")) v += 15;
         double[] maybe = has.contains("Prima Donna") || has.contains("Veteran") || has.contains("Sweethearts") ? new double[]{0, 20} : has.contains("Old Friends") || has.contains("Girl Power") || has.contains("Band of Brothers") ? new double[]{0, 15, 30}
                 : has.contains("Misandrist") || has.contains("Misogynist") || has.contains("Nemesis") ? new double[]{0, -15, -30} : has.contains("Claustrophobe") ? new double[]{-20, 0} : new double[]{0};
-        for (double off : maybe) if (v - off > -1.5 && v - off < 21.5) return (int) Math.max(0, Math.min(20, Math.floor(v - off + 1e-6)));
-        return -1;
+        for (int i = 0; i < maybe.length; i++) maybe[i] = v - maybe[i];
+        return maybe;
+    }
+    /** Percent that a factory's own place adds, found from one employee whose days towards the 20% are known. */
+    static double place(double bonus, double happy, double tool, java.util.Collection<String> has, int coworkers, double company, int spec) {
+        double best = 1e9;
+        for (double v : rest(bonus, happy, tool, has, coworkers)) if (Math.abs(v - company - spec) < Math.abs(best)) best = v - company - spec;
+        return Math.round(best * 10) / 10.0;
     }
     private static final java.util.regex.Pattern HEAD = java.util.regex.Pattern.compile(" ?[0-9] ?/ ?[0-9] ?([-+][0-9.]+)?");
 
@@ -316,6 +328,8 @@ final class Trainer {
         }
         org.json.JSONArray out = new org.json.JSONArray(), added = new org.json.JSONArray(), gone = new org.json.JSONArray();
         int kept = 0;
+        java.util.Map<String, Double> places = new java.util.HashMap<String, Double>();
+        for (int i = 0; i < old.length(); i++) if (old.getJSONObject(i).has("k")) places.put(old.getJSONObject(i).optString("f"), old.getJSONObject(i).optDouble("k"));
         java.util.Set<String> names = new java.util.HashSet<String>();
         for (org.json.JSONObject w : who) if (w != null) names.add(w.getString("n"));
         for (int i = 0; i < who.length; i++) {
@@ -335,11 +349,14 @@ final class Trainer {
                     .put("l", w == null ? 3 : w.optInt("l", 3)).put("s", Math.max(0, q.getInt("m") - q.getInt("o"))).put("m", q.getInt("m")).put("o", q.getInt("o"))
                     .put("w", Math.round((pay > 0 && pay < 3 ? pay : w == null ? 1 : w.optDouble("w", 1)) * 1000) / 1000.0);
             e.put("g", q.optInt("g"));
+            double whole = company + (places.containsKey(f) ? places.get(f) : 0);
+            if (places.containsKey(f)) e.put("k", places.get(f));
+            for (String k : new String[]{"y", "z"}) if (w != null && w.has(k)) e.put(k, w.optInt(k));
             java.util.Set<String> has = new java.util.HashSet<String>();
             for (int k = 0; k < t.length(); k++) has.add(t.getString(k));
             int beside = -1;
             for (org.json.JSONObject x : read) if (x.getString("f").equals(f)) beside++;
-            int spec = spec(q.getDouble("b"), q.getInt("h"), q.optInt("g"), has, beside, company);
+            int spec = spec(q.getDouble("b"), q.getInt("h"), q.optInt("g"), has, beside, whole);
             if (spec >= 0) e.put("q", spec);
             boolean moved = w != null && !w.optString("f").equals(f);
             if (w != null && w.has("j")) e.put("j", w.optInt("j"));
@@ -347,7 +364,7 @@ final class Trainer {
             if (has.contains("Veteran")) { // already at work if the bonus does not add up without it
                 java.util.Set<String> without = new java.util.HashSet<String>(has);
                 without.remove("Veteran");
-                if (spec >= 0 && spec(q.getDouble("b"), q.getInt("h"), q.optInt("g"), without, beside, company) < 0) here = Math.max(here, 30);
+                if (spec >= 0 && spec(q.getDouble("b"), q.getInt("h"), q.optInt("g"), without, beside, whole) < 0) here = Math.max(here, 30);
             }
             here = Math.max(here, Math.max(0, spec - 1) / (has.contains("Quick Study") ? 2 : 1));
             e.put("c", here);
@@ -492,6 +509,22 @@ final class Trainer {
             if (h != 0) s -= c.happiness(-h);
             if (m.has.contains("Mentor") && c.production + c.extra - 2 < m.production + m.extra) s += c.free(2);
             for (String pair : new String[]{"Old Friends", "Sweethearts", "Nemesis"}) if (m.has.contains(pair) && c.has.contains(pair)) s += c.percent(pair.equals("Nemesis") ? -15 : pair.equals("Sweethearts") ? 20 : 15);
+            // What follows is against a recruit, who is a woman or a man by chance and most likely from a country of their own.
+            int good = c.has.contains("Girl Power") ? 1 : c.has.contains("Band of Brothers") ? 2 : 0, bad = c.has.contains("Misogynist") ? 1 : c.has.contains("Misandrist") ? 2 : 0;
+            if (m.sex > 0 && good > 0) s += c.percent(m.sex == good ? 7.5 : -7.5);
+            if (m.sex > 0 && bad > 0) s -= c.percent(m.sex == bad ? 7.5 : -7.5);
+            if (m.home == 1 && c.home == 1) { // the same nationality
+                int more = 0;
+                for (Man x : beside) if (x != c && x.home == 1) more++;
+                if (c.has.contains("Cosmopolitan")) s -= c.free(2);
+                if (c.has.contains("Nationalist") && more * 2 < beside.size()) s -= c.happiness(-10);
+                if (c.has.contains("Xenophobe") && more == beside.size() - 1) s -= c.both(-2, -5);
+            }
+            double pay = c.production * c.pay, mine = m.production * m.pay, top = 0, strong = 0;
+            for (Man x : beside) if (x != c) { top = Math.max(top, x.production * x.pay); strong = Math.max(strong, x.production + x.extra); }
+            if (c.has.contains("Rival") && m.production + m.extra > c.production + c.extra - 3 && strong <= c.production + c.extra - 3) s += c.free(4);
+            if (c.has.contains("Envious") && mine > pay) s -= c.happiness(5);
+            if (c.has.contains("Prima Donna") && mine >= pay && top < pay) s -= c.percent(20) + c.happiness(10);
             // Twice as many sessions a day bring each of them forward by half the wait.
             if (m.has.contains("Trainer") && c.left > 0) s += Math.max(0, session(c, 0)) * c.left * c.left / 4.0 / m.days();
         }
@@ -506,7 +539,7 @@ final class Trainer {
     private static Man copy(Man m) {
         Man o = new Man();
         o.production = m.production; o.extra = m.extra; o.bonus = m.bonus; o.pay = m.pay; o.happy = m.happy; o.luck = m.luck; o.age = m.age; o.coworkers = m.coworkers; o.left = m.left;
-        o.price = m.price; o.market = m.market; o.raw = m.raw; o.engine = m.engine; o.storage = m.storage; o.manage = m.manage; o.spec = m.spec; o.has.addAll(m.has); o.here = m.here; o.gem = m.gem;
+        o.price = m.price; o.market = m.market; o.raw = m.raw; o.engine = m.engine; o.storage = m.storage; o.manage = m.manage; o.spec = m.spec; o.has.addAll(m.has); o.here = m.here; o.gem = m.gem; o.sex = m.sex; o.home = m.home;
         return o;
     }
     /** Numbers that look random but are the same each time, so a verdict does not change by itself. */

@@ -1,5 +1,12 @@
 # Changes
 
+## 5.6.23 (1 January 2027)
+
+- Keep or replace was filled in with what the simulator shows: a factory's own place adds to everybody's output, hiring is free, and a new hand of three costs 10 energy.
+- New in the Trainer: "Specialized %", the percent an employee has for making the same good. Save it for one employee and the app knows what that factory adds, for all of them and for recruits.
+- New: sex, and whether they work in their own country or abroad. They matter to coworkers with Girl Power, Band of Brothers, Misandrist, Misogynist, Nationalist, Cosmopolitan or Xenophobe. Envious, Prima Donna and Rival coworkers are counted too.
+- Everybody's output now includes the Management that your country's resources add.
+
 ## 5.6.22 (1 January 2027)
 
 - Keep or replace now follows every trait through the days left: Diamond in the Rough, Burnout, Veteran, Climber, Early and Late Bloomer, Worn Out and Quick Study all change with age or time. It was tested day by day for all 53 traits against the rules of sim.warera.app.
