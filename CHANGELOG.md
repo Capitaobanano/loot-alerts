@@ -1,5 +1,9 @@
 # Changes
 
+## 5.6.21 (1 January 2027)
+
+- The tip page and the cookie card now open the app's new article in the game.
+
 ## 5.6.20 (1 January 2027)
 
 - New in Staff: **Keep or replace**. For each employee it compares what they bring from now until they retire with the best of a hand of three recruits, trained to the end, and says Keep, Below average or Replace.

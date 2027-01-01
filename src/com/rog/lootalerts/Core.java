@@ -1611,7 +1611,7 @@ final class Core {
         return false;
     }
     // ---- the cookie ----
-    static final String DEV = "6b2da80eb8ca7d81c26d4cde", ARTICLE = "https://app.warera.io/article/6b366282e288253f7da1b27c";
+    static final String DEV = "6b2da80eb8ca7d81c26d4cde", ARTICLE = "https://app.warera.io/article/6b380fc09f0c15ff6496811c";
     static final long COOKIE_AFTER = 30 * 60000L, ONE_TICK = 35000; // time with the app on screen, and the most one tick can count
     /** Time in use after one more tick. A phone that slept, or a clock that was changed, does not count as use. */
     static long used(long before, long from, long now) { return from <= 0 || now <= from ? before : before + Math.min(now - from, ONE_TICK); }
@@ -2224,7 +2224,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.6.20 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.6.21 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

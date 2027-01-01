@@ -5662,7 +5662,7 @@ l.addView$1(this.text$3("Enjoying the app? Buy the dev a cookie! (5 BTC in game 
 let row=this.across$0();
 row.addView$2(this.button$2("Buy a cookie",new (class extends $L.Object {
 onClick$1(v){self$1.answered$2(p,"given");
-self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1("https://app.warera.io/article/6b366282e288253f7da1b27c")));
+self$1.open$1(new $L.Intent().$c("android.intent.action.VIEW",$L.Uri.parse$1("https://app.warera.io/article/6b380fc09f0c15ff6496811c")));
 }
 })().$c()),MainActivity.share$1(1));
 let right=MainActivity.share$1(1);
@@ -8376,7 +8376,7 @@ Core._PAYS=["trading","itemMarket","wage","donation","articleTip","applicationFe
 Core._DIARY=3;
 Core._OVERLAP=600000;
 Core._DEV="6b2da80eb8ca7d81c26d4cde";
-Core._ARTICLE="https://app.warera.io/article/6b366282e288253f7da1b27c";
+Core._ARTICLE="https://app.warera.io/article/6b380fc09f0c15ff6496811c";
 Core._COOKIE_AFTER=(30*60000);
 Core._ONE_TICK=35000;
 Core._LEAGUE_COINS=[1,0.7,0.5,0.36,0.28,0.2,0.14,0.1];
