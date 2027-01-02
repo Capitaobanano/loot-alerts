@@ -152,7 +152,8 @@ final class Scanner {
         JSONArray list = new JSONArray();
         for (Core.Battle b : battles)
             list.put(new JSONObject().put("t", b.attacker + " vs " + b.defender).put("s", b.attPoints + " to " + b.defPoints)
-                    .put("c", b.closesAt).put("l", b.link()).put("r", b.roundId).put("b", b.id).put("x", b.attCountry).put("y", b.defCountry));
+                    .put("c", b.closesAt).put("l", b.link()).put("r", b.roundId).put("b", b.id).put("x", b.attCountry).put("y", b.defCountry)
+                    .putOpt("w", b.bounty[0] >= 1 || b.bounty[2] >= 1 ? new JSONArray().put(b.bounty[0]).put(b.bounty[1]).put(b.bounty[2]).put(b.bounty[3]) : null));
         p.edit().putString("list", list.toString()).putLong("last", now).apply();
     }
 
@@ -673,6 +674,26 @@ final class Scanner {
         return worth(p, row.optString("i")) - (have.isEmpty() ? 0 : worth(p, have));
     }
 
+    /** Open bounties, best for the player first. */
+    static List<Bounty.Offer> bounties(SharedPreferences p, Core.Player me, long now) {
+        return Bounty.offers(list(p, "list"), me, json(p, "bonus"), unitBonus(p), friends(p), Bounty.cases(me, price(p, "case1"), price(p, "case2")), hitCost(p, me), now);
+    }
+    /** Says once when a bounty makes the player's hits pay for themselves. */
+    private static void bountyAlerts(Context c, SharedPreferences p, Core.Player me, long now) throws Exception {
+        if (me == null || json(p, "goods").length() == 0) return;
+        JSONObject told = json(p, "bountyTold");
+        for (Bounty.Offer o : bounties(p, me, now)) {
+            String k = o.battle + (o.attacks ? "a" : "d");
+            if (!o.worth() || told.has(k)) continue;
+            told.put(k, now);
+            show(c, OTHER, ("bounty" + k).hashCode(), "Bounty for " + o.side, number(o.rate) + " for 1,000 damage, " + Math.round(o.pool) + " coins left.",
+                    "Your " + o.now + " hits would bring about " + Math.round(o.take()) + " coins from it. " + o.title + ".", o.link, 60 * MIN);
+        }
+        Iterator<String> it = told.keys();
+        while (it.hasNext()) if (now - told.optLong(it.next()) > 24 * 60 * MIN) it.remove();
+        p.edit().putString("bountyTold", told.toString()).apply();
+    }
+
     static final Object ALERTS = new Object();
     static boolean watchesPrices(SharedPreferences p) { return p.getBoolean("flip", true) || list(p, "priceAlerts").length() > 0; }
 
@@ -726,7 +747,7 @@ final class Scanner {
     /** Whether any kind of alert is on, so checks are needed. */
     static boolean any(Context c) {
         SharedPreferences p = prefs(c);
-        return on(c) || p.getBoolean("slip", true) || p.getBoolean("league", true) && league(c).optJSONArray("rivals") != null || p.getBoolean("barsFull", true) || p.getBoolean("storageFull", true) || watchesPrices(p);
+        return on(c) || p.getBoolean("slip", true) || p.getBoolean("league", true) && league(c).optJSONArray("rivals") != null || p.getBoolean("barsFull", true) || p.getBoolean("storageFull", true) || p.getBoolean("bounty", true) || watchesPrices(p);
     }
 
     /** Every alert. battles is null unless the worker has just read them, at now. */
@@ -798,6 +819,7 @@ final class Scanner {
             if (p.getBoolean("slip", true)) try { next = Math.min(next, watch(c, core, battles, user, now, started + 45000)); }
             catch (Exception e) { failed++; next = Math.min(next, now + 3 * MIN); }
             try { next = Math.min(next, fullSoon(c, core, user, now)); } catch (Exception e) { failed++; }
+            if (p.getBoolean("bounty", true) && !quiet) try { bountyAlerts(c, p, me, now); } catch (Exception e) { failed++; }
             if (watchesPrices(p)) try {
                 if (now - p.getLong("goodsAt", 0) > 15 * MIN) p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).apply();
                 priceAlerts(c, now);

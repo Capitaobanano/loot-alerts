@@ -34,6 +34,7 @@ final class Core {
         String attCountry = "", defCountry = "", attRegion = "", defRegion = ""; // ids
         JSONArray[] orders = new JSONArray[4]; // who gave orders: countries and units for the attacker, then for the defender
         int attPoints, defPoints;
+        double[] bounty = new double[4]; // coins left and coins for 1,000 damage, for the attacker and then the defender
         long closesAt;          // earliest moment the round can end
         long battleClosesAt;    // earliest moment the whole battle can end
         boolean battleMayEnd;   // this round can also finish the whole battle
@@ -65,7 +66,7 @@ final class Core {
         String unit = ""; // the id of the military unit
         String id, name, country = ""; // the country's id, empty if not read yet
         int level;
-        double attack, precision, crit, critDamage, armor, dodge, health, maxHealth, regen;
+        double attack, precision, crit, critDamage, armor, dodge, loot = 5, health, maxHealth, regen;
         double fought;  // all damage ever dealt: it only changes when the player fights
         double[][] bars = new double[BARS.length][]; // {now, most, refill an hour}, or null if unknown
         double[] grown = new double[GROWN.length]; // see GROWN
@@ -85,7 +86,7 @@ final class Core {
             JSONObject lv = u.optJSONObject("leveling");
             p.level = lv == null ? 0 : lv.optInt("level");
             p.attack = s.getJSONObject("attack").getDouble("total");
-            p.precision = total(s, "precision") / 100;
+            p.precision = total(s, "precision") / 100; p.loot = total(s, "lootChance");
             p.crit = total(s, "criticalChance") / 100;
             p.critDamage = total(s, "criticalDamages") / 100;
             p.armor = capped(s, "armor");
@@ -140,7 +141,7 @@ final class Core {
         Player with(double bonus) {
             Player p = new Player();
             p.id = id; p.name = name; p.country = country; p.unit = unit; p.level = level;
-            p.attack = attack * Math.max(0, 1 + bonus / 100); p.precision = precision; p.crit = crit; p.critDamage = critDamage; p.armor = armor; p.dodge = dodge;
+            p.attack = attack * Math.max(0, 1 + bonus / 100); p.precision = precision; p.crit = crit; p.critDamage = critDamage; p.armor = armor; p.dodge = dodge; p.loot = loot;
             p.health = health; p.maxHealth = maxHealth; p.regen = regen; p.fought = fought; p.bars = bars; p.grown = grown; p.cases = cases; p.week = week; p.created = created; p.at = at;
             return p;
         }
@@ -174,7 +175,7 @@ final class Core {
         JSONObject save() throws JSONException {
             return new JSONObject().put("id", id).put("name", name).put("country", country).put("unit", unit).put("level", level).put("attack", attack)
                     .put("precision", precision).put("crit", crit).put("critDamage", critDamage).put("armor", armor)
-                    .put("dodge", dodge).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
+                    .put("dodge", dodge).put("loot", loot).put("health", health).put("maxHealth", maxHealth).put("regen", regen).put("at", at)
                     .put("fought", fought).put("bars", saveBars()).put("created", created).put("grown", saveGrown()).put("cases", cases).put("week", week).put("manage", manage).put("boss", boss).put("work", work);
         }
         private JSONArray saveGrown() throws JSONException { JSONArray a = new JSONArray(); for (double v : grown) a.put(v); return a; }
@@ -191,7 +192,7 @@ final class Core {
                 p.country = o.optString("country");
                 p.unit = o.optString("unit");
                 p.attack = o.getDouble("attack"); p.precision = o.getDouble("precision"); p.crit = o.getDouble("crit");
-                p.critDamage = o.getDouble("critDamage"); p.armor = o.getDouble("armor"); p.dodge = o.getDouble("dodge");
+                p.critDamage = o.getDouble("critDamage"); p.armor = o.getDouble("armor"); p.dodge = o.getDouble("dodge"); p.loot = o.optDouble("loot", 5);
                 p.health = o.getDouble("health"); p.maxHealth = o.getDouble("maxHealth"); p.regen = o.getDouble("regen"); p.at = o.getLong("at");
                 p.fought = o.optDouble("fought", 0);
                 p.created = o.optLong("created", 0);
@@ -327,6 +328,7 @@ final class Core {
             x.attCountry = a.optString("country"); x.defCountry = d.optString("country");
             x.attRegion = a.optString("region"); x.defRegion = d.optString("region");
             x.orders = new JSONArray[]{a.optJSONArray("countryOrders"), a.optJSONArray("muOrders"), d.optJSONArray("countryOrders"), d.optJSONArray("muOrders")};
+            for (int k = 0; k < 2; k++) { JSONObject o = k == 0 ? a : d; x.bounty[2 * k] = Math.max(0, o.optDouble("moneyPool", 0)); x.bounty[2 * k + 1] = o.optDouble("moneyPer1kDamages", 0); }
             x.attacker = name(countries, a.optString("country"));
             x.defender = name(countries, d.optString("country"));
             x.attPoints = ra.optInt("points");
@@ -2225,7 +2227,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.7.0 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.8.0 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

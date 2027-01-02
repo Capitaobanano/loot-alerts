@@ -1,5 +1,16 @@
 # Changes
 
+## 5.8.0 (2 January 2027)
+
+- **Build** is now two optimizers, each with a slider. **Economy** goes from the most production without any fighting to the most damage your income still pays for. **War** goes from the most profit out of cases and prizes to the most damage for bounties and contracts.
+- Factories, employees, Management and the Companies skill now count. If a build needs more factories, it says how many and what the next one costs.
+- It shows what the fighting alone brings, and from which bounty per 1K damage it pays for itself.
+- **When to switch**: the best economy, mixed and war build for every fifth level from 10 to 50, with your factories and today's prices, and from which level it pays to change.
+- **Which country**: what your build would earn as a citizen of each country, from the free skills of its alliance and its bonuses in the battles open now.
+- New tab, **Bounty**: every open bounty with what one of your hits is paid, what is left after its costs, and how much of it your health can take now. Bounties against your country or its friends come last. It also lists the contracts up for auction to units.
+- New alert when a bounty makes your hits pay for themselves. You can turn it off in Settings.
+- The tabs are now in two rows on a phone, with their full names.
+
 ## 5.7.0 (2 January 2027)
 
 - New tab, **Build**: finds the best skills and gear for you or for any player you name. Choose the most profit, the most damage within a budget for the day, or simply the most damage, and how good the gear may be.

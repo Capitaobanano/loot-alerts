@@ -26,10 +26,9 @@ public class MainActivity extends Activity implements Worker.Screen {
     static final int[] RARITY_COLOR = {0, DIM, 0xFF4CC38A, BLUE, PURPLE, GOLD, RED};
     static final String[] SHORT = {"", "Com", "Unc", "Rare", "Epic", "Leg", "Mythic"};
     static final int[] CLOSES = {0, 5, 15, 30, 60};
-    static final String[] TABS = {"Snipes", "Battles", "League", "Gear", "Growth", "Eco", "Staff", "Build", "Set"};
-    static final int[] TAB_COLOR = {GOLD, RED, BLUE, PURPLE, GREEN, GOLD, PURPLE, RED, BLUE};
-    static final int SNIPES = 0, BATTLES = 1, LEAGUE = 2, GEAR = 3, GROWTH = 4, ECONOMY = 5, STAFF = 6, BUILD = 7, SETTINGS = 8;
-    private static final float[] TAB_WIDTH = {45, 63, 44, 38, 48, 30, 40, 40, 30};
+    static final String[] TABS = {"Snipes", "Battles", "Bounty", "League", "Gear", "Growth", "Economy", "Staff", "Build", "Settings"};
+    static final int[] TAB_COLOR = {GOLD, RED, GREEN, BLUE, PURPLE, GREEN, GOLD, PURPLE, RED, BLUE};
+    static final int SNIPES = 0, BATTLES = 1, BOUNTY = 2, LEAGUE = 3, GEAR = 4, GROWTH = 5, ECONOMY = 6, STAFF = 7, BUILD = 8, SETTINGS = 9;
     private final android.os.Handler clock = new android.os.Handler();
     private final Runnable minute = new Runnable() { public void run() { use(); render(); clock.postDelayed(this, 30000); } };
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
@@ -273,18 +272,19 @@ public class MainActivity extends Activity implements Worker.Screen {
         root.setFocusableInTouchMode(true);
 
         // Always on top: the tabs, then your health and the Refresh button.
-        LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        LinearLayout bar = column(), half = null;
+        bar.setPadding(dp(6), dp(3), dp(6), dp(6));
         for (int i = 0; i < TABS.length; i++) {
             final int n = i;
             tabs[i] = label(TABS[i], 11, DIM);
             tabs[i].setGravity(Gravity.CENTER);
-            tabs[i].setMinHeight(dp(48));
+            tabs[i].setMinHeight(dp(44));
             tabs[i].setOnClickListener(new View.OnClickListener() { public void onClick(View v) { tab(n); } });
-            LinearLayout.LayoutParams lp = share(TAB_WIDTH[i]);
-            if (i > 0) lp.leftMargin = dp(3);
-            tabs[i].setContentDescription(Lang.tr(i == SETTINGS ? "Settings" : i == ECONOMY ? "Economy" : TABS[i]));
-            bar.addView(tabs[i], lp);
+            if (i % 5 == 0) { half = across(); bar.addView(half, below(3)); }
+            LinearLayout.LayoutParams lp = share(1);
+            if (i % 5 > 0) lp.leftMargin = dp(3);
+            tabs[i].setContentDescription(Lang.tr(TABS[i]));
+            half.addView(tabs[i], lp);
             pages[i] = column();
         }
         root.addView(bar);
@@ -319,6 +319,9 @@ public class MainActivity extends Activity implements Worker.Screen {
         choose(whose, null, new String[]{"My country and allies", "World"}, new int[]{0, 1}, "battlesAll", 0, new int[]{RED}, null);
         list = column();
         pages[BATTLES].addView(list);
+        bountyBox = column(); contractBox = column();
+        panel(pages[BOUNTY], "Open bounties", GREEN).addView(bountyBox);
+        panel(pages[BOUNTY], "Contracts for units", BLUE).addView(contractBox);
         buildLeague(p);
         buildGear(p);
         buildGrowth();
@@ -433,6 +436,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         row(set, "When I may lose, or lose, my league place", toggle("league", true, "Tell me when I may lose or lose my league place"));
         row(set, "When a bar is about to fill", toggle("barsFull", true, "Tell me when health, energy or hunger is about to fill"));
         row(set, "When factory storage fills", toggle("storageFull", true, "Tell me two hours before factory storage is full"));
+        row(set, "When a bounty makes your hits pay for themselves", toggle("bounty", true, "Tell me when a bounty makes my hits pay for themselves"));
         row(set, "When steel or another good starts to beat its raw material", toggle("flip", true, "Tell me when a finished good starts or stops beating its raw material"));
         line(set, 6, 2);
         String[] leadNames = new String[LEADS.length];
@@ -774,7 +778,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     /** The simple view leaves out the tabs for planning and trading. */
-    private boolean hidden(int n) { return (n == LEAGUE || n == GEAR || n == ECONOMY || n == STAFF || n == BUILD) && Scanner.prefs(this).getInt("simple", 0) == 1; }
+    private boolean hidden(int n) { return (n == BOUNTY || n == LEAGUE || n == GEAR || n == ECONOMY || n == STAFF || n == BUILD) && Scanner.prefs(this).getInt("simple", 0) == 1; }
     private void tab(int n) {
         if (hidden(n)) n = SNIPES;
         boolean moved = current != n;
@@ -790,6 +794,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         }
         page();
         if (moved) scroll.scrollTo(0, 0);
+        if (n == BOUNTY) readContracts();
     }
 
     /** Draws only the tab on screen. */
@@ -797,6 +802,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         SharedPreferences p = Scanner.prefs(this);
         if (current == SNIPES) renderSnipes(p, Scanner.player(p));
         else if (current == BATTLES) renderBattles(p);
+        else if (current == BOUNTY) renderBounty(p);
         else if (current == LEAGUE) renderLeague(p);
         else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
@@ -1197,6 +1203,78 @@ public class MainActivity extends Activity implements Worker.Screen {
             if (first) note(box, a.length() > 0 && ours != null ? "No open battle has your country or an ally in it right now." : "Battles appear here once they are loaded.", DIM);
         } catch (org.json.JSONException ignored) { }
         note(list, "The colored numbers are the hits, and in brackets the damage, needed for the cheapest prize of each rarity, in the round or the whole battle.", DIM);
+    }
+
+    // ---- Bounty ----
+    private LinearLayout bountyBox, contractBox;
+    private String contractsSaid = ""; private boolean readingContracts;
+    private void renderBounty(SharedPreferences p) {
+        bountyBox.removeAllViews();
+        Core.Player me = Scanner.player(p);
+        long now = System.currentTimeMillis();
+        if (me == null) { note(bountyBox, "Bounties appear here once your player is loaded.", DIM); return; }
+        java.util.List<Bounty.Offer> all = Scanner.bounties(p, me, now);
+        int good = 0;
+        for (Bounty.Offer o : all) if (o.worth()) good++;
+        if (all.isEmpty()) note(bountyBox, "No battle pays a bounty right now.", DIM);
+        else {
+            Bounty.Offer b = all.get(0);
+            bountyBox.addView(text(b.against ? "Every open bounty is against your country or its friends." : good == 0 ? "No bounty covers your hits right now." : good == 1 ? "1 bounty covers your hits. Go now." : good + " bounties cover your hits. Go for the first one.", 15, good > 0 ? GREEN : GOLD), below(4));
+            note(bountyBox, "A hit costs you " + number4(b.cost) + " and brings " + number4(b.cases) + " in cases. Gear prizes come on top.", DIM);
+            four(bountyBox, new String[]{"Per 1K", "Left", "A hit pays", "After costs"}, DIM, -1);
+        }
+        for (final Bounty.Offer o : all) {
+            line(bountyBox, 4, 4);
+            LinearLayout c = column(), r = across();
+            c.setMinimumHeight(dp(56));
+            r.addView(text("For " + o.side, 14, o.against ? RED : TEXT), share(1));
+            long left = o.closes - now;
+            r.addView(number(left(left), 13, left <= 15 * Scanner.MIN ? RED : left <= 30 * Scanner.MIN ? GOLD : TEXT), new LinearLayout.LayoutParams(-2, -2));
+            c.addView(r);
+            c.addView(text(o.title + (o.bonus != 0 ? ", your damage " + (o.bonus > 0 ? "+" : "") + Math.round(o.bonus) + "%" : ""), 12, DIM));
+            four(c, new String[]{Scanner.number(o.rate), String.format(java.util.Locale.ENGLISH, "%,d", Math.round(o.pool)), number4(o.pays), (o.net() > 0 ? "+" : "") + number4(o.net())}, TEXT, o.net() >= 0 && !o.against ? 3 : -1);
+            c.addView(text(o.against ? "Against your country or its friends" : o.now == 0 ? "No health for a hit now. " + o.most() + " hits empty the pool" : "Your " + o.now + (o.now == 1 ? " hit now: about " : " hits now: about ") + two(o.take()) + " coins. " + String.format(java.util.Locale.ENGLISH, "%,d", o.most()) + " hits empty the pool", 12, o.against ? RED : DIM));
+            c.setOnClickListener(opens(o.link));
+            bountyBox.addView(c);
+        }
+        if (!all.isEmpty()) note(bountyBox, "Everyone on that side takes from the same pool, so a small one can be gone before you arrive. Tap a bounty to open the battle.", DIM);
+        contractBox.removeAllViews();
+        if (!contractsSaid.isEmpty()) note(contractBox, contractsSaid, GOLD);
+        JSONArray a = Scanner.list(p, "contracts"), list = Scanner.list(p, "list");
+        boolean any = false;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i), at = null;
+            if (o.optLong("e") < now) continue;
+            for (int j = 0; j < list.length(); j++) if (list.optJSONObject(j).optString("b").equals(o.optString("b"))) at = list.optJSONObject(j);
+            String t = at == null ? "" : at.optString("t");
+            int vs = t.indexOf(" vs ");
+            if (any) line(contractBox, 4, 4);
+            any = true;
+            LinearLayout r = across();
+            r.addView(text(vs < 0 ? "Battle" : "For " + (o.optBoolean("a") ? t.substring(0, vs) : t.substring(vs + 4)), 14, TEXT), share(1));
+            r.addView(number(left(o.optLong("e") - now), 13, RED), new LinearLayout.LayoutParams(-2, -2));
+            contractBox.addView(r);
+            double d = o.optDouble("d");
+            contractBox.addView(text(Core.brief(Math.round(d)) + " damage for " + Math.round(d / 1000 * o.optDouble("k")) + " coins, " + Scanner.number(o.optDouble("k")) + " per 1K" + (o.optBoolean("p") ? ". Only for units with a good reputation" : ""), 12, DIM));
+            r.setOnClickListener(opens(Core.LINK + o.optString("b")));
+        }
+        if (!any && contractsSaid.isEmpty()) note(contractBox, "No contract is up for auction right now.", DIM);
+        note(contractBox, "Countries auction these to units for 5 to 25 minutes, and the unit must do all of the damage. Bids are made in the game.", DIM);
+    }
+    private static String number4(double v) { return String.format(java.util.Locale.ENGLISH, Math.abs(v) < 0.1 ? "%.3f" : "%.2f", v); }
+    /** Reads the auctions when the tab is opened, at most once a minute. */
+    private void readContracts() {
+        final SharedPreferences p = Scanner.prefs(this);
+        if (readingContracts || System.currentTimeMillis() - p.getLong("contractsAt", 0) < 60000) return;
+        readingContracts = true;
+        new Thread(new Runnable() { public void run() {
+            String bad = "";
+            long now = System.currentTimeMillis();
+            try { p.edit().putString("contracts", Bounty.contracts((JSONObject) new Core(Core.NET).call("mercenaryContractAuction.getPaginatedAuctions", new JSONObject().put("limit", 50)), now).toString()).putLong("contractsAt", now).apply(); }
+            catch (Exception e) { bad = "Could not load the contracts."; }
+            final String said = bad;
+            runOnUiThread(new Runnable() { public void run() { readingContracts = false; contractsSaid = said; if (!isFinishing() && !isDestroyed() && current == BOUNTY) page(); } });
+        } }).start();
     }
 
     // ---- League ----
@@ -2878,13 +2956,16 @@ public class MainActivity extends Activity implements Worker.Screen {
     private static String plus(double v) { return Math.abs(v) < 0.005 ? "0" : (v > 0 ? "+" : "") + two(v); }
 
     // ---- Build ----
-    private LinearLayout whoBox, planned;
+    private LinearLayout whoBox, planned, switched, landed;
+    private double[][] steps; private String stepSaid = "", landSaid = ""; private java.util.List<Builder.Land> lands;
     private String planSaid = ""; // what the Build tab is doing, or why it could not
-    private Builder.Plan plan, planNow; private Builder.Day planDay, planNowDay; private boolean planTypical; private String planFor = "";
+    private Builder.Fighter planMan; private Builder.Plan plan, planNow; private Builder.Day planDay, planNowDay; private boolean planTypical; private String planFor = "";
     private Builder.Shop shop(SharedPreferences p) {
         double work = 0;
         for (Core.Good g : allGoods(p)) if (g.raw) work = Math.max(work, g.perWork());
-        return new Builder.Shop(Scanner.json(p, "goods"), Scanner.sales(p), work > 0 ? work : 0.1);
+        Builder.Shop s = new Builder.Shop(Scanner.json(p, "goods"), Scanner.sales(p), work > 0 ? work : 0.1);
+        s.bounty = 1000 * p.getFloat("bBounty", 0.014f);
+        return s;
     }
     private void buildBuilder(final SharedPreferences p) {
         LinearLayout who = panel(pages[BUILD], "Player", BLUE);
@@ -2899,21 +2980,49 @@ public class MainActivity extends Activity implements Worker.Screen {
         two.addView(button("Another player", new View.OnClickListener() { public void onClick(View v) { askFighter(null); } }), beside);
         who.addView(two, below(8));
         LinearLayout box = panel(pages[BUILD], "What for", GOLD);
-        choose(box, "Goal", new String[]{"Most profit", "Budget", "Most damage"}, new int[]{Builder.PROFIT, Builder.BUDGET, Builder.DAMAGE}, "bGoal", Builder.PROFIT, new int[]{GREEN, GOLD, RED}, null);
+        final TextView ends = text("", 13, TEXT);
+        final android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        final Runnable say = new Runnable() { public void run() {
+            boolean war = p.getInt("bKind", 0) == 1;
+            int at = p.getInt(war ? "bWar" : "bEco", 0);
+            if (bar.getProgress() != at) bar.setProgress(at);
+            ends.setText(Lang.tr(war ? at == 0 ? "Most profit: fights for cases and prizes" : at == 20 ? "Most damage: for bounties and contracts" : "Mix: " + at * 5 + "% of the way from most profit to most damage"
+                    : at == 0 ? "Most production: no fighting" : at == 20 ? "Even: the most damage your income still pays for" : "Mix: up to " + at * 5 + "% of the income goes into fighting"));
+        } };
+        choose(box, null, new String[]{"Economy", "War"}, new int[]{0, 1}, "bKind", 0, new int[]{GREEN, RED}, new Runnable() { public void run() { say.run(); plan = null; page(); } });
+        bar.setMax(20);
+        bar.setMinimumHeight(dp(48));
+        bar.setContentDescription(Lang.tr("From income to damage"));
+        box.addView(bar, below(8));
+        box.addView(ends, below(2));
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar b, int v, boolean user) { if (!user) return; p.edit().putInt(p.getInt("bKind", 0) == 1 ? "bWar" : "bEco", v).apply(); say.run(); }
+            public void onStartTrackingTouch(android.widget.SeekBar b) { }
+            public void onStopTrackingTouch(android.widget.SeekBar b) { if (Scanner.json(p, "fighter").optInt("v") == 2) findBuild(p); }
+        });
+        say.run();
         choose(box, "Change", new String[]{"Both", "Skills", "Gear"}, new int[]{0, 1, 2}, "bWhat", 0, new int[]{BLUE}, null);
-        choose(box, "Max gear", new String[]{"Rare", "Epic", "Leg", "Mythic"}, new int[]{3, 4, 5, 6}, "bRare", 4, new int[]{BLUE, PURPLE, GOLD, RED}, null);
+        choose(box, "Up to", new String[]{"Rare", "Epic", "Leg", "Mythic"}, new int[]{3, 4, 5, 6}, "bRare", 4, new int[]{BLUE, PURPLE, GOLD, RED}, null);
         choose(box, "Pill?", new String[]{"Whichever", "Yes", "No"}, new int[]{0, 1, 2}, "bPill", 0, new int[]{BLUE}, null);
-        four(box, p, new String[]{"Battle bonus %", "Fights a day", "Budget a day"}, new String[]{"bBattle", "bFights", "bBudget"}, new float[]{50, 3, 500});
-        note(box, "Budget finds the most damage for a day that loses no more than the coins above. With 0 the day has to pay for itself.", DIM);
+        choose(box, null, new String[]{"Keep my factories", "Factories may change"}, new int[]{0, 1}, "bKeep", 1, new int[]{BLUE}, null);
+        four(box, p, new String[]{"Battle bonus %", "Fights a day", "Bounty per 1K"}, new String[]{"bBattle", "bFights", "bBounty"}, new float[]{50, 3, 0.014f});
+        note(box, "In War the factories always stay. A bounty of 0.014 is the average of all fights, since many pay none. Put in 0.025 if you only fight where one is open.", DIM);
         box.addView(button("Find the best build", new View.OnClickListener() { public void onClick(View v) { findBuild(p); } }), below(8));
         planned = column();
         panel(pages[BUILD], "Best build", GREEN).addView(planned);
+        LinearLayout when = panel(pages[BUILD], "When to switch", PURPLE);
+        when.addView(button("Compare levels 10 to 50", new View.OnClickListener() { public void onClick(View v) { findSwitch(p); } }));
+        switched = column(); when.addView(switched);
+        LinearLayout land = panel(pages[BUILD], "Which country", BLUE);
+        land.addView(button("Compare countries", new View.OnClickListener() { public void onClick(View v) { findLand(p); } }));
+        landed = column(); land.addView(landed);
     }
     private Builder.Wish wish(SharedPreferences p) {
         Builder.Wish w = new Builder.Wish();
-        w.goal = p.getInt("bGoal", Builder.PROFIT); w.rarity = p.getInt("bRare", 4); w.pill = p.getInt("bPill", 0);
+        w.rarity = p.getInt("bRare", 4); w.pill = p.getInt("bPill", 0);
         w.skills = p.getInt("bWhat", 0) != 2; w.gear = p.getInt("bWhat", 0) != 1;
-        w.battle = p.getFloat("bBattle", 50); w.fights = Math.max(1, p.getFloat("bFights", 3)); w.budget = p.getFloat("bBudget", 500);
+        w.keep = p.getInt("bKind", 0) == 1 || p.getInt("bKeep", 1) == 0;
+        w.battle = p.getFloat("bBattle", 50); w.fights = Math.max(1, p.getFloat("bFights", 3));
         return w;
     }
     private void askFighter(String problem) {
@@ -2960,13 +3069,15 @@ public class MainActivity extends Activity implements Worker.Screen {
             try {
                 Core core = new Core(Core.NET);
                 JSONObject u = (JSONObject) core.call("user.getUserById", new JSONObject().put("userId", id)), gear = core.worn(id);
-                p.edit().putString("fighter", Builder.Fighter.parse(u, gear, shop(p)).save().toString()).apply();
+                JSONObject f = Builder.Fighter.parse(u, gear, shop(p)).save();
+                if (!id.equals(p.getString("userId", null)) || Scanner.list(p, "factories").length() == 0) f.put("fs", core.factories(id, System.currentTimeMillis()));
+                p.edit().putString("fighter", f.toString()).apply();
             } catch (Exception e) { bad = "Could not read this player. Check your connection and try again."; }
             final String said = bad;
             runOnUiThread(new Runnable() { public void run() {
                 if (isFinishing() || isDestroyed()) return;
                 planSaid = said;
-                if (said.isEmpty()) plan = null;
+                if (said.isEmpty()) { plan = null; steps = null; lands = null; }
                 page();
             } });
         } }).start();
@@ -2975,20 +3086,164 @@ public class MainActivity extends Activity implements Worker.Screen {
         final Builder.Shop shop = shop(p);
         final Builder.Fighter f = Builder.Fighter.load(Scanner.json(p, "fighter"), shop);
         if (f == null) { planSaid = "Choose a player first."; page(); return; }
+        own(p, f, shop);
+        final boolean war = p.getInt("bKind", 0) == 1;
+        final double slide = p.getInt(war ? "bWar" : "bEco", 0) / 20.0;
         final Builder.Wish w = wish(p);
         plan = null; planSaid = "Trying builds…"; page();
         new Thread(new Runnable() { public void run() {
             try { Thread.sleep(60); } catch (InterruptedException ignored) { } // lets the screen show it first
-            final Builder.Plan best = Builder.best(f, shop, w);
+            final Builder.Plan best = war ? Builder.war(f, shop, w, slide) : w.skills ? Builder.economy(f, shop, w, slide) : gearOnly(f, shop, w, slide);
             final Builder.Plan now = Builder.now(f, w);
             now.pill = best.pill;
             runOnUiThread(new Runnable() { public void run() {
                 if (isFinishing() || isDestroyed()) return;
-                plan = best; planNow = now; planSaid = ""; planTypical = shop.typical; planFor = f.name;
+                plan = best; planNow = now; planMan = f; planSaid = ""; planTypical = shop.typical; planFor = f.name;
                 planDay = Builder.day(f, best, shop, w.battle, w.fights); planNowDay = Builder.day(f, now, shop, w.battle, w.fights);
                 page();
             } });
         } }).start();
+    }
+    /** With the skills as they are, the economy slider only decides how much of the income goes into fighting. */
+    private static Builder.Plan gearOnly(Builder.Fighter f, Builder.Shop shop, Builder.Wish w, double slide) {
+        Builder.Plan q = Builder.now(f, w);
+        q.rest = true;
+        if (slide <= 0) return q;
+        w.part = Builder.ALL; w.goal = Builder.BUDGET; w.budget = -(1 - slide) * Builder.day(f, q, shop, 0, 1).of(Builder.MADE);
+        return Builder.best(f, shop, w);
+    }
+    /** Fills in the player's factories: from the saved employees, or typical staff if those are not known. */
+    private void own(SharedPreferences p, Builder.Fighter f, Builder.Shop shop) {
+        boolean me = f.id.equals(p.getString("userId", ""));
+        JSONArray at = me && Scanner.list(p, "factories").length() > 0 ? Scanner.list(p, "factories") : Scanner.json(p, "fighter").optJSONArray("fs"), a = staff(p);
+        if (at == null) at = new JSONArray();
+        java.util.Map<String, Core.Good> by = new java.util.HashMap<String, Core.Good>();
+        for (Core.Good g : allGoods(p)) by.put(g.code, g);
+        Trainer.Man[] men = me ? crew(p, a, by) : new Trainer.Man[0];
+        int known = 0;
+        for (Trainer.Man m : men) if (m != null) known++;
+        f.guessed = known == 0;
+        f.sites = new double[at.length()];
+        double sum = 0, pays = 0;
+        for (int i = 0; i < at.length(); i++) {
+            Core.Factory c = Core.Factory.parse(at.optJSONObject(i), 0);
+            Core.Good g = by.get(c.item);
+            double rate = g == null ? shop.work * 0.9 : g.perWork(), v = c.engine * 24 * rate;
+            if (known == 0) { v += 3 * STAFF_NET * rate / 0.1; f.crew += 3 * (0.02 * 6 * 6 * rate + 0.03); }
+            for (int j = 0; j < men.length; j++) if (men[j] != null && a.optJSONObject(j).optString("f").equals(c.name)) { v += men[j].profit(); f.crew += men[j].percent(2) + 0.03; }
+            f.sites[i] = -v; sum += v; pays++;
+        }
+        java.util.Arrays.sort(f.sites);
+        for (int i = 0; i < f.sites.length; i++) f.sites[i] = -f.sites[i];
+        double typical = shop.work * (3 * 24 + 3 * STAFF_NET / 0.1);
+        f.fresh = pays > 0 ? Math.min(typical, 0.8 * sum / pays) : typical;
+        f.build = 50 * Scanner.price(p, "concrete"); f.fit = 160 * Scanner.price(p, "steel"); // engine level 3 and a break room for three
+    }
+    /** What an ordinary employee leaves a day, at 0.1 coins for a point of work. */
+    private static final double STAFF_NET = 5;
+    /** The saved employees as the Trainer sees them, each knowing who works beside them. Those in unknown factories are null. */
+    private Trainer.Man[] crew(SharedPreferences p, JSONArray a, java.util.Map<String, Core.Good> by) {
+        JSONArray mine = Scanner.list(p, "factories");
+        java.util.Map<String, Core.Factory> where = new java.util.HashMap<String, Core.Factory>();
+        java.util.Map<String, Integer> count = new java.util.HashMap<String, Integer>();
+        for (int i = 0; i < mine.length(); i++) { Core.Factory f = Core.Factory.parse(mine.optJSONObject(i), 0); where.put(f.name, f); }
+        for (int i = 0; i < a.length(); i++) { String f = a.optJSONObject(i).optString("f"); count.put(f, (count.containsKey(f) ? count.get(f) : 0) + 1); }
+        Trainer.Man[] men = new Trainer.Man[a.length()];
+        double market = market(by.values());
+        for (int i = 0; i < men.length; i++) {
+            JSONObject e = a.optJSONObject(i);
+            Core.Factory f = where.get(e.optString("f"));
+            if (f != null && by.containsKey(f.item)) men[i] = fit(Trainer.man(e, f, by.get(f.item), count.get(e.optString("f")) - 1), Scanner.player(p), market);
+        }
+        meet(men, a);
+        return men;
+    }
+    private void findSwitch(final SharedPreferences p) {
+        final Builder.Shop shop = shop(p);
+        final Builder.Fighter f = Builder.Fighter.load(Scanner.json(p, "fighter"), shop);
+        if (f == null) { stepSaid = "Choose a player first."; page(); return; }
+        own(p, f, shop);
+        final Builder.Wish w = wish(p);
+        steps = null; stepSaid = "Trying builds for each level…"; page();
+        new Thread(new Runnable() { public void run() {
+            final double[][] out = new double[9][];
+            for (int i = 0; i < out.length; i++) { try { Thread.sleep(40); } catch (InterruptedException ignored) { } out[i] = Builder.at(f, shop, w, 10 + 5 * i); }
+            runOnUiThread(new Runnable() { public void run() { if (isFinishing() || isDestroyed()) return; steps = out; stepSaid = ""; page(); } });
+        } }).start();
+    }
+    private void findLand(final SharedPreferences p) {
+        final Builder.Shop shop = shop(p);
+        final Builder.Fighter f = Builder.Fighter.load(Scanner.json(p, "fighter"), shop);
+        final Core.Player me = Scanner.player(p);
+        if (f == null || me == null) { landSaid = "Choose a player first."; page(); return; }
+        own(p, f, shop);
+        final Builder.Wish w = wish(p);
+        final Builder.Plan q = plan != null && planMan != null && planMan.id.equals(f.id) ? plan.copy() : Builder.now(f, w);
+        q.rest = false;
+        landSaid = "Reading countries and battles…"; page();
+        new Thread(new Runnable() { public void run() {
+            java.util.List<Builder.Land> got = null;
+            try {
+                Core core = new Core(Core.NET);
+                long now = System.currentTimeMillis();
+                got = Builder.lands(core.lands(), core.battles(Scanner.countries(MainActivity.this, core, now), now), me.country, Scanner.json(p, "unit"), Scanner.json(p, "places"), 20);
+                Builder.judge(got, f, q, shop, w.fights);
+            } catch (Exception ignored) { got = null; }
+            final java.util.List<Builder.Land> found = got;
+            runOnUiThread(new Runnable() { public void run() { if (isFinishing() || isDestroyed()) return; lands = found; landSaid = found == null ? "Could not reach the game. Check your connection and try again." : ""; page(); } });
+        } }).start();
+    }
+    private void renderSwitch() {
+        switched.removeAllViews();
+        if (!stepSaid.isEmpty()) note(switched, stepSaid, GOLD);
+        if (steps == null) { if (stepSaid.isEmpty()) note(switched, "Finds the best economy, mixed and war build for each level with today's prices, and where one overtakes the other.", DIM); return; }
+        int mixed = 0, war = 0;
+        for (int i = steps.length - 1; i >= 0 && steps[i][3] >= 0.15 * 4 * (10 + 5 * i); i--) mixed = 10 + 5 * i;
+        for (int i = steps.length - 1; i >= 0 && steps[i][3] >= 0.5 * 4 * (10 + 5 * i); i--) war = 10 + 5 * i;
+        int first = mixed == 0 ? war : mixed;
+        if (first == 0) switched.addView(text("Stay with an economy build up to level 50.", 15, GREEN), below(8));
+        else {
+            if (first > 10) switched.addView(text("Economy build up to about level " + (first - 5) + ".", 15, GREEN), below(8));
+            if (war != first) switched.addView(text("Mixed build from about level " + first + ".", 15, GOLD), below(4));
+            if (war > 0) switched.addView(text("War build from about level " + war + ".", 15, RED), below(4));
+        }
+        four(switched, new String[]{"Level", "Economy", "Best mix", "War", "In war"}, DIM, -1);
+        for (int i = 0; i < steps.length; i++) {
+            double[] v = steps[i];
+            int best = v[1] >= v[2] ? v[1] > v[0] * 1.001 ? 2 : 1 : 3;
+            four(switched, new String[]{String.valueOf(10 + 5 * i), whole(v[0]), whole(v[1]), whole(v[2]), Math.round(v[3] / (4 * (10 + 5 * i)) * 100) + "%"}, TEXT, best);
+        }
+        note(switched, "Coins a day, factories included. Economy never fights, Best mix is the most profitable of all builds, and War puts every point into fighting but keeps the factories. In war is the share of points the best mix puts into fighting.", DIM);
+        note(switched, "It uses your factories as they are today, and the battle bonus, fights a day and bounty set above. Past level 50 you get mastery points, which favour war.", DIM);
+    }
+    private void four(LinearLayout box, String[] names, int color, int best) {
+        LinearLayout r = across();
+        for (int i = 0; i < names.length; i++) { TextView t = color == DIM ? text(names[i], 12, DIM) : i == 0 ? text(names[i], 13, DIM) : number(names[i], 13, i == best ? GREEN : color); t.setGravity(i == 0 ? Gravity.START : Gravity.END); r.addView(t, share(1)); }
+        box.addView(r, below(6));
+    }
+    private void renderLands() {
+        landed.removeAllViews();
+        if (!landSaid.isEmpty()) note(landed, landSaid, GOLD);
+        if (lands == null) { if (landSaid.isEmpty()) note(landed, "Compares what this build would earn as a citizen of each country: the free skills of its alliance and the bonus in the five battles that suit it best now.", DIM); return; }
+        Builder.Land mine = null;
+        for (Builder.Land l : lands) if (l.ours) mine = l;
+        if (mine == null) return;
+        double gain = lands.get(0).day.left() - mine.day.left();
+        landed.addView(text(gain < 15 ? "Stay in " + mine.name + ". No country earns much more." : lands.get(0).name + " would earn about " + Math.round(gain) + " a day more.", 15, gain < 15 ? GREEN : GOLD), below(8));
+        int n = 0;
+        for (Builder.Land l : lands) {
+            n++;
+            if (n > 6 && !l.ours) continue;
+            line(landed, 3, 3);
+            LinearLayout r = across(), c = column();
+            r.setMinimumHeight(dp(44));
+            c.addView(text(n + ". " + l.name, 14, l.ours ? GOLD : TEXT));
+            c.addView(text("+" + Math.round(l.bonus) + "% in battle, " + l.citizens + " active" + (l.enemy ? ", at war with yours" : ""), 12, l.enemy ? RED : DIM));
+            r.addView(c, share(1));
+            two(r, whole(l.day.left()), l.ours ? "now" : whole(l.day.left() - mine.day.left()), 90, l.day.left() > mine.day.left() ? GREEN : TEXT);
+            landed.addView(r);
+        }
+        note(landed, "Coins a day. A change locks you in for 30 days, and wars, alliances and bonuses change faster than that, so a small lead is not worth a move. Orders of a unit are not counted, and your unit may not take you along.", DIM);
     }
     /** Three columns: what it is, now, and the best. */
     private void versus(LinearLayout box, String name, String now, String best, int color, boolean bold) {
@@ -3007,10 +3262,11 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void renderBuild(SharedPreferences p) {
         whoBox.removeAllViews();
         JSONObject who = Scanner.json(p, "fighter");
-        if (who.has("l")) {
+        if (who.optInt("v") == 2) {
             whoBox.addView(text(who.optString("n"), 16, TEXT));
-            note(whoBox, "Level " + who.optInt("lv") + ", " + who.optInt("p") + " points to place, " + who.optInt("c") + " in Companies stays.", DIM);
+            note(whoBox, "Level " + who.optInt("lv") + ", " + who.optInt("p") + " skill points.", DIM);
         } else note(whoBox, "Choose yourself or another player. The app reads their public skills and gear and looks for a better build.", DIM);
+        renderSwitch(); renderLands();
         planned.removeAllViews();
         if (!planSaid.isEmpty()) note(planned, planSaid, GOLD);
         if (plan == null) { if (planSaid.isEmpty()) note(planned, "Pick what matters to you above and tap Find the best build.", DIM); return; }
@@ -3022,26 +3278,35 @@ public class MainActivity extends Activity implements Worker.Screen {
             if (x + y + m + n == 0) continue;
             versus(planned, Builder.NAMES[i], x + (m > 0 ? " +" + m : ""), y + (n > 0 ? " +" + n : ""), y + n > x + m ? GREEN : y + n < x + m ? RED : TEXT, false);
         }
-        line(planned, 8, 4);
+        int owns = planMan == null ? 0 : planMan.sites.length, more = 2 + plan.skill[Builder.COMPANIES] - owns;
+        if (more > 0) note(planned, "Needs " + more + " more " + (more == 1 ? "factory" : "factories") + ". The next one costs about " + Math.round(planMan.build * (owns + 1) + planMan.fit) + " coins with engine level 3 and room for three.", GOLD);
+        if (!plan.rest) { line(planned, 8, 4);
         versus(planned, "Gear", "Now", "Best", DIM, true);
         for (int i = 0; i < 6; i++) versus(planned, Builder.SLOTS[i], i == 0 && planNow.gear[0] != null ? Core.goodName(Core.itemName(planNow.gear[0].code)) + " " + planNow.gear[0].a + "/" + planNow.gear[0].b : piece(planNow.gear[i]),
                 i == 0 && plan.gear[0] != null ? Core.goodName(Core.itemName(plan.gear[0].code)) + " " + plan.gear[0].a + "/" + plan.gear[0].b : piece(plan.gear[i]), plan.gear[i] == null ? DIM : RARITY_COLOR[plan.gear[i].rarity], false);
         versus(planned, "Ammo", planNow.ammo == 0 ? "None" : Core.goodName(Builder.AMMO[planNow.ammo]), plan.ammo == 0 ? "None" : Core.goodName(Builder.AMMO[plan.ammo]), TEXT, false);
         versus(planned, "Food", Core.goodName(Builder.FOOD[planNow.food]), Core.goodName(Builder.FOOD[plan.food]), TEXT, false);
-        versus(planned, "Pill", planNow.pill ? "Yes" : "No", plan.pill ? "Yes" : "No", TEXT, false);
+        versus(planned, "Pill", planNow.pill ? "Yes" : "No", plan.pill ? "Yes" : "No", TEXT, false); }
         line(planned, 8, 4);
         versus(planned, "A day", "Now", "Best", DIM, true);
         versus(planned, "Damage", Core.brief(Math.round(a.damage)), Core.brief(Math.round(b.damage)), b.damage > a.damage ? GREEN : RED, false);
         versus(planned, "Hits", String.valueOf(Math.round(a.hits)), String.valueOf(Math.round(b.hits)), TEXT, false);
         versus(planned, "Cases", String.valueOf(Math.round(a.cases)), String.valueOf(Math.round(b.cases)), TEXT, false);
         versus(planned, "Own work", whole(a.work), whole(b.work), TEXT, false);
+        versus(planned, "Factories", whole(a.factories), whole(b.factories), TEXT, false);
         versus(planned, "From cases", whole(a.caseCoins), whole(b.caseCoins), TEXT, false);
         versus(planned, "Gear prizes", whole(a.prizes), whole(b.prizes), TEXT, false);
         versus(planned, "Bounties", whole(a.bounty), whole(b.bounty), TEXT, false);
         versus(planned, "Gear wear", whole(-a.gear), whole(-b.gear), TEXT, false);
         versus(planned, "Ammo, food, pill", whole(-a.ammo - a.food - a.pill), whole(-b.ammo - b.food - b.pill), TEXT, false);
         versus(planned, "Result", whole(a.left()), whole(b.left()), b.left() >= 0 ? GREEN : RED, false);
-        note(planned, "Gear wear is counted at market price, also for pieces they won or crafted. What factories earn is not in the result.", DIM);
+        if (!plan.rest) {
+            versus(planned, "Of that, fighting", whole(a.war()), whole(b.war()), b.war() >= 0 ? GREEN : RED, false);
+            versus(planned, "Pays from a bounty of", a.even() <= 0 ? "Any" : String.format(java.util.Locale.ENGLISH, "%.3f", a.even()), b.even() <= 0 ? "Any" : String.format(java.util.Locale.ENGLISH, "%.3f", b.even()), TEXT, false);
+            note(planned, "The bounty is per 1K damage: from that price on the fighting costs nothing.", DIM);
+        }
+        note(planned, "Gear wear is counted at market price, also for pieces they won or crafted.", DIM);
+        note(planned, planMan != null && planMan.guessed ? "Factories count with three ordinary employees each, because the staff is not known." : "Factories count with your saved employees as they are now.", DIM);
         note(planned, "Prizes and bounties are averages of about 170 finished fights, so a single day can be very different. Small fights are the least certain.", DIM);
         if (planTypical) note(planned, "Some gear prices are typical ones from January 2027. With an API key in Settings the app uses today's sales.", GOLD);
     }

@@ -5,6 +5,7 @@
 An unofficial Android app for War Era players, made in Portugal. It works for players of every country. It is in English and Portuguese. It reads the game's public API and shows:
 
 - **Snipes**: the damage and hits needed for each battle prize, and the set that pays best for your health
+- **Bounty**: open bounties, what they pay you for a hit after costs, and contracts up for auction
 - **Battles**: open battles and the earliest time each round can close
 - **League**: your place in the weekly league, what each paying place takes, and whether the rivals you enter can pass you
 - **Gear**: whether each piece is worth more as scraps or on the market, at which hours bargains are missed, and what crafting costs and sells for

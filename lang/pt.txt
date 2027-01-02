@@ -1229,10 +1229,88 @@ Cases|Caixas
 Own work|Trabalho próprio
 From cases|Das caixas
 Gear prizes|Prémios de equip.
-Bounties|Recompensas
+Bounties|Bounties
 Gear wear|Desgaste
 Ammo, food, pill|Munição, comida, comp.
 Result|Resultado
 Gear wear is counted at market price, also for pieces they won or crafted. What factories earn is not in the result.|O desgaste conta ao preço de mercado, também nas peças que ganharam ou fabricaram. O que as fábricas rendem não entra no resultado.
 Prizes and bounties are averages of about 170 finished fights, so a single day can be very different. Small fights are the least certain.|Os prémios e as recompensas são médias de cerca de 170 lutas terminadas, por isso um dia pode ser muito diferente. As lutas pequenas são as menos certas.
 Some gear prices are typical ones from January 2027. With an API key in Settings the app uses today's sales.|Alguns preços de equipamento são os típicos de janeiro de 2027. Com uma chave API nas Definições a app usa as vendas de hoje.
+Bounty|Bounties
+Open bounties|Bounties abertas
+Contracts for units|Contratos para unidades
+Bounties appear here once your player is loaded.|As bounties aparecem aqui quando o teu jogador estiver carregado.
+No battle pays a bounty right now.|Nenhuma batalha paga bounty neste momento.
+Every open bounty is against your country or its friends.|Todas as bounties abertas são contra o teu país ou os seus amigos.
+No bounty covers your hits right now.|Nenhuma bounty cobre os teus golpes neste momento.
+1 bounty covers your hits. Go now.|1 bounty cobre os teus golpes. Vai agora.
+# bounties cover your hits. Go for the first one.|# bounties cobrem os teus golpes. Vai à primeira.
+A hit costs you # and brings # in cases. Gear prizes come on top.|Um golpe custa-te # e traz # em caixas. Os prémios de equipamento são à parte.
+Per 1K|Por 1K
+A hit pays|Por golpe
+After costs|Após custos
+For *|Por *
+*, your damage +#%|*, o teu dano +#%
+*, your damage -#%|*, o teu dano -#%
+Against your country or its friends|Contra o teu país ou os seus amigos
+No health for a hit now. # hits empty the pool|Sem vida para um golpe agora. # golpes esvaziam o prémio
+Your # hit now: about # coins. # hits empty the pool|O teu # golpe agora: cerca de # moedas. # golpes esvaziam o prémio
+Your # hits now: about # coins. # hits empty the pool|Os teus # golpes agora: cerca de # moedas. # golpes esvaziam o prémio
+Everyone on that side takes from the same pool, so a small one can be gone before you arrive. Tap a bounty to open the battle.|Todos desse lado tiram do mesmo prémio, por isso um pequeno pode acabar antes de chegares. Toca numa bounty para abrir a batalha.
+Everyone on that side takes from the same pool, so a small one can be gone before you arrive. Click a bounty to open the battle.|Todos desse lado tiram do mesmo prémio, por isso um pequeno pode acabar antes de chegares. Clica numa bounty para abrir a batalha.
+# damage for # coins, # per 1K|# de dano por # moedas, # por 1K
+# damage for # coins, # per 1K. Only for units with a good reputation|# de dano por # moedas, # por 1K. Só para unidades com boa reputação
+No contract is up for auction right now.|Não há contratos em leilão neste momento.
+Could not load the contracts.|Não foi possível carregar os contratos.
+Countries auction these to units for 5 to 25 minutes, and the unit must do all of the damage. Bids are made in the game.|Os países leiloam-nos a unidades durante 5 a 25 minutos, e a unidade tem de fazer o dano todo. As licitações fazem-se no jogo.
+When a bounty makes your hits pay for themselves|Quando uma bounty faz os teus golpes pagarem-se
+Tell me when a bounty makes my hits pay for themselves|Avisar quando uma bounty faz os meus golpes pagarem-se
+Bounty for *|Bounty por *
+# for 1,000 damage, # coins left.|# por 1.000 de dano, restam # moedas.
+Your # hits would bring about # coins from it.|Os teus # golpes renderiam cerca de # moedas dela.
+Level #, # skill points.|Nível #, # pontos de skill.
+Most profit: fights for cases and prizes|Mais lucro: luta por caixas e prémios
+Most damage: for bounties and contracts|Dano máximo: para bounties e contratos
+Mix: #% of the way from most profit to most damage|Misto: #% do caminho entre mais lucro e dano máximo
+Most production: no fighting|Mais produção: sem lutar
+Even: the most damage your income still pays for|Equilíbrio: o maior dano que o teu rendimento ainda paga
+Mix: up to #% of the income goes into fighting|Misto: até #% do rendimento vai para a luta
+From income to damage|Do rendimento ao dano
+Up to|Até
+Keep my factories|Manter fábricas
+Factories may change|Podem mudar
+Bounty per 1K|Bounty por 1K
+In War the factories always stay. A bounty of 0.014 is the average of all fights, since many pay none. Put in 0.025 if you only fight where one is open.|Em Guerra as fábricas ficam sempre. Uma bounty de 0.014 é a média de todas as lutas, porque muitas não pagam nada. Põe 0.025 se só lutas onde há uma aberta.
+When to switch|Quando mudar
+Compare levels 10 to 50|Comparar níveis 10 a 50
+Trying builds for each level…|A testar builds para cada nível…
+Finds the best economy, mixed and war build for each level with today's prices, and where one overtakes the other.|Encontra a melhor build de economia, mista e de guerra para cada nível com os preços de hoje, e onde uma ultrapassa a outra.
+Stay with an economy build up to level 50.|Fica com uma build de economia até ao nível 50.
+Economy build up to about level #.|Build de economia até cerca do nível #.
+Mixed build from about level #.|Build mista a partir de cerca do nível #.
+War build from about level #.|Build de guerra a partir de cerca do nível #.
+Best mix|Misto
+In war|Em guerra
+Coins a day, factories included. Economy never fights, Best mix is the most profitable of all builds, and War puts every point into fighting but keeps the factories. In war is the share of points the best mix puts into fighting.|Moedas por dia, com as fábricas. Economia nunca luta, Misto é a mais lucrativa de todas as builds, e Guerra põe todos os pontos na luta mas mantém as fábricas. Em guerra é a parte dos pontos que o misto põe na luta.
+It uses your factories as they are today, and the battle bonus, fights a day and bounty set above. Past level 50 you get mastery points, which favour war.|Usa as tuas fábricas como estão hoje, e o bónus de batalha, lutas por dia e bounty definidos acima. Depois do nível 50 recebes pontos de mestria, que favorecem a guerra.
+Which country|Que país
+Compare countries|Comparar países
+Reading countries and battles…|A ler países e batalhas…
+Compares what this build would earn as a citizen of each country: the free skills of its alliance and the bonus in the five battles that suit it best now.|Compara o que esta build ganharia como cidadão de cada país: as skills grátis da aliança e o bónus nas cinco batalhas que mais lhe convêm agora.
+Stay in *. No country earns much more.|Fica em *. Nenhum país rende muito mais.
+* would earn about # a day more.|* renderia cerca de # por dia a mais.
++#% in battle, # active|+#% em batalha, # ativos
++#% in battle, # active, at war with yours|+#% em batalha, # ativos, em guerra com o teu
+now|agora
+Coins a day. A change locks you in for 30 days, and wars, alliances and bonuses change faster than that, so a small lead is not worth a move. Orders of a unit are not counted, and your unit may not take you along.|Moedas por dia. Uma mudança prende-te durante 30 dias, e guerras, alianças e bónus mudam mais depressa, por isso uma pequena vantagem não vale a mudança. As ordens de unidade não contam, e a tua unidade pode não ir contigo.
+Companies|Empresas
+Needs # more factory. The next one costs about # coins with engine level 3 and room for three.|Precisa de mais # fábrica. A próxima custa cerca de # moedas com motor nível 3 e lugar para três.
+Needs # more factories. The next one costs about # coins with engine level 3 and room for three.|Precisa de mais # fábricas. A próxima custa cerca de # moedas com motor nível 3 e lugar para três.
+Of that, fighting|Disso, a luta
+Pays from a bounty of|Paga-se com bounty de
+The bounty is per 1K damage: from that price on the fighting costs nothing.|A bounty é por 1K de dano: a partir desse preço a luta não custa nada.
+Gear wear is counted at market price, also for pieces they won or crafted.|O desgaste conta ao preço de mercado, também em peças ganhas ou fabricadas.
+Factories count with three ordinary employees each, because the staff is not known.|As fábricas contam com três empregados normais cada, porque a equipa não é conhecida.
+Factories count with your saved employees as they are now.|As fábricas contam com os teus empregados guardados como estão agora.
+War|Guerra
+Level|Nível

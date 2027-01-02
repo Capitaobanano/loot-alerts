@@ -44,7 +44,7 @@ $L.AtomicLong = class extends $L.Object { constructor() { super(); this.v = 0; }
 $L.System = { currentTimeMillis$0: () => Date.now() };
 
 // ---- boxed values ----
-$L.Math = { log$1: Math.log, abs$1: Math.abs, ceil$1: Math.ceil, floor$1: Math.floor, max$2: Math.max, min$2: Math.min, pow$2: Math.pow, round$1: Math.round,
+$L.Math = { log$1: Math.log, sqrt$1: Math.sqrt, abs$1: Math.abs, ceil$1: Math.ceil, floor$1: Math.floor, max$2: Math.max, min$2: Math.min, pow$2: Math.pow, round$1: Math.round,
   rint$1: x => { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r; } };
 $L.Double = { compare$2: (a, b) => a !== a ? (b !== b ? 0 : 1) : b !== b ? -1 : $J.cmp(a, b), isNaN$1: x => x !== x, parseDouble$1: s => { const t = $S.trim$0(s); return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) ? Number(t) : $J.fail('NumberFormatException', t); } };
 $L.Float = { parseFloat$1: s => $L.Double.parseDouble$1(s) };
@@ -262,6 +262,10 @@ $L.EditText = class extends $L.TextView {
   setMinLines$1(n) { this.el.rows = n; } setFilters$1(f) { this.el.maxLength = f[0].n; } addTextChangedListener$1(l) { this.heard.push(l); }
 };
 $L.Switch = class extends $L.View { make() { const e = document.createElement('label'); e.className = 'switch'; this.box = document.createElement('input'); this.box.type = 'checkbox'; e.append(this.box, document.createElement('i')); return e; } setContentDescription$1(s) { this.box.setAttribute('aria-label', s); } setChecked$1(on) { this.box.checked = on; } setOnCheckedChangeListener$1(l) { this.box.onchange = () => l.onCheckedChanged$2(this, this.box.checked); } };
+$L.SeekBar = class extends $L.View {
+  make() { const e = document.createElement('input'); e.type = 'range'; e.className = 'slide'; e.min = 0; e.step = 1; e.oninput = () => this.l && this.l.onProgressChanged$3(this, +e.value, true); e.onchange = () => this.l && this.l.onStopTrackingTouch$1(this); return e; }
+  setMax$1(n) { this.el.max = n; } getProgress$0() { return +this.el.value; } setProgress$1(v) { this.el.value = v; } setOnSeekBarChangeListener$1(l) { this.l = l; }
+};
 $L.ArrayAdapter = class extends $L.Object { $c(c, layout, items) { this.items = items; return this; } setDropDownViewResource$1() { } };
 $L.Spinner = class extends $L.View {
   make() { const e = document.createElement('select'); e.className = 'edit'; return e; } setAdapter$1(a) { this.el.replaceChildren(...a.items.map(s => { const o = document.createElement('option'); o.textContent = $J.words(s); return o; })); } setSelection$1(i) { this.el.selectedIndex = i; } getSelectedItemPosition$0() { return this.el.selectedIndex; }

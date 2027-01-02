@@ -28,8 +28,9 @@ dialog{margin:auto;width:min(460px,92vw);max-height:86vh;overflow:auto;backgroun
  .page>.lin.col:not(.cut)>.text{margin:0 0 12px!important}
  .page.rows{columns:auto}.page.rows>.lin>.cut{display:block;columns:400px;column-gap:28px;column-rule:1px solid #1e2836}
  .page.rows>.lin>.cut>*{break-inside:avoid}
- .root>.lin:first-child{max-width:900px}
+ .root>.lin:first-child{width:100%;max-width:980px;flex-direction:row}.root>.lin:first-child>.lin{flex:1 1 0!important;margin:0 3px 0 0!important}
 }
 dialog .edit:not(.cut){background:#06080c;border:1px solid #33425a;padding:12px 10px;font-size:15px}
 /* Numbers too wide for their column, in a wider font, reach into the free space on their left instead of being cut. */
 .text.one[style*="right"],.text.one[style*="right"]>span{overflow:visible}.text.one[style*="right"]>span{flex:none}
+.slide{appearance:auto;width:100%;min-height:48px;accent-color:#e3b341;cursor:pointer}

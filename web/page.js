@@ -88,10 +88,9 @@ class WebApp extends MainActivity {
   draw$0() {
     super.draw$0();
     this._pages.forEach(p => p.el.classList.add('page')); this._pages[1].el.classList.add('rows');
-    if (innerWidth >= 860) { this._tabs[5].setText$1('Economy'); this._tabs[8].setText$1('Settings'); for (const t of [this._tabs[5], this._tabs[8]]) t.in.textContent = t.in.textContent.toUpperCase(); }
     document.querySelector('#app > .lin').classList.add('root'); document.documentElement.lang = Lang._pt ? 'pt' : 'en';
     // Loading follows the tab here, so the phone's Wi-Fi choice has no use.
-    for (const p of this._pages[7].el.children) { const t = p.querySelector('.text'); if (t && t.textContent === Lang.tr$1('Load data while the app is closed').toUpperCase()) p.classList.add('gone'); }
+    for (const p of this._pages[this._pages.length - 1].el.children) { const t = p.querySelector('.text'); if (t && t.textContent === Lang.tr$1('Load data while the app is closed').toUpperCase()) p.classList.add('gone'); }
   }
   saveCopy$0() {
     if (Scanner.prefs$1(this).getString$2('userId', null) == null) { this.askName$1(null); return; }
