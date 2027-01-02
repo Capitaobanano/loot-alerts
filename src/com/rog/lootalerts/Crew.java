@@ -161,7 +161,7 @@ final class Crew {
         if (v != null) return v;
         List<One> here = in(all, w, r);
         double s = sum(earn(here, rooms.get(r), r, true));
-        for (One o : here) if (o.at != r) s -= 0.05;
+        for (One o : here) if (o.at != r) s -= 0.2;
         seen.put(key, s);
         return s;
     }

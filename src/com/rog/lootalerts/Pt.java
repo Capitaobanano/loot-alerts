@@ -1687,5 +1687,13 @@ final class Pt {
         "Against its raw good:", "Face à matéria-prima:",
         "#% in 7 days", "#% em 7 dias",
         "The graph appears once the app has read a few prices", "O gráfico aparece quando a app tiver lido alguns preços",
+        "Your saved employees are from before the app could see tools. Copy them again from the simulator and tap Paste employees", "Os teus empregados guardados são de antes de a app ver ferramentas. Copia-os de novo do simulador e toca em Colar empregados",
+        "Your saved employees are from before the app could see tools", "Os teus empregados guardados são de antes de a app ver ferramentas",
+        "Copy them again from the simulator and tap Paste employees", "Copia-os de novo do simulador e toca em Colar empregados",
+        "Your saved employees are from before the app could see tools. Copy them again from the simulator and click Paste employees", "Os teus empregados guardados são de antes de a app ver ferramentas. Copia-os de novo do simulador e clica em Colar empregados",
+        "Copy them again from the simulator and click Paste employees", "Copia-os de novo do simulador e clica em Colar empregados",
+        "These depend on nationality, which is not filled in: *. Open each employee in the Trainer and set Works in, also for those beside them", "Estes dependem da nacionalidade, que não está preenchida: *. Abre cada empregado no Treinador e define Trabalha em, também para quem está ao lado",
+        "These depend on nationality, which is not filled in: *", "Estes dependem da nacionalidade, que não está preenchida: *",
+        "Open each employee in the Trainer and set Works in, also for those beside them", "Abre cada empregado no Treinador e define Trabalha em, também para quem está ao lado",
     };
 }

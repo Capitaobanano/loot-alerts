@@ -1,5 +1,10 @@
 # Changes
 
+## 5.9.1 (2 January 2027)
+
+- Who works where no longer suggests moves that bring almost nothing, and names the employees whose nationality it needs to know.
+- Who holds which tool says so when your saved employees are too old to show their tools.
+
 ## 5.9.0 (2 January 2027)
 
 - **Who works where** (Staff): tries every swap of your employees between your factories and says who to move, what it brings, and why: a trait that works better there, a good that sells better, or a better factory. It also shows who works well together in each factory.

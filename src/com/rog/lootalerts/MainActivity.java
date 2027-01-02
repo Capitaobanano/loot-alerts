@@ -2927,6 +2927,9 @@ public class MainActivity extends Activity implements Worker.Screen {
                 placeBox.addView(r);
             }
         }
+        StringBuilder ask = new StringBuilder();
+        for (Crew.One o : team) if (o.m.home == 0 && (o.m.has.contains("Cosmopolitan") || o.m.has.contains("Xenophobe") || o.m.has.contains("Nationalist"))) ask.append(ask.length() == 0 ? "" : ", ").append(o.name);
+        if (ask.length() > 0) note(placeBox, "These depend on nationality, which is not filled in: " + ask + ". Open each employee in the Trainer and set Works in, also for those beside them.", GOLD);
         placeBox.addView(label("Who works well together", 14, GOLD), below(12));
         for (int r = 0; r < rooms.size(); r++) {
             StringBuilder who = new StringBuilder();
@@ -2963,6 +2966,10 @@ public class MainActivity extends Activity implements Worker.Screen {
     private void renderTools(SharedPreferences p) {
         toolBox.removeAllViews();
         if (!team(p)) { note(toolBox, "Paste your employees first.", DIM); return; }
+        boolean seen = false;
+        JSONArray saved = staff(p);
+        for (int i = 0; i < saved.length(); i++) seen |= saved.optJSONObject(i).has("g");
+        if (!seen) { note(toolBox, "Your saved employees are from before the app could see tools. Copy them again from the simulator and tap Paste employees.", GOLD); return; }
         final double[] best = Crew.tools(team);
         double gain = 0;
         java.util.List<Integer> order = new java.util.ArrayList<Integer>();
