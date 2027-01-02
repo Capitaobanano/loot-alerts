@@ -2471,13 +2471,21 @@ public class MainActivity extends Activity implements Worker.Screen {
         double market = market(by.values());
         final java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>(); // {employee, profit, worth of a session, sessions, place in the list}
         double sum = 0; int left = 0, lost = 0;
+        Trainer.Man[] men = new Trainer.Man[a.length()];
+        for (int i = 0; i < men.length; i++) {
+            JSONObject e = a.optJSONObject(i);
+            Integer at = where.get(e.optString("f"));
+            Core.Factory f = at == null ? null : Core.Factory.parse(mine.optJSONObject(at), 0);
+            if (f != null && by.containsKey(f.item)) men[i] = fit(Trainer.man(e, f, by.get(f.item), count.get(e.optString("f")) - 1), me, market);
+        }
+        meet(men, a);
         for (int i = 0; i < a.length(); i++) {
             JSONObject e = a.optJSONObject(i);
             Integer at = where.get(e.optString("f"));
             Core.Factory f = at == null ? null : Core.Factory.parse(mine.optJSONObject(at), 0);
             Core.Good g = f == null ? null : by.get(f.item);
             if (g == null) { rows.add(new Object[]{e, Double.NaN, 0.0, e.optInt("s"), i}); left += e.optInt("s"); lost++; continue; }
-            Trainer.Man m = fit(Trainer.man(e, f, g, count.get(e.optString("f")) - 1), me, market);
+            Trainer.Man m = men[i];
             double one = m.left > 0 ? Trainer.session(m, 0) : 0;
             sum += m.profit(); left += m.left;
             rows.add(new Object[]{e, m.profit(), one, m.left, i});
@@ -2514,6 +2522,15 @@ public class MainActivity extends Activity implements Worker.Screen {
         return raw.isEmpty() ? 0 : raw.get(raw.size() / 2);
     }
     private static Trainer.Man fit(Trainer.Man m, Core.Player me, double market) { m.market = market; m.manage = me == null ? 0 : me.manage; return m; }
+    /** Tells each of these employees who works beside them. men and a are in the same order, and some may be null. */
+    private static void meet(Trainer.Man[] men, JSONArray a) {
+        for (int i = 0; i < men.length; i++) {
+            if (men[i] == null) continue;
+            java.util.List<Trainer.Man> crew = new java.util.ArrayList<Trainer.Man>();
+            for (int j = 0; j < men.length; j++) if (j != i && men[j] != null && a.optJSONObject(j).optString("f").equals(a.optJSONObject(i).optString("f"))) crew.add(men[j]);
+            men[i].crew = crew;
+        }
+    }
     /** Percent that Management adds to everybody's output. */
     private static double company(Core.Player me) { return 2 * (me == null ? 1 : me.boss); }
 
@@ -2542,6 +2559,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             Core.Factory f = at == null ? null : Core.Factory.parse(mine.optJSONObject(at), 0);
             if (f != null && by.containsKey(f.item)) men[i] = fit(Trainer.man(e, f, by.get(f.item), count.get(e.optString("f")) - 1), me, market);
         }
+        meet(men, a);
         for (int i = 0; i < a.length(); i++) {
             JSONObject e = a.optJSONObject(i);
             if (men[i] == null) continue;
@@ -2788,6 +2806,17 @@ public class MainActivity extends Activity implements Worker.Screen {
             trainBox.addView(r, below(8));
             note(trainBox, "Some traits of coworkers depend on these two.", DIM);
         }
+        // The people beside them, if as many are saved there as the box says.
+        java.util.List<Trainer.Man> crew = new java.util.ArrayList<Trainer.Man>();
+        StringBuilder beside = new StringBuilder();
+        for (int i = 0; i < known.length(); i++) {
+            JSONObject e = known.optJSONObject(i);
+            if (e == who || !e.optString("f").equals(f.name)) continue;
+            crew.add(fit(Trainer.man(e, f, g, m.coworkers), Scanner.player(p), m.market));
+            beside.append(beside.length() == 0 ? "" : ", ").append(e.optString("n"));
+        }
+        if (!crew.isEmpty() && crew.size() == m.coworkers) { m.crew = crew; note(trainBox, "Coworkers counted: " + beside + ".", DIM); }
+        else if (m.coworkers > 0) note(trainBox, "Coworkers are not counted, because this factory does not have that many saved employees.", GOLD);
         note(trainBox, "Earns " + two(m.earns()) + " and costs " + two(m.wage()) + ", so " + two(m.profit()) + " a day for you.", m.profit() < 0 ? RED : TEXT);
 
         java.util.List<Trainer.Trait> traits = Trainer.traits(m);
@@ -2802,6 +2831,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             LinearLayout l = column();
             l.addView(label(c.name, 14, TEXT));
             l.addView(text(c.note + ".", 12, DIM));
+            if (Math.abs(c.crew) >= 0.005) l.addView(text("Of that, " + plus(c.crew) + " through coworkers", 12, c.crew > 0 ? GREEN : RED));
             r.addView(l, share(1));
             cell(number(c.needs ? "?" : plus(c.worth), 14, c.needs ? DIM : c.worth > 0.005 ? GREEN : c.worth < -0.005 ? RED : DIM), r, 72);
             trainBox.addView(r);
@@ -2822,6 +2852,7 @@ public class MainActivity extends Activity implements Worker.Screen {
             LinearLayout l = column();
             l.addView(label(t.name + (on ? " (chosen)" : m.has.contains(t.name) ? " (has it)" : ""), 14, on ? GOLD : t.kind == Trainer.GOOD ? GREEN : t.kind == Trainer.BAD ? RED : t.kind == Trainer.MIXED ? BLUE : TEXT));
             l.addView(text(t.note + ".", 12, DIM));
+            if (Math.abs(t.crew) >= 0.005) l.addView(text("Of that, " + plus(t.crew) + " through coworkers", 12, t.crew > 0 ? GREEN : RED));
             r.addView(l, share(1));
             cell(number(plus(t.worth), 14, t.worth > 0.005 ? GREEN : t.worth < -0.005 ? RED : DIM), r, 72);
             r.setContentDescription(Lang.tr(t.name + ", " + plus(t.worth) + " coins a day" + (on ? ", chosen" : "")));

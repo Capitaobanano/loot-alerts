@@ -28,6 +28,7 @@ final class Trainer {
         java.util.Set<String> has = new java.util.HashSet<String>(); // their traits
         int here; // full days in this factory: some traits grow with them
         int sex, home; // 0 unknown; 1 woman, 2 man; 1 working in their own country, 2 abroad
+        List<Man> crew; // the others in the factory, or null while they are not known
         int gem; // what Diamond in the Rough adds to: 0 unknown, 1 Production, 2 Luck, 3 happiness
         double paid() { return market > 0 ? market : price; }
         /** Days until they ask to retire, a year being a day. */
@@ -39,6 +40,10 @@ final class Trainer {
         double profit() { return earns() - wage(); }
         /** Production from training raises the pay. */
         double trained(double n) { return POINTS * n * (price * bonus - pay * paid()); }
+        /** Production from training, with what it does to the coworkers and to the traits that compare them. */
+        double drill(double n) { return trained(n) + sum(team(this, n, 0, null, null)); }
+        /** A lower pay, with the same. */
+        double deal(double n) { return cheaper(n) + sum(team(this, 0, n, null, null)); }
         /** Production from a trait does not. */
         double free(double n) { return POINTS * n * price * bonus; }
         /** Percentages add up in the game, so each counts on the output without bonuses. */
@@ -57,6 +62,7 @@ final class Trainer {
     static final int GOOD = 1, SOMETIMES = 2, MIXED = 3, BAD = 4;
     static final class Trait {
         final String name, note; final int kind; double worth; // coins a day, on average until they retire
+        double crew; // the part of it that comes through coworkers
         Trait(String name, int kind, double worth, String note) { this.name = name; this.kind = kind; this.worth = worth; this.note = note; }
     }
     private interface OnDay { double at(int day); }
@@ -122,8 +128,140 @@ final class Trainer {
         t.add(new Trait("Climber", BAD, -average(m, new OnDay() { public double at(int d) { return POINTS_PAY(m) * 0.02 * ((m.here + d) / 7); } }), "Pay rises every week"));
         t.add(new Trait("Flight Risk", BAD, 0, "Quits below 50 happiness"));
         for (java.util.Iterator<Trait> it = t.iterator(); it.hasNext();) { Trait x = it.next(); if (!m.has.contains(x.name) && clash(m.has, x.name) != null) it.remove(); } // the game never deals these
+        if (m.crew != null && !m.crew.isEmpty()) for (int i = 0; i < t.size(); i++) t.set(i, met(m, t.get(i)));
         Collections.sort(t, new Comparator<Trait>() { public int compare(Trait a, Trait b) { return Double.compare(b.worth, a.worth); } });
         return t;
+    }
+    /** A trait with the real coworkers in place of similar ones. */
+    private static Trait met(Man m, Trait t) {
+        boolean has = m.has.contains(t.name);
+        double own = t.worth;
+        String note = t.note;
+        int women = 0, men = 0, here = 0, away = 0;
+        for (Man c : m.crew) { if (c.sex == 1) women++; if (c.sex == 2) men++; if (c.home == 1) here++; if (c.home == 2) away++; }
+        int n = m.crew.size();
+        boolean sexes = women + men == n, homes = m.home > 0 && here + away == n;
+        if (MEET.contains(t.name)) own = 0;
+        else if (sexes && (t.name.equals("Girl Power") || t.name.equals("Misogynist"))) own = m.percent((t.name.equals("Girl Power") ? 15 : -15) * Math.min(2, women));
+        else if (sexes && (t.name.equals("Band of Brothers") || t.name.equals("Misandrist"))) own = m.percent((t.name.equals("Band of Brothers") ? 15 : -15) * Math.min(2, men));
+        else if (homes && t.name.equals("Nationalist") && (m.home == 1 || away == 0)) own = m.home == 1 && here * 2 >= n ? m.happiness(10) : 0;
+        else if (homes && t.name.equals("Xenophobe") && (m.home == 1 || here > 0)) own = m.home == 2 || away > 0 ? m.both(-2, -5) : 0;
+        else if (homes && t.name.equals("Cosmopolitan") && (m.home == 1 && away < 2 || m.home == 2 && away == 0)) own = m.home == 2 || away > 0 ? m.free(2) : 0;
+        double[] d = team(m, 0, 0, (has ? "-" : "") + t.name, null);
+        if (has) { d[0] = -d[0]; d[1] = -d[1]; }
+        if (t.name.equals("Foreman")) note = "+9 happiness for each coworker";
+        if (t.name.equals("Bully")) note = "+2, but -10 happiness for coworkers";
+        if (t.name.equals("Mentor")) note = "-1 Production, but +2 for each weaker coworker";
+        Trait x = new Trait(t.name, t.kind, own + d[0] + d[1], note);
+        x.crew = Math.abs(d[1]) > 0 ? d[1] : 0;
+        return x;
+    }
+    /** Traits that compare the people in a factory or work on all of them, which team() counts whole. */
+    private static final java.util.Set<String> MEET = new java.util.HashSet<String>(java.util.Arrays.asList("Foreman", "Comic", "Bully", "Mentor", "Rival", "Prima Donna", "Envious"));
+    private static double sum(double[] d) { return d[0] + d[1]; }
+
+    /**
+     * What changes between the people of a factory when one of them gets more Production, less pay or another trait ("-" before
+     * its name if they lose it), in coins a day: {for them, for the coworkers}. Only the traits in MEET are in it, and
+     * nothing that the card does by itself. A coworker who retires sooner counts for the days they have left. With "also",
+     * that coworker gets one Production too.
+     */
+    static double[] team(Man m, double more, double cut, String trait, Man also) {
+        double[] out = new double[2];
+        if (m.crew == null || m.crew.isEmpty()) return out;
+        List<Man> was = new ArrayList<Man>();
+        was.add(m); was.addAll(m.crew);
+        boolean any = trait != null && MEET.contains(trait.replace("-", ""));
+        for (Man c : was) for (String n : MEET) any |= c.has.contains(n);
+        if (!any) return out;
+        List<Man> now = new ArrayList<Man>(was);
+        Man x = copy(m);
+        double ask = m.has.contains("Modest") ? 0.85 : m.has.contains("Greedy") ? 1.2 : 1;
+        x.production += more;
+        if (cut > 0 && m.cheaper(cut) > 0) x.pay -= cut * ask;
+        if (trait != null) {
+            String n = trait.replace("-", "");
+            double k = n.equals("Modest") ? 0.85 : n.equals("Greedy") ? 1.2 : 1;
+            if (trait.startsWith("-")) { x.has.remove(n); x.pay /= k; } else { x.has.add(n); x.pay *= k; }
+        }
+        now.set(0, x);
+        double[] base = bare(was), then = base.clone();
+        then[0] += more;
+        for (int i = 1; i < was.size(); i++) if (was.get(i) == also) { Man c = copy(also); c.production++; now.set(i, c); then[i]++; }
+        double[][] a = meet(was, base), b = meet(now, then);
+        for (int i = 0; i < now.size(); i++) {
+            Man c = now.get(i);
+            double n = b[i][0] - a[i][0], h = b[i][1] - a[i][1], pc = b[i][2] - a[i][2];
+            if (n == 0 && h == 0 && pc == 0) continue;
+            double up = (Math.max(0, Math.min(100, c.happy + h)) - c.happy + pc) / 100;
+            double v = Man.POINTS * c.price * ((c.production + c.extra + n) * (c.bonus + up) - (c.production + c.extra) * c.bonus);
+            out[i == 0 ? 0 : 1] += i == 0 ? v : v * Math.min(c.days(), m.days()) / m.days();
+        }
+        return out;
+    }
+    /** Everybody's Production without what the traits in MEET add to it now. */
+    private static double[] bare(List<Man> all) {
+        int n = all.size();
+        double[] y = new double[n];
+        for (int i = 0; i < n; i++) y[i] = all.get(i).production + all.get(i).extra;
+        double[] out = y.clone();
+        for (int i = 0; i < n; i++) if (all.get(i).has.contains("Rival")) {
+            boolean beaten = false;
+            for (int j = 0; j < n; j++) beaten |= j != i && y[j] > y[i] - 3;
+            out[i] += beaten && all.get(i).extra > 1 ? -3 : 1; // both can fit the total, so look at what traits add now
+        }
+        double[] r = out.clone();
+        for (int i = 0; i < n; i++) {
+            boolean weaker = false;
+            for (int j = 0; j < n; j++) if (j != i) {
+                if (all.get(j).has.contains("Mentor") && r[j] + 1 > r[i] - 2 && all.get(i).extra >= 1) out[i] -= 2;
+                weaker |= r[j] - 2 < r[i] + 1;
+            }
+            if (all.get(i).has.contains("Mentor") && weaker && (all.get(i).extra < 0 || all.get(i).extra == 1)) out[i]++;
+            if (all.get(i).has.contains("Comic")) out[i]++;
+            if (all.get(i).has.contains("Bully")) out[i] -= 2;
+        }
+        for (int k = 0; k < 8; k++) { // near ties: try until it gives back what is shown
+            double[][] e = meet(all, out);
+            boolean fits = true;
+            for (int i = 0; i < n; i++) fits &= Math.abs(out[i] + e[i][0] - y[i]) < 1e-9;
+            if (fits) break;
+            for (int i = 0; i < n; i++) if (Math.abs(out[i] + e[i][0] - y[i]) >= 1e-9) { out[i] = y[i] - e[i][0]; break; }
+        }
+        return out;
+    }
+    /** {Production, happiness, percent} that the traits in MEET give each of them, in the game's order. */
+    private static double[][] meet(List<Man> all, double[] base) {
+        int n = all.size();
+        double[][] out = new double[n][3];
+        double[] y = new double[n];
+        for (int i = 0; i < n; i++) { out[i][0] = (all.get(i).has.contains("Comic") ? -1 : 0) + (all.get(i).has.contains("Bully") ? 2 : 0); y[i] = base[i] + out[i][0]; }
+        for (int i = 0; i < n; i++) {
+            boolean weaker = false;
+            for (int j = 0; j < n; j++) if (j != i) { weaker |= y[j] < y[i]; if (all.get(j).has.contains("Mentor") && y[j] > y[i]) out[i][0] += 2; }
+            if (all.get(i).has.contains("Mentor") && weaker) out[i][0]--;
+        }
+        for (int i = 0; i < n; i++) y[i] = base[i] + out[i][0];
+        for (int i = 0; i < n; i++) {
+            Man c = all.get(i);
+            double paid = c.production * c.pay, good = 0, bad = 0;
+            boolean beaten = false, top = true, comic = false;
+            int richer = 0;
+            for (int j = 0; j < n; j++) if (j != i) {
+                Man o = all.get(j);
+                beaten |= y[j] > y[i];
+                top &= paid > o.production * o.pay + 1e-9;
+                if (o.production * o.pay > paid + 1e-9) richer++;
+                if (o.has.contains("Foreman")) good += 9;
+                if (o.has.contains("Bully")) bad += 10;
+                comic |= o.has.contains("Comic");
+            }
+            if (c.has.contains("Rival")) out[i][0] += beaten ? 3 : -1;
+            if (c.has.contains("Envious")) bad += 5 * Math.min(2, richer);
+            if (c.has.contains("Prima Donna")) { if (top) out[i][2] += 20; else bad += 10; }
+            out[i][1] = good + (comic ? 10 : 0) - bad * (c.has.contains("Loyal") ? 0.5 : 1);
+        }
+        return out;
     }
     private static double POINTS_PAY(Man m) { return Man.POINTS * m.production * m.price; }
 
@@ -159,6 +297,7 @@ final class Trainer {
 
     static final class Card {
         final String name, note; final double worth;
+        double crew; // the part of its worth that comes through coworkers
         final boolean needs; // its worth depends on a trait that was not chosen yet
         Card(String name, double worth, String note) { this(name, worth, note, false); }
         Card(String name, double worth, String note, boolean needs) { this.name = name; this.worth = worth; this.note = note; this.needs = needs; }
@@ -390,11 +529,11 @@ final class Trainer {
     /** The best card of an average hand of three, for hands of one tier. Cards that rarely help count as nothing. */
     private static double hand(Man m, int tier, double trait, double flaw, double session) {
         double[] w;
-        if (tier == 0) w = new double[]{m.trained(1), m.cheaper(0.05), m.trained(3) - session, 0, longShot(m), 0, 0};
-        else if (tier == 1) w = new double[]{m.trained(2), m.cheaper(0.1), 0, m.trained(3) + flaw, m.trained(1), m.cheaper(0.15)};
-        else if (tier == 2) w = new double[]{m.cheaper(0.2), wild(m, trait, flaw), 0};
-        else if (tier == 3) w = new double[]{m.trained(3), trait, 0};
-        else w = new double[]{m.trained(4), 2 * trait, 0};
+        if (tier == 0) w = new double[]{m.drill(1), m.deal(0.05), m.drill(3) - session, 0, longShot(m), 0, 0};
+        else if (tier == 1) w = new double[]{m.drill(2), m.deal(0.1), 0, m.drill(3) + flaw, m.drill(1), m.deal(0.15)};
+        else if (tier == 2) w = new double[]{m.deal(0.2), wild(m, trait, flaw), 0};
+        else if (tier == 3) w = new double[]{m.drill(3), trait, 0};
+        else w = new double[]{m.drill(4), 2 * trait, 0};
         double s = 0; int n = 0;
         for (int a = 0; a < w.length; a++) for (int b = a + 1; b < w.length; b++) for (int c = b + 1; c < w.length; c++) { s += Math.max(0, Math.max(w[a], Math.max(w[b], w[c]))); n++; }
         return s / n;
@@ -417,8 +556,16 @@ final class Trainer {
         return out;
     }
     /** +2 to one of three stats, and a trait that is bad 3 times in 10. */
-    private static double wild(Man m, double trait, double flaw) { return m.trained(2) / 3 + 0.7 * trait + 0.3 * flaw; }
-    private static double longShot(Man m) { return m.trained(3) * Math.min(40, 30 + m.luck) / 100; }
+    private static double wild(Man m, double trait, double flaw) { return m.drill(2) / 3 + 0.7 * trait + 0.3 * flaw; }
+    private static double longShot(Man m) { return m.drill(3) * Math.min(40, 30 + m.luck) / 100; }
+
+    /** +1 for two workers: the coworker is anyone of them. */
+    private static double buddy(Man m) {
+        if (m.crew == null || m.crew.isEmpty()) return m.trained(m.coworkers > 0 ? 2 : 1);
+        double s = 0;
+        for (Man c : m.crew) s += c.trained(1) * Math.min(c.days(), m.days()) / m.days() + sum(team(m, 1, 0, null, c));
+        return m.trained(1) + s / m.crew.size();
+    }
 
     /** The cards of a tier, best first. good and bad are the worth of the traits named on the cards. */
     static List<Card> cards(Man m, int tier, double good, int goods, double bad, int bads) {
@@ -427,36 +574,42 @@ final class Trainer {
         List<Trait> all = traits(m);
         String more = "More sessions, at about " + String.format(java.util.Locale.ENGLISH, "%.2f", s) + " each. Each also costs 10 energy";
         if (tier == 0) {
-            c.add(new Card("Drill +1", m.trained(1), "On Production"));
-            c.add(new Card("Negotiation -0.05", m.cheaper(0.05), "Lower pay"));
+            c.add(new Card("Drill +1", m.drill(1), "On Production"));
+            c.add(new Card("Negotiation -0.05", m.deal(0.05), "Lower pay"));
             if (m.left > 0) {
-                c.add(new Card("Cram +3", m.trained(3) - s, "On Production, less the session it uses up"));
+                c.add(new Card("Cram +3", m.drill(3) - s, "On Production, less the session it uses up"));
                 c.add(new Card("Double down", Math.max(0, session(m, 1) - s), "A better next hand"));
             }
             c.add(new Card("Long shot +3", longShot(m), Math.min(40, 30 + m.luck) + "% chance, on Production"));
-            c.add(new Card("Retrain 2", m.trained(2), "Into Production. Needs 3 in the stat it comes from, which loses 2"));
+            c.add(new Card("Retrain 2", m.drill(2), "Into Production. Needs 3 in the stat it comes from, which loses 2"));
             c.add(new Card("Health kick", 0, "One more day before they retire"));
         } else if (tier == 1) {
-            c.add(new Card("Intensive drill +2", m.trained(2), "On Production"));
-            c.add(new Card("Negotiation -0.1", m.cheaper(0.1), "Lower pay"));
-            c.add(new Card("Long contract -0.15", m.cheaper(0.15), "Cannot be moved or fired for 10 days"));
-            c.add(new Card("Cut corners +3", m.trained(3) + bad, bads == 0 ? "Less the bad trait. Tap that trait below" : "On Production, with the bad trait you chose", bads == 0));
-            c.add(new Card("Study buddy +1", m.trained(m.coworkers > 0 ? 2 : 1), "Both workers, if they are alike"));
+            c.add(new Card("Intensive drill +2", m.drill(2), "On Production"));
+            c.add(new Card("Negotiation -0.1", m.deal(0.1), "Lower pay"));
+            c.add(new Card("Long contract -0.15", m.deal(0.15), "Cannot be moved or fired for 10 days"));
+            c.add(new Card("Cut corners +3", m.drill(3) + bad, bads == 0 ? "Less the bad trait. Tap that trait below" : "On Production, with the bad trait you chose", bads == 0));
+            c.add(new Card("Study buddy +1", buddy(m), m.crew == null ? "Both workers, if they are alike" : "You and a coworker, on average"));
             c.add(new Card("Reroll", s, "An average new hand"));
         } else if (tier == 2) {
-            c.add(new Card("Negotiation -0.2", m.cheaper(0.2), "Lower pay"));
+            c.add(new Card("Negotiation -0.2", m.deal(0.2), "Lower pay"));
             c.add(new Card("Rehab", -bad, bads == 0 ? "Tap the bad trait below" : "Without the bad trait you chose", bads == 0));
             c.add(new Card("Wild card", wild(m, usualTrait(m, all), usualFlaw(m, all)), "+2 to a random stat and a random trait, bad 3 times in 10"));
             c.add(new Card("Second wind +2", 2 * s, more));
         } else if (tier == 3) {
-            c.add(new Card("Intensive drill +3", m.trained(3), "On Production"));
+            c.add(new Card("Intensive drill +3", m.drill(3), "On Production"));
             c.add(new Card("New habit", good, goods == 0 ? "Tap its trait below" : "The trait you chose", goods == 0));
             c.add(new Card("Second wind +3", 3 * s, more));
         } else {
-            c.add(new Card("Intensive drill +4", m.trained(4), "On Production"));
+            c.add(new Card("Intensive drill +4", m.drill(4), "On Production"));
             c.add(new Card("Two new habits", good, goods == 0 ? "Tap both traits below" : goods == 1 ? "One trait chosen. Tap the other too" : "The traits you chose", goods == 0));
             c.add(new Card("Second wind +4", 4 * s, more));
             c.add(new Card("Clean slate", -bad, bads == 0 ? "Tap the bad traits below" : "Without the bad traits you chose", bads == 0));
+        }
+        if (m.crew != null) for (Card x : c) {
+            int plus = x.name.lastIndexOf('+'), minus = x.name.lastIndexOf('-');
+            if (minus > 0) x.crew = sum(team(m, 0, Double.parseDouble(x.name.substring(minus + 1)), null, null));
+            else if (plus > 0 && !x.name.startsWith("Second") && !x.name.startsWith("Study")) x.crew = sum(team(m, Integer.parseInt(x.name.substring(plus + 1)), 0, null, null)) * (x.name.startsWith("Long shot") ? Math.min(40, 30 + m.luck) / 100.0 : 1);
+            else if (x.name.startsWith("Retrain")) x.crew = sum(team(m, 2, 0, null, null));
         }
         Collections.sort(c, new Comparator<Card>() { public int compare(Card a, Card b) { return a.needs != b.needs ? (a.needs ? 1 : -1) : Double.compare(b.worth, a.worth); } });
         return c;
@@ -539,7 +692,7 @@ final class Trainer {
     private static Man copy(Man m) {
         Man o = new Man();
         o.production = m.production; o.extra = m.extra; o.bonus = m.bonus; o.pay = m.pay; o.happy = m.happy; o.luck = m.luck; o.age = m.age; o.coworkers = m.coworkers; o.left = m.left;
-        o.price = m.price; o.market = m.market; o.raw = m.raw; o.engine = m.engine; o.storage = m.storage; o.manage = m.manage; o.spec = m.spec; o.has.addAll(m.has); o.here = m.here; o.gem = m.gem; o.sex = m.sex; o.home = m.home;
+        o.price = m.price; o.market = m.market; o.raw = m.raw; o.engine = m.engine; o.storage = m.storage; o.manage = m.manage; o.spec = m.spec; o.has.addAll(m.has); o.here = m.here; o.gem = m.gem; o.sex = m.sex; o.home = m.home; o.crew = m.crew;
         return o;
     }
     /** Numbers that look random but are the same each time, so a verdict does not change by itself. */

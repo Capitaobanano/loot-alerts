@@ -1399,5 +1399,10 @@ final class Pt {
         "Their own country", "No seu país",
         "Abroad", "No estrangeiro",
         "Some traits of coworkers depend on these two", "Alguns traços dos colegas dependem destes dois",
+        "+9 happiness for each coworker", "+9 de felicidade por cada colega",
+        "+2, but -10 happiness for coworkers", "+2, mas -10 de felicidade para os colegas",
+        "You and a coworker, on average", "Este e um colega, em média",
+        "Coworkers counted: *", "Colegas contados: *",
+        "Coworkers are not counted, because this factory does not have that many saved employees", "Os colegas não contam, porque esta fábrica não tem tantos trabalhadores guardados",
     };
 }

@@ -1,5 +1,11 @@
 # Changes
 
+## 5.6.24 (2 January 2027)
+
+- The Trainer now counts what each card does to the coworkers. A raise in Production can take the lead in pay from a Prima Donna, make somebody Envious, or change who a Rival or a Mentor looks at, and a lower pay can do the opposite. The part that comes through coworkers is shown under the card.
+- Traits on cards are worked out with the real people in the factory: how many they are, what they earn and, where you filled it in, their sex and nationality.
+- What a training session is worth, and Keep or replace, follow the same rule.
+
 ## 5.6.23 (1 January 2027)
 
 - Keep or replace was filled in with what the simulator shows: a factory's own place adds to everybody's output, hiring is free, and a new hand of three costs 10 energy.
