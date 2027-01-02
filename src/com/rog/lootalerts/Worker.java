@@ -214,7 +214,7 @@ final class Worker {
             if (me == null || !user.equals(me.id) || me.country.isEmpty() || due(me.at, now, hard, 60, 60)) try { me = Scanner.refreshPlayer(c, core, user, now); }
             catch (Exception e) { serious(e); } // the saved stats still work
             if (due(p.getLong("goodsAt", 0), now, hard, 3600, 3600)) try {
-                p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).remove("badGoods").apply();
+                Scanner.keepPrices(p, core.prices(), now); p.edit().remove("badGoods").apply();
             } catch (Exception e) { serious(e); p.edit().putString("badGoods", "Could not load prices: " + why(e)).apply(); }
             if (due(p.getLong("scrapBidAt", 0), now, hard, 3600, 3600)) try {
                 p.edit().putFloat("scrapBid", (float) core.bid("scraps")).putLong("scrapBidAt", now).apply();

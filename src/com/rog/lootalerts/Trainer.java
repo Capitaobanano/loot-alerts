@@ -200,7 +200,7 @@ final class Trainer {
         return out;
     }
     /** Everybody's Production without what the traits in MEET add to it now. */
-    private static double[] bare(List<Man> all) {
+    static double[] bare(List<Man> all) {
         int n = all.size();
         double[] y = new double[n];
         for (int i = 0; i < n; i++) y[i] = all.get(i).production + all.get(i).extra;
@@ -231,7 +231,7 @@ final class Trainer {
         return out;
     }
     /** {Production, happiness, percent} that the traits in MEET give each of them, in the game's order. */
-    private static double[][] meet(List<Man> all, double[] base) {
+    static double[][] meet(List<Man> all, double[] base) {
         int n = all.size();
         double[][] out = new double[n][3];
         double[] y = new double[n];
@@ -689,7 +689,7 @@ final class Trainer {
         for (String n : new String[]{"Recruiter", "Lucky Charm", "Jinx", "Scavenger", "Salvager", "Gambler", "Stockpiler", "Loyal", "Flight Risk"}) if (m.has.contains(n)) out.add(n);
         return out;
     }
-    private static Man copy(Man m) {
+    static Man copy(Man m) {
         Man o = new Man();
         o.production = m.production; o.extra = m.extra; o.bonus = m.bonus; o.pay = m.pay; o.happy = m.happy; o.luck = m.luck; o.age = m.age; o.coworkers = m.coworkers; o.left = m.left;
         o.price = m.price; o.market = m.market; o.raw = m.raw; o.engine = m.engine; o.storage = m.storage; o.manage = m.manage; o.spec = m.spec; o.has.addAll(m.has); o.here = m.here; o.gem = m.gem; o.sex = m.sex; o.home = m.home; o.crew = m.crew;
@@ -748,5 +748,29 @@ final class Trainer {
         double one = Math.max(0, session(grown, 0)), s = 0;
         for (int d = 0; d < n; d++) s += Man.POINTS * ((m.production + m.extra) * m.price * (m.bonus + Math.min(20, d * step) / 100.0) - m.production * m.pay * m.paid()) + one * Math.min(m.left, d);
         return s / n + worth - 10 * energy * (m.left + 1) / n; // hiring is counted like one session
+    }
+
+    // ---- tier list ----
+    static final String[] RANKS = {"S", "A", "B", "C", "D", "NO"};
+    /** S: 50 coins or more and nothing bad about it. A: from 25, or from 50 with a drawback. B: from 10. C: from 5. D: above 0. */
+    static int rank(double coins, boolean flaw) { return coins >= 50 && !flaw ? 0 : coins >= 25 ? 1 : coins >= 10 ? 2 : coins >= 5 ? 3 : coins > 0.5 ? 4 : 5; }
+    /**
+     * Every card and trait with what it is worth over the rest of their careers: {name, coins, drawback, rarity or -1 for a
+     * trait}, best first. For several people it is the average for one of them.
+     */
+    static List<Object[]> ranked(List<Man> men) {
+        java.util.Map<String, Object[]> sum = new java.util.LinkedHashMap<String, Object[]>();
+        for (Man m : men) {
+            for (int tier = 0; tier < TIERS.length; tier++) for (Card c : cards(m, tier, 0, 0, 0, 0)) if (!c.needs) add(sum, c.name, c.worth * m.days(), c.name.startsWith("Cram") || c.name.startsWith("Long contract"), tier);
+            for (Trait t : traits(m)) if (!personal(t.name) && !m.has.contains(t.name)) add(sum, t.name, t.worth * m.days(), t.kind == BAD || t.kind == MIXED, -1);
+        }
+        List<Object[]> out = new ArrayList<Object[]>();
+        for (Object[] x : sum.values()) out.add(new Object[]{x[0], (Double) x[1] / (Integer) x[4], x[2], x[3]});
+        Collections.sort(out, new Comparator<Object[]>() { public int compare(Object[] a, Object[] b) { return Double.compare((Double) b[1], (Double) a[1]); } });
+        return out;
+    }
+    private static void add(java.util.Map<String, Object[]> sum, String name, double coins, boolean flaw, int tier) {
+        Object[] x = sum.get(name);
+        if (x == null) sum.put(name, new Object[]{name, coins, flaw, tier, 1}); else { x[1] = (Double) x[1] + coins; x[4] = (Integer) x[4] + 1; }
     }
 }

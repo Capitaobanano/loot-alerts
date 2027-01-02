@@ -1,5 +1,14 @@
 # Changes
 
+## 5.9.0 (2 January 2027)
+
+- **Who works where** (Staff): tries every swap of your employees between your factories and says who to move, what it brings, and why: a trait that works better there, a good that sells better, or a better factory. It also shows who works well together in each factory.
+- **Who holds which tool**: the best person for each tool you have, who gets the next one, and which rarity to craft.
+- **Is a manager worth it?**: type the points and the wage of a manager, and see what they add in each factory and what is left.
+- **Card tier list**: every training card and trait in tiers from S to NO, by what it earns over the rest of the career, for one employee or for everyone still in training.
+- **What to make** (Economy) now shows how each price moved in 24 hours and, with an API key, how much is traded a day. Tap a good for its price over time. The app collects the prices itself, up to 30 days.
+- Which country: a small lead no longer counts as a reason to move.
+
 ## 5.8.0 (2 January 2027)
 
 - **Build** is now two optimizers, each with a slider. **Economy** goes from the most production without any fighting to the most damage your income still pays for. **War** goes from the most profit out of cases and prizes to the most damage for bounties and contracts.

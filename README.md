@@ -10,7 +10,7 @@ An unofficial Android app for War Era players, made in Portugal. It works for pl
 - **League**: your place in the weekly league, what each paying place takes, and whether the rivals you enter can pass you
 - **Gear**: whether each piece is worth more as scraps or on the market, at which hours bargains are missed, and what crafting costs and sells for
 - **Economy**: whether to sell a good now or place an order, your accounts as double-entry books: profit, own capital, debit and credit, with factory upgrades as investments (with an API key), what your factories earn, and whether a finished good is worth making compared with its raw material
-- **Staff**: your employees, whether to keep or replace each of them, and the Trainer: which training card or trait earns most for an employee you describe, and who to train first among the employees you save
+- **Staff**: your employees, whether to keep or replace each of them, who should work where and hold which tool, whether a manager pays, and the Trainer with a tier list of all cards
 - **Build**: the best skills and gear for you or any player you name, for the most profit, a daily budget or the most damage, beside what they have now
 - **Flipping** (in Gear): whether a piece you found in the market is worth buying, and which pieces have sold too cheaply
 - **Growth**: your net worth, damage, XP and other figures over time, when health, energy and hunger are full, and what your battles cost and gave

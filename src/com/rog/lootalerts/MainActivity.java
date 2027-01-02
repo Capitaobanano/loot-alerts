@@ -807,7 +807,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         else if (current == GEAR) { renderGear(p); renderFloors(p); renderDeal(p); renderFlips(p); renderMissed(p); renderCrafting(p); }
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
         else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderPriceAlerts(p); renderGoods(p); }
-        else if (current == STAFF) { renderStaff(p); renderKeep(p); renderTrainer(p); }
+        else if (current == STAFF) { renderStaff(p); renderKeep(p); renderPlaces(p); renderTools(p); renderBoss(p); renderTrainer(p); renderTiers(p); }
         else if (current == BUILD) renderBuild(p);
         else renderSettings(p);
     }
@@ -2829,6 +2829,14 @@ public class MainActivity extends Activity implements Worker.Screen {
         people.addView(staffBox);
         keepBox = column();
         panel(pages[STAFF], "Keep or replace", RED).addView(keepBox);
+        LinearLayout move = panel(pages[STAFF], "Who works where", GREEN);
+        move.addView(button("Find the best places", new View.OnClickListener() { public void onClick(View v) { findPlaces(p); } }));
+        placeBox = column(); move.addView(placeBox);
+        toolBox = column();
+        panel(pages[STAFF], "Who holds which tool", GOLD).addView(toolBox);
+        LinearLayout boss = panel(pages[STAFF], "Is a manager worth it?", BLUE);
+        four(boss, p, new String[]{"Management points", "Wage a day"}, new String[]{"mgPoints", "mgWage"}, new float[]{11, 5.1f});
+        bossBox = column(); boss.addView(bossBox);
         LinearLayout box = panel(pages[STAFF], "Trainer", PURPLE);
         trainPanel = box;
         note(box, "Which training card is worth most. The game's public data does not show employees, so copy the numbers from the Train screen.", DIM);
@@ -2843,6 +2851,202 @@ public class MainActivity extends Activity implements Worker.Screen {
         box.addView(keep, below(8));
         trainBox = column();
         box.addView(trainBox);
+        LinearLayout tiers = panel(pages[STAFF], "Card tier list", RED);
+        choose(tiers, null, new String[]{"The one in the Trainer", "Everyone in training"}, new int[]{0, 1}, "trAll", 1, new int[]{RED}, null);
+        tierBox = column(); tiers.addView(tierBox);
+    }
+
+    private LinearLayout placeBox, toolBox, bossBox, tierBox;
+    private java.util.List<Crew.One> team; private java.util.List<Crew.Room> rooms; private String teamKey = ""; private int[] placed; private String placeSaid = "";
+    private Trainer.Man inTrainer;
+    /** Loads the saved employees and factories for the optimizers, again only when something changed. */
+    private boolean team(SharedPreferences p) {
+        JSONArray a = staff(p), mine = Scanner.list(p, "factories");
+        String key = a.toString().hashCode() + "/" + mine.toString().hashCode() + "/" + p.getLong("goodsAt", 0) + "/" + System.currentTimeMillis() / Core.DAY;
+        if (key.equals(teamKey)) return !team.isEmpty();
+        teamKey = key; placed = null; team = new java.util.ArrayList<Crew.One>(); rooms = new java.util.ArrayList<Crew.Room>();
+        java.util.Map<String, Core.Good> by = new java.util.HashMap<String, Core.Good>();
+        for (Core.Good g : allGoods(p)) by.put(g.code, g);
+        for (int i = 0; i < mine.length(); i++) {
+            Core.Factory f = Core.Factory.parse(mine.optJSONObject(i), 0);
+            Core.Good g = by.get(f.item);
+            if (g == null) continue;
+            Crew.Room r = new Crew.Room();
+            r.name = f.name; r.item = f.item; r.price = g.perWork(); r.raw = g.raw; r.engine = f.engine; r.storage = f.storage;
+            for (int j = 0; j < a.length(); j++) if (a.optJSONObject(j).optString("f").equals(f.name) && a.optJSONObject(j).has("k")) r.place = a.optJSONObject(j).optDouble("k");
+            rooms.add(r);
+        }
+        Trainer.Man[] men = crew(p, a, by);
+        for (int i = 0; i < men.length; i++) if (men[i] != null) {
+            Crew.One o = new Crew.One();
+            o.m = men[i]; o.name = a.optJSONObject(i).optString("n"); o.tool = a.optJSONObject(i).optDouble("g", 0); o.at = -1;
+            for (int r = 0; r < rooms.size(); r++) if (rooms.get(r).name.equals(a.optJSONObject(i).optString("f"))) o.at = r;
+            if (o.at >= 0) team.add(o);
+        }
+        Crew.learn(team, rooms);
+        return !team.isEmpty();
+    }
+    private void findPlaces(final SharedPreferences p) {
+        if (!team(p)) { placeSaid = "Paste your employees first."; page(); return; }
+        placeSaid = "Trying places…"; placed = null; page();
+        final java.util.List<Crew.One> all = team; final java.util.List<Crew.Room> at = rooms;
+        new Thread(new Runnable() { public void run() {
+            try { Thread.sleep(50); } catch (InterruptedException ignored) { }
+            final int[] best = Crew.places(all, at);
+            runOnUiThread(new Runnable() { public void run() { if (isFinishing() || isDestroyed()) return; placeSaid = ""; if (all == team) placed = best; page(); } });
+        } }).start();
+    }
+    private void renderPlaces(SharedPreferences p) {
+        placeBox.removeAllViews();
+        boolean known = team(p);
+        if (!placeSaid.isEmpty()) note(placeBox, placeSaid, GOLD);
+        if (placed == null) { if (placeSaid.isEmpty()) note(placeBox, known ? "Tries every swap of your employees between your factories, with what each trait does to the people beside them." : "Paste your employees first.", DIM); return; }
+        int[] now = Crew.now(team);
+        int moved = 0;
+        for (int i = 0; i < now.length; i++) if (now[i] != placed[i]) moved++;
+        double gain = Crew.total(team, rooms, placed, true) - Crew.total(team, rooms, now, true);
+        if (moved == 0 || gain < 0.3) { placeBox.addView(text("Everybody is where they should be.", 15, GREEN), below(8)); placed = now; moved = 0; }
+        else {
+            placeBox.addView(text("Move " + moved + (moved == 1 ? " person" : " people") + " for about " + plus(gain) + " a day.", 15, GREEN), below(8));
+            double[] was = new double[now.length], will = new double[now.length];
+            for (int r = 0; r < rooms.size(); r++) for (int k = 0; k < 2; k++) {
+                int[] w = k == 0 ? now : placed;
+                java.util.List<Crew.One> here = new java.util.ArrayList<Crew.One>();
+                for (int i = 0; i < w.length; i++) if (w[i] == r) here.add(team.get(i));
+                double[] v = Crew.earn(here, rooms.get(r), r, true);
+                for (int i = 0, n = 0; i < w.length; i++) if (w[i] == r) (k == 0 ? was : will)[i] = v[n++];
+            }
+            for (int i = 0; i < now.length; i++) if (now[i] != placed[i]) {
+                line(placeBox, 3, 3);
+                LinearLayout r = across(), c = column();
+                c.addView(label(team.get(i).name, 14, TEXT));
+                c.addView(text(rooms.get(now[i]).name + " → " + rooms.get(placed[i]).name, 12, GOLD));
+                c.addView(text(why(i, now, placed), 12, DIM));
+                r.addView(c, share(1));
+                cell(number(plus(will[i] - was[i]), 14, will[i] >= was[i] ? GREEN : RED), r, 72);
+                placeBox.addView(r);
+            }
+        }
+        placeBox.addView(label("Who works well together", 14, GOLD), below(12));
+        for (int r = 0; r < rooms.size(); r++) {
+            StringBuilder who = new StringBuilder();
+            for (int i = 0; i < placed.length; i++) if (placed[i] == r) who.append(who.length() == 0 ? "" : ", ").append(team.get(i).name);
+            line(placeBox, 3, 3);
+            placeBox.addView(label(rooms.get(r).name, 14, TEXT));
+            placeBox.addView(text(who.length() == 0 ? "Nobody" : who.toString(), 12, DIM));
+            java.util.List<Object[]> ties = Crew.ties(team, rooms, placed, r);
+            if (ties.isEmpty()) placeBox.addView(text("No trait here depends on the others.", 12, DIM));
+            for (Object[] t : ties) placeBox.addView(text(Lang.tr((String) t[1]) + " (" + t[0] + "): " + plus((Double) t[2]), 12, (Double) t[2] > 0.005 ? GREEN : (Double) t[2] < -0.005 ? RED : DIM));
+        }
+        note(placeBox, "Coins a day, on average over the next 30 days. A move sets the up to 20% for one good back to zero, and that is counted. Everyone abroad counts as from a different country, because the app does not know which.", DIM);
+    }
+    /** Why this move pays, in a few words. */
+    private String why(int i, int[] now, int[] then) {
+        Crew.One o = team.get(i);
+        Crew.Room a = rooms.get(now[i]), b = rooms.get(then[i]);
+        StringBuilder s = new StringBuilder();
+        java.util.Map<String, Double> was = new java.util.HashMap<String, Double>();
+        for (Object[] t : Crew.ties(team, rooms, now, now[i])) if (t[0].equals(o.name)) was.put((String) t[1], (Double) t[2]);
+        for (Object[] t : Crew.ties(team, rooms, then, then[i])) if (t[0].equals(o.name)) {
+            double d = (Double) t[2] - (was.containsKey(t[1]) ? was.get(t[1]) : 0);
+            if (d > 0.2) s.append(Lang.tr(t[1] + " pays more here")).append(" (").append(plus(d)).append("). ");
+        }
+        if (b.price > a.price * 1.02) s.append(Lang.tr("Its good sells better.")).append(" ");
+        if (b.place > a.place + 1) s.append(Lang.tr("The factory adds " + two(b.place - a.place) + "% more.")).append(" ");
+        if (s.length() == 0) {
+            StringBuilder in = new StringBuilder();
+            for (int j = 0; j < now.length; j++) if (then[j] == now[i] && now[j] != now[i]) in.append(in.length() == 0 ? "" : ", ").append(team.get(j).name);
+            s.append(in.length() == 0 ? Lang.tr("Works better beside the people there.") : Lang.tr("Makes room for " + in + "."));
+        }
+        return s.toString().trim();
+    }
+    private void renderTools(SharedPreferences p) {
+        toolBox.removeAllViews();
+        if (!team(p)) { note(toolBox, "Paste your employees first.", DIM); return; }
+        final double[] best = Crew.tools(team);
+        double gain = 0;
+        java.util.List<Integer> order = new java.util.ArrayList<Integer>();
+        for (int i = 0; i < best.length; i++) { order.add(i); gain += Crew.percent(team.get(i)) * (team.get(i).tool(best[i]) - team.get(i).tool(team.get(i).tool)); }
+        java.util.Collections.sort(order, new java.util.Comparator<Integer>() { public int compare(Integer a, Integer b) { int k = Double.compare(best[b], best[a]); return k != 0 ? k : Double.compare(Crew.percent(team.get(b)), Crew.percent(team.get(a))); } });
+        toolBox.addView(text(gain < 0.05 ? "The tools are with the right people." : "Swapping tools brings about " + plus(gain) + " a day.", 15, gain < 0.05 ? GREEN : GOLD), below(4));
+        Crew.One next = null; double most = 0;
+        for (int i : order) {
+            Crew.One o = team.get(i);
+            double one = Crew.percent(o);
+            if (best[i] <= 0) { double v = one * (o.tool(10.7) - o.tool(0)); if (v > most) { most = v; next = o; } }
+            boolean change = Math.abs(best[i] - o.tool) > 0.01;
+            line(toolBox, 3, 3);
+            LinearLayout r = across(), c = column();
+            c.addView(label(o.name, 14, change ? GOLD : TEXT));
+            c.addView(text(Lang.tr(o.m.has.contains("Handy") ? "Handy adds 40% with any tool." : o.m.has.contains("Improviser") ? "Improviser makes 25% more without a tool." : "Each 1% brings " + number4(one) + " a day."), 12, DIM));
+            r.addView(c, share(1));
+            two(r, best[i] > 0 ? "+" + Math.round(best[i]) + "%" : "None", change ? (o.tool > 0 ? "now +" + Math.round(o.tool) + "%" : "now none") : "", 90, change ? GREEN : TEXT);
+            toolBox.addView(r);
+        }
+        if (next != null) toolBox.addView(text("The next tool goes to " + next.name + ": about " + plus(most) + " a day for a common find.", 14, GREEN), below(8));
+        note(toolBox, "A tool pays most with those who make the most work at the best price. It lasts 500 working hours, about 21 days, whoever holds it.", DIM);
+        double one = next == null ? 0 : Crew.percent(next), steel = Scanner.price(p, "steel");
+        if (one > 0) {
+            toolBox.addView(label("Craft one for them", 14, GOLD), below(10));
+            four(toolBox, new String[]{"Rarity", "Tool scraps", "Brings", "Per scrap"}, DIM, -1);
+            for (int k = 1; k <= 6; k++) {
+                double v = one * (next.tool(Crew.BOOST[k]) - next.tool(0)) * Math.min(Crew.TOOL_DAYS, next.m.days()) - Core.STEEL[k] * steel;
+                four(toolBox, new String[]{SHORT[k], String.valueOf(Core.SCRAPS[k]), whole(v), two(v / Core.SCRAPS[k])}, TEXT, k == 1 ? 3 : -1);
+            }
+            note(toolBox, "Coins over its life, after the steel. Common ones give the most for each scrap, until everybody has a tool.", DIM);
+        }
+    }
+    private void renderBoss(SharedPreferences p) {
+        bossBox.removeAllViews();
+        if (!team(p)) { note(bossBox, "Paste your employees first.", DIM); return; }
+        double points = p.getFloat("mgPoints", 11), wage = p.getFloat("mgWage", 5.1f), top = -1e9;
+        int at = -1;
+        for (int r = 0; r < rooms.size(); r++) { double v = Crew.manager(team, r, points) - wage; if (v > top) { top = v; at = r; } }
+        if (at < 0) return;
+        bossBox.addView(text(top <= 0 ? "No. This manager costs more than they add in every factory." : top < wage * 0.1 ? "Hardly. The best place is " + rooms.get(at).name + ", for only " + plus(top) + " a day." : "Yes, in " + rooms.get(at).name + ": about " + plus(top) + " a day.", 15, top <= 0 ? RED : top < wage * 0.1 ? GOLD : GREEN), below(8));
+        four(bossBox, new String[]{"Factory", "Adds", "After wage"}, DIM, -1);
+        for (int r = 0; r < rooms.size(); r++) {
+            double v = Crew.manager(team, r, points);
+            LinearLayout x = across();
+            x.addView(text(rooms.get(r).name, 13, v > wage ? GREEN : TEXT), share(1));
+            for (String t : new String[]{two(v), plus(v - wage)}) { TextView n = number(t, 13, v > wage ? GREEN : TEXT); n.setGravity(Gravity.END); x.addView(n, share(1)); }
+            bossBox.addView(x, below(6));
+        }
+        note(bossBox, "The most a manager is worth is what they add. That is 2% of what the employees of one factory make before bonuses, for each Management point. The engine gets nothing. So a manager pays more the better your staff is trained.", DIM);
+        note(bossBox, "In January 2027 a manager cost about 0.46 a day for each point. Put in the wage you are asked.", DIM);
+    }
+    private static final int[] RANK_COLOR = {GOLD, PURPLE, BLUE, GREEN, DIM, RED};
+    private void renderTiers(SharedPreferences p) {
+        tierBox.removeAllViews();
+        java.util.List<Trainer.Man> men = new java.util.ArrayList<Trainer.Man>();
+        boolean all = p.getInt("trAll", 1) == 1;
+        if (all && team(p)) for (Crew.One o : team) if (o.m.left > 0) men.add(o.m);
+        if (men.isEmpty() && inTrainer != null) { men.add(inTrainer); all = false; }
+        if (men.isEmpty()) { note(tierBox, "This needs your factories and prices, which are still loading.", DIM); return; }
+        int days = 0;
+        for (Trainer.Man m : men) days += m.days();
+        note(tierBox, all ? "Average for the " + men.size() + " employees with trainings left, over about " + days / men.size() + " more days of work." : "For the employee in the Trainer, over " + days + " more days of work.", DIM);
+        java.util.List<Object[]> list = Trainer.ranked(men);
+        for (int k = 0; k < Trainer.RANKS.length; k++) {
+            android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
+            for (Object[] x : list) if (Trainer.rank((Double) x[1], (Boolean) x[2]) == k) {
+                int tier = (Integer) x[3];
+                if (s.length() > 0) part(s, " · ", DIM);
+                part(s, Lang.tr((String) x[0]) + " ", tier < 0 ? (Boolean) x[2] ? RED : TEXT : tier == 0 ? DIM : RARITY_COLOR[tier + 1]);
+                part(s, String.valueOf(Math.round((Double) x[1])), k == 5 ? RED : GREEN);
+            }
+            if (s.length() == 0) continue;
+            line(tierBox, 4, 4);
+            LinearLayout r = across();
+            r.setGravity(Gravity.TOP);
+            TextView t = label(Trainer.RANKS[k], 18, RANK_COLOR[k]), v = text("", 13, TEXT);
+            v.setText(s);
+            r.addView(t, new LinearLayout.LayoutParams(dp(40), -2));
+            r.addView(v, share(1));
+            tierBox.addView(r);
+        }
+        note(tierBox, "Coins over the rest of their career, compared with taking nothing. S: 50 or more with no drawback. A: 25 or more, also with a drawback. B: 10 or more. C: 5 or more. D: less. NO: nothing or a loss.", DIM);
+        note(tierBox, "Cards have the color of their rarity, traits are white, and red ones have a drawback. Traits with a condition count as if it holds. Talks to Machines and Loner only pay for somebody who works alone.", DIM);
     }
 
     private void renderTrainer(final SharedPreferences p) {
@@ -2866,6 +3070,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         m.luck = (int) p.getFloat("trLuck", 1); m.age = (int) p.getFloat("trAge", 30); m.coworkers = (int) p.getFloat("trWith", 0); m.left = (int) p.getFloat("trLeft", 4);
         m.extra = p.getFloat("trFree", 0); m.price = g.perWork(); m.raw = g.raw; m.engine = f.engine; m.storage = f.storage;
         fit(m, Scanner.player(p), market(by.values()));
+        inTrainer = m;
         JSONArray known = staff(p);
         for (int i = 0; i < known.length(); i++) if (known.optJSONObject(i).optString("n").equals(p.getString("trWho", ""))) { JSONArray t = known.optJSONObject(i).optJSONArray("t"); for (int j = 0; t != null && j < t.length(); j++) m.has.add(t.optString(j)); m.gem = known.optJSONObject(i).optInt("j"); if (known.optJSONObject(i).has("q")) m.spec = Trainer.specNow(known.optJSONObject(i), System.currentTimeMillis()); }
         m.here = (int) p.getFloat("trDays", 0);
@@ -3228,8 +3433,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         Builder.Land mine = null;
         for (Builder.Land l : lands) if (l.ours) mine = l;
         if (mine == null) return;
-        double gain = lands.get(0).day.left() - mine.day.left();
-        landed.addView(text(gain < 15 ? "Stay in " + mine.name + ". No country earns much more." : lands.get(0).name + " would earn about " + Math.round(gain) + " a day more.", 15, gain < 15 ? GREEN : GOLD), below(8));
+        double gain = lands.get(0).day.left() - mine.day.left(), least = Math.max(15, 0.1 * Math.abs(mine.day.left()));
+        landed.addView(text(gain < least ? "Stay in " + mine.name + ". No country earns much more." : lands.get(0).name + " would earn about " + Math.round(gain) + " a day more.", 15, gain < least ? GREEN : GOLD), below(8));
         int n = 0;
         for (Builder.Land l : lands) {
             n++;
@@ -3414,7 +3619,8 @@ public class MainActivity extends Activity implements Worker.Screen {
         double best = all.get(0).perWork();
         LinearLayout h = across();
         h.addView(label("Good", 12, DIM), share(1));
-        cell(label("Per work", 12, DIM), h, 70); cell(label("Price", 12, DIM), h, 66); cell(label("Vs raw", 12, DIM), h, 58);
+        cell(label("A point", 12, DIM), h, 58); cell(label("Price", 12, DIM), h, 52); cell(label("24h", 12, DIM), h, 50); cell(label("A day", 12, DIM), h, 52);
+        final JSONObject trend = Scanner.json(p, "trend"), volume = Scanner.json(p, "volumes");
         box.addView(h);
         for (final Core.Good g : all) {
             line(box, 2, 2);
@@ -3423,26 +3629,72 @@ public class MainActivity extends Activity implements Worker.Screen {
             r.addView(label(Core.goodName(g.code), 14, TEXT), share(1));
             double k = g.perWork() / best;
             int color = k >= 0.95 ? GREEN : k >= 0.75 ? 0xFF2FA574 : GOLD;
-            TextView e = cell(number(String.format(java.util.Locale.ENGLISH, "%.4f", g.perWork()), 13, color), r, 70);
+            TextView e = cell(number(String.format(java.util.Locale.ENGLISH, "%.4f", g.perWork()), 13, color), r, 58);
             e.setBackgroundColor((color & 0xFFFFFF) | (k >= 0.95 ? 0x33000000 : 0x14000000));
             e.setPadding(0, dp(3), dp(4), dp(3));
-            cell(number(coins(g.price), 13, TEXT), r, 66);
-            double q = g.raw ? 1 : g.ratio();
-            cell(number(g.raw ? "raw" : String.format(java.util.Locale.ENGLISH, "%.3f", q), 13, g.raw ? DIM : Math.abs(q - 1) < 0.01 ? GOLD : q > 1 ? GREEN : RED), r, 58);
+            cell(number(coins(g.price), 13, TEXT), r, 52);
+            double move = Core.move(trend.optJSONArray(g.code), 24), sold = volume.optDouble(g.code, 0);
+            cell(number(Double.isNaN(move) ? "-" : String.format(java.util.Locale.ENGLISH, "%+.1f%%", move), 12, Double.isNaN(move) ? DIM : move > 0.05 ? GREEN : move < -0.05 ? RED : DIM), r, 50);
+            cell(number(sold <= 0 ? "-" : Chart.number(sold), 12, DIM), r, 52);
             box.addView(r);
-            if (g.raw) continue;
-            String raw = g.recipe.substring(g.recipe.indexOf(' ') + 1);
-            final TextView more = text(g.recipe + " + " + (long) g.work + " work. Sells for " + coins(g.price) + ", costs " + coins(g.breakEven()) + ". " + cap(raw) + " earns " + coins(g.rawRate) + " per work.", 12, DIM);
+            final LinearLayout more = column();
             more.setVisibility(opened.contains(g.code) ? View.VISIBLE : View.GONE);
+            if (opened.contains(g.code)) more(more, g, trend.optJSONArray(g.code));
             box.addView(more);
             r.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
                 boolean show = opened.add(g.code);
                 if (!show) opened.remove(g.code);
+                more.removeAllViews();
+                if (show) more(more, g, trend.optJSONArray(g.code));
                 more.setVisibility(show ? View.VISIBLE : View.GONE);
             } });
         }
-        note(box, "Per work is what one point of work earns after buying ingredients. Vs raw divides the price by the full cost: above 1.000, the finished good beats making its raw material. Tap a finished good for its recipe. Wages, tax and employee bonuses are not counted. Read at "
+        if (p.contains("apiKey")) box.addView(button(volumesSaid.isEmpty() ? "Load how much is traded" : volumesSaid, new View.OnClickListener() { public void onClick(View v) { readVolumes(p); } }), below(8));
+        else note(box, "With an API key in Settings the app can also show how much of each good is traded a day.", DIM);
+        note(box, "A point is what one point of work earns after buying the ingredients. 24h is how the price moved since yesterday, and A day is how many are traded. Tap a good for its recipe and its price over time. Wages and tax are not counted. Prices read at "
                 + Scanner.time(p.getLong("goodsAt", 0)) + ".", DIM);
+        note(box, "The app collects the price history itself, so the move appears after one day, and the graph grows up to 30 days.", DIM);
+    }
+    private String volumesSaid = "";
+    /** Recipe, comparison with the raw good, and the price over time. */
+    private void more(LinearLayout box, Core.Good g, JSONArray h) {
+        if (!g.raw) {
+            String raw = g.recipe.substring(g.recipe.indexOf(' ') + 1);
+            box.addView(text(g.recipe + " + " + (long) g.work + " work. Sells for " + coins(g.price) + ", costs " + coins(g.breakEven()) + ". " + cap(raw) + " earns " + coins(g.rawRate) + " per work.", 12, DIM));
+            box.addView(text(Lang.tr("Against its raw good:") + " " + String.format(java.util.Locale.ENGLISH, "%.3f", g.ratio()), 12, Math.abs(g.ratio() - 1) < 0.01 ? GOLD : g.ratio() > 1 ? GREEN : RED));
+        }
+        if (h == null || h.length() < 3) { note(box, "The graph appears once the app has read a few prices.", DIM); return; }
+        double week = Core.move(h, 168);
+        if (!Double.isNaN(week)) box.addView(text(String.format(java.util.Locale.ENGLISH, "%+.1f%% in 7 days", week), 12, week >= 0 ? GREEN : RED));
+        double[] v = new double[h.length()]; String[] at = new String[v.length];
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH);
+        for (int i = 0; i < v.length; i++) { v[i] = h.optJSONArray(i).optDouble(1) / 1e5; at[i] = f.format(new java.util.Date(h.optJSONArray(i).optLong(0) * Core.HOUR)); }
+        Chart c = new Chart(this);
+        box.addView(c, new LinearLayout.LayoutParams(-1, dp(120)));
+        c.show(v, at, false, GREEN);
+    }
+    /** Reads the latest trades of each good, one request for each. */
+    private void readVolumes(final SharedPreferences p) {
+        if (volumesSaid.startsWith("Reading")) return;
+        volumesSaid = "Reading trades…"; page();
+        final java.util.List<Core.Good> all = allGoods(p);
+        new Thread(new Runnable() { public void run() {
+            JSONObject out = Scanner.json(p, "volumes");
+            String said = "";
+            try {
+                Scanner.useKey(p);
+                Core core = new Core(Core.patient(Core.NET, null));
+                for (Core.Good g : all) {
+                    Core.Book b = new Core.Book();
+                    b.code = g.code;
+                    core.pace(b, System.currentTimeMillis());
+                    if (b.perDay > 0) out.put(g.code, Math.round(b.perDay));
+                }
+            } catch (Exception e) { said = "Could not read the trades. Tap to try again"; }
+            p.edit().putString("volumes", out.toString()).apply();
+            final String done = said;
+            runOnUiThread(new Runnable() { public void run() { volumesSaid = done; if (!isFinishing() && !isDestroyed()) page(); } });
+        } }).start();
     }
 
     // ---- Settings ----

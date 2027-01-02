@@ -758,6 +758,27 @@ final class Core {
         return out;
     }
 
+    /** Adds a price to its history of [hour, price x 100,000]: one for each hour of the last day, then one for each 6 hours of 30 days. */
+    static JSONArray history(JSONArray was, double price, long now) throws JSONException {
+        long hour = now / HOUR, slot = -1;
+        JSONArray out = new JSONArray();
+        for (int i = 0; was != null && i < was.length(); i++) {
+            long t = was.getJSONArray(i).getLong(0);
+            if (t >= hour || t < hour - 720) continue;
+            if (t < hour - 26) { if (t / 6 == slot) continue; slot = t / 6; }
+            out.put(was.getJSONArray(i));
+        }
+        return out.put(new JSONArray().put(hour).put(Math.round(price * 1e5)));
+    }
+    /** Percent a price moved in some hours, or NaN if there is no reading from about then. */
+    static double move(JSONArray h, int hours) {
+        if (h == null || h.length() < 2) return Double.NaN;
+        JSONArray last = h.optJSONArray(h.length() - 1), best = null;
+        long want = last.optLong(0) - hours;
+        for (int i = 0; i < h.length() - 1; i++) if (best == null || Math.abs(h.optJSONArray(i).optLong(0) - want) < Math.abs(best.optLong(0) - want)) best = h.optJSONArray(i);
+        return Math.abs(best.optLong(0) - want) > hours / 6 || best.optDouble(1) <= 0 ? Double.NaN : (last.optDouble(1) / best.optDouble(1) - 1) * 100;
+    }
+
     static String goodName(String code) {
         if (code.equals("coca")) return "Mysterious plant";
         if (code.equals("cocain")) return "Pill";
@@ -2227,7 +2248,7 @@ final class Core {
             c.setReadTimeout(12000);
             c.setInstanceFollowRedirects(false); // the key must not follow a redirect elsewhere
             if (key != null) c.setRequestProperty("X-API-Key", key);
-            c.setRequestProperty("User-Agent", "LootAlerts/5.8.0 (personal Android app)");
+            c.setRequestProperty("User-Agent", "LootAlerts/5.9.0 (personal Android app)");
             c.setRequestProperty("Accept-Encoding", "gzip"); // asked for by hand, so the real size can be counted
             boolean read = false;
             try {

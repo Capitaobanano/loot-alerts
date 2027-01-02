@@ -130,6 +130,18 @@ static void lately()throws Exception{
  List<JSONObject> hl=Arrays.asList(new JSONObject("{\"l\":\"x/b1\",\"w\":false,\"mine\":300}"),new JSONObject("{\"l\":\"x/b1\",\"w\":true,\"mine\":1000}"),new JSONObject("{\"l\":\"x/b2\",\"w\":false,\"mine\":50}"),new JSONObject("{\"l\":\"x/b3\",\"w\":true}"),new JSONObject("{\"l\":\"x/b4\",\"w\":false}"));double[] hc=Core.heldCosts(hl,new JSONObject("{\"b1\":{\"cost\":10,\"dmg\":1000},\"b2\":{\"cost\":2,\"dmg\":100},\"b3\":{\"cost\":4,\"dmg\":9}}"));
  eq(Math.round(hc[0]*10)+" "+Math.round(hc[1]*10)+" "+Math.round(hc[2]*10)+" "+Math.round(hc[3]*10)+" "+Double.isNaN(hc[4]),"15 85 10 40 true","cost of each prize held, adding up to what the battle cost");
  JSONObject mf=Core.mergeFights(new JSONObject(),new JSONObject().put(A,new JSONObject("{\"at\":5,\"read\":6,\"ph\":2,\"pd\":9,\"pa\":8,\"pr\":{\"r"+A+"\":{\"i\":\"boots2\",\"r\":7},\"zz\":{\"i\":\"boots2\"}}}")));eq(mf.getJSONObject(A).getJSONObject("pr")+" "+mf.getJSONObject(A).getInt("ph"),"{\"r"+A+"\":{\"i\":\"boots2\",\"r\":3}} 2","predictions go along in a copy, checked");}
+ static void crew()throws Exception{JSONObject pe=new JSONObject("{\"p\":10,\"x\":0,\"b\":50,\"h\":60,\"w\":1,\"a\":30,\"q\":20,\"c\":25,\"g\":0,\"t\":[]}");List<Crew.Room> cr=new ArrayList<Crew.Room>();List<Crew.One> cw=new ArrayList<Crew.One>();
+   String[][] tr={{"Prima Donna"},{"Foreman"},{"Cosmopolitan"},{"Handy"},{},{"Improviser"}};double[] pp={12,5,8,9,10,7};int[] hm={1,1,1,1,2,2},tl={0,0,0,0,30,10};
+   for(int r=0;r<2;r++){Crew.Room x=new Crew.Room();x.name="R"+r;x.item="iron";x.raw=true;x.engine=4;x.storage=3;x.price=r==0?.1:.11;cr.add(x);}
+   for(int i=0;i<6;i++){Core.Factory ff=new Core.Factory();ff.engine=4;ff.storage=3;Core.Good gg=new Core.Good();gg.raw=true;gg.price=i<3?.1:.11;gg.work=1;JSONObject e=new JSONObject(pe.toString()).put("p",pp[i]).put("z",hm[i]).put("t",new JSONArray(Arrays.asList(tr[i])));Crew.One o=new Crew.One();o.m=Trainer.man(e,ff,gg,2);o.m.market=.1;o.name="N"+i;o.at=i/3;o.tool=tl[i];cw.add(o);}
+   Crew.learn(cw,cr);double sv=0;for(Crew.One o:cw)sv+=o.m.profit();int[] cn=Crew.now(cw);eq(Math.abs(sv-Crew.total(cw,cr,cn,false))<1e-9,true,"today's places give back what the employees make now");
+   int[] bw=Crew.places(cw,cr);double top=-1e9;for(int mk=0;mk<64;mk++){int[] w=new int[6];int on=0;for(int i=0;i<6;i++){w[i]=mk>>i&1;on+=w[i];}if(on==3)top=Math.max(top,Crew.total(cw,cr,w,true));}
+   eq(Math.abs(Crew.total(cw,cr,bw,true)-top)<.31,true,"the best places, against every one of the 20 ways to split them");
+   String tt="";for(double v:Crew.tools(cw))tt+=Math.round(v)+" ";eq(tt,"30 0 0 10 0 0 ","tools: the strongest gets the best, Handy any, the Improviser none");
+   eq(Math.round(Crew.manager(cw,0,10)*1000),Math.round(6*25*.1*.2*1000),"a manager adds 2% a point to work before bonuses");
+   eq(Trainer.rank(60,false)+""+Trainer.rank(60,true)+Trainer.rank(30,false)+Trainer.rank(12,true)+Trainer.rank(7,false)+Trainer.rank(2,false)+Trainer.rank(0,false)+Trainer.rank(-5,true),"01123455","card tiers");
+   List<Object[]> rk=Trainer.ranked(Arrays.asList(cw.get(4).m,cw.get(1).m));eq(rk.size()>50&&(Double)rk.get(0)[1]>=(Double)rk.get(1)[1],true,"cards and traits in one list, best first");
+   JSONArray hi=null;for(int q=0;q<40*24;q++)hi=Core.history(hi,.1+q*.0001,q*3600000L);eq((hi.length()<160)+" "+Math.round(Core.move(hi,24)*100)+" "+Math.round(Core.move(hi,168)*100)+" "+Double.isNaN(Core.move(Core.history(null,.1,0),24)),"true "+Math.round((.1959/.1935-1)*10000)+" "+Math.round(Core.move(hi,168)*100)+" true","price history stays small and gives the move since yesterday");}
 public static void main(String[] x)throws Exception{
  // one-sided rounds, where only the leader has scored
  int[][] s={{0,368},{93,182},{272,20},{186,82},{134,134},{60,248}};
@@ -351,6 +363,7 @@ public static void main(String[] x)throws Exception{
    Trainer.Man fo=k.of(6,0,20,1,50,40);fo.crew=Arrays.asList(k.of(8,0,20,1,50,40),k.of(8,0,20,1,95,40));eq(Math.round(1000*k.t(fo,"Foreman"))+" "+Math.round(1000*k.t(fo,"Comic"))+" "+Math.round(1000*k.t(fo,"Mentor"))+" "+Math.round(1000*k.t(fo,"Prima Donna"))+" "+Math.round(1000*k.t(fo,"Envious")),Math.round(1000*6*8*.1025*.14)+" "+Math.round(1000*(6*8*.1025*.15-6*.1025*1.2))+" 0 "+Math.round(-1000*6*6*.1025*.1)+" "+Math.round(-1000*6*6*.1025*.1),"traits with the real coworkers");
    me2.crew=null;eq(Math.round(1000*(k.c(me2,1,"Intensive drill +2")-me2.trained(2))),0L,"no coworkers known, nothing added");}
   // the Build tab
+  crew();
   {Core.Player bm=new Core.Player();bm.attack=400;bm.precision=.7;bm.crit=.2;bm.critDamage=1.4;bm.health=100;bm.maxHealth=100;bm.regen=10;bm.loot=9;bm.at=1000;
    JSONArray bl=new JSONArray("[{\"b\":\"1\",\"t\":\"A vs B\",\"x\":\"a\",\"y\":\"b\",\"c\":9000000,\"w\":[500,0.025,20,1.5]},{\"b\":\"2\",\"t\":\"C vs D\",\"x\":\"c\",\"y\":\"d\",\"c\":9000000,\"w\":[0.4,2,300,3]},{\"b\":\"3\",\"t\":\"E vs F\",\"c\":9000000}]");
    List<Bounty.Offer> bo=Bounty.offers(bl,bm,new JSONObject("{\"1\":[0,50]}"),20,new HashSet<String>(Arrays.asList("c")),.2,.5,2000);

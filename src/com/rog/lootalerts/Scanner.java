@@ -694,6 +694,18 @@ final class Scanner {
         p.edit().putString("bountyTold", told.toString()).apply();
     }
 
+    /** Saves the prices, and a short history of them: each hour of the last day, and four times a day for 30 days. */
+    static void keepPrices(SharedPreferences p, JSONObject prices, long now) throws org.json.JSONException {
+        JSONObject all = json(p, "trend"), items = json(p, "recipes");
+        Iterator<String> it = (items.length() > 0 ? items : prices).keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            double v = prices.optDouble(k, 0);
+            if (v > 0) all.put(k, Core.history(all.optJSONArray(k), v, now));
+        }
+        p.edit().putString("goods", prices.toString()).putLong("goodsAt", now).putString("trend", all.toString()).apply();
+    }
+
     static final Object ALERTS = new Object();
     static boolean watchesPrices(SharedPreferences p) { return p.getBoolean("flip", true) || list(p, "priceAlerts").length() > 0; }
 
@@ -821,7 +833,7 @@ final class Scanner {
             try { next = Math.min(next, fullSoon(c, core, user, now)); } catch (Exception e) { failed++; }
             if (p.getBoolean("bounty", true) && !quiet) try { bountyAlerts(c, p, me, now); } catch (Exception e) { failed++; }
             if (watchesPrices(p)) try {
-                if (now - p.getLong("goodsAt", 0) > 15 * MIN) p.edit().putString("goods", core.prices().toString()).putLong("goodsAt", now).apply();
+                if (now - p.getLong("goodsAt", 0) > 15 * MIN) keepPrices(p, core.prices(), now);
                 priceAlerts(c, now);
             } catch (Exception e) { failed++; }
             status = battles.size() + " battles checked at " + time(now)
