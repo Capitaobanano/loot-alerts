@@ -1,5 +1,12 @@
 # Changes
 
+## 5.7.0 (2 January 2027)
+
+- New tab, **Build**: finds the best skills and gear for you or for any player you name. Choose the most profit, the most damage within a budget for the day, or simply the most damage, and how good the gear may be.
+- It reads the player's public skills, mastery points, alliance resources, rank and gear, and shows their build beside the best one: damage, hits, cases, prizes, bounties, costs and the result of the day.
+- It can change only the skills or only the gear, and works out by itself whether a pill, better ammo or other food pays.
+- Gear prices come from today's sales if you added an API key, and are typical ones if not. Prizes and bounties are averages of about 170 finished fights.
+
 ## 5.6.24 (2 January 2027)
 
 - The Trainer now counts what each card does to the coworkers. A raise in Production can take the lead in pay from a Prima Donna, make somebody Envious, or change who a Rival or a Mentor looks at, and a lower pay can do the opposite. The part that comes through coworkers is shown under the card.

@@ -44,7 +44,7 @@ $L.AtomicLong = class extends $L.Object { constructor() { super(); this.v = 0; }
 $L.System = { currentTimeMillis$0: () => Date.now() };
 
 // ---- boxed values ----
-$L.Math = { abs$1: Math.abs, ceil$1: Math.ceil, floor$1: Math.floor, max$2: Math.max, min$2: Math.min, pow$2: Math.pow, round$1: Math.round,
+$L.Math = { log$1: Math.log, abs$1: Math.abs, ceil$1: Math.ceil, floor$1: Math.floor, max$2: Math.max, min$2: Math.min, pow$2: Math.pow, round$1: Math.round,
   rint$1: x => { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r; } };
 $L.Double = { compare$2: (a, b) => a !== a ? (b !== b ? 0 : 1) : b !== b ? -1 : $J.cmp(a, b), isNaN$1: x => x !== x, parseDouble$1: s => { const t = $S.trim$0(s); return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) ? Number(t) : $J.fail('NumberFormatException', t); } };
 $L.Float = { parseFloat$1: s => $L.Double.parseDouble$1(s) };

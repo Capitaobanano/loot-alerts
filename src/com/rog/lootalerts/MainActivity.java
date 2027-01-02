@@ -26,10 +26,10 @@ public class MainActivity extends Activity implements Worker.Screen {
     static final int[] RARITY_COLOR = {0, DIM, 0xFF4CC38A, BLUE, PURPLE, GOLD, RED};
     static final String[] SHORT = {"", "Com", "Unc", "Rare", "Epic", "Leg", "Mythic"};
     static final int[] CLOSES = {0, 5, 15, 30, 60};
-    static final String[] TABS = {"Snipes", "Battles", "League", "Gear", "Growth", "Eco", "Staff", "Set"};
-    static final int[] TAB_COLOR = {GOLD, RED, BLUE, PURPLE, GREEN, GOLD, PURPLE, BLUE};
-    static final int SNIPES = 0, BATTLES = 1, LEAGUE = 2, GEAR = 3, GROWTH = 4, ECONOMY = 5, STAFF = 6, SETTINGS = 7;
-    private static final float[] TAB_WIDTH = {46, 61, 47, 40, 52, 33, 41, 33};
+    static final String[] TABS = {"Snipes", "Battles", "League", "Gear", "Growth", "Eco", "Staff", "Build", "Set"};
+    static final int[] TAB_COLOR = {GOLD, RED, BLUE, PURPLE, GREEN, GOLD, PURPLE, RED, BLUE};
+    static final int SNIPES = 0, BATTLES = 1, LEAGUE = 2, GEAR = 3, GROWTH = 4, ECONOMY = 5, STAFF = 6, BUILD = 7, SETTINGS = 8;
+    private static final float[] TAB_WIDTH = {45, 63, 44, 38, 48, 30, 40, 40, 30};
     private final android.os.Handler clock = new android.os.Handler();
     private final Runnable minute = new Runnable() { public void run() { use(); render(); clock.postDelayed(this, 30000); } };
     private final LinearLayout[] pages = new LinearLayout[TABS.length];
@@ -327,6 +327,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         factories = column(); goods = column();
         pages[ECONOMY].addView(factories);
         buildTrainer(p);
+        buildBuilder(p);
         buildPriceAlerts(p);
         pages[ECONOMY].addView(goods);
         buildSettings(p);
@@ -773,7 +774,7 @@ public class MainActivity extends Activity implements Worker.Screen {
     }
 
     /** The simple view leaves out the tabs for planning and trading. */
-    private boolean hidden(int n) { return (n == LEAGUE || n == GEAR || n == ECONOMY || n == STAFF) && Scanner.prefs(this).getInt("simple", 0) == 1; }
+    private boolean hidden(int n) { return (n == LEAGUE || n == GEAR || n == ECONOMY || n == STAFF || n == BUILD) && Scanner.prefs(this).getInt("simple", 0) == 1; }
     private void tab(int n) {
         if (hidden(n)) n = SNIPES;
         boolean moved = current != n;
@@ -801,6 +802,7 @@ public class MainActivity extends Activity implements Worker.Screen {
         else if (current == GROWTH) { renderGrowth(p); renderLog(p); }
         else if (current == ECONOMY) { renderSell(p); renderDiary(p); renderFactories(p); renderPriceAlerts(p); renderGoods(p); }
         else if (current == STAFF) { renderStaff(p); renderKeep(p); renderTrainer(p); }
+        else if (current == BUILD) renderBuild(p);
         else renderSettings(p);
     }
 
@@ -2874,6 +2876,175 @@ public class MainActivity extends Activity implements Worker.Screen {
     private final java.util.Set<String> picked = new java.util.HashSet<String>(); // traits named on the cards in hand
     private static String two(double v) { return String.format(java.util.Locale.ENGLISH, "%.2f", v); }
     private static String plus(double v) { return Math.abs(v) < 0.005 ? "0" : (v > 0 ? "+" : "") + two(v); }
+
+    // ---- Build ----
+    private LinearLayout whoBox, planned;
+    private String planSaid = ""; // what the Build tab is doing, or why it could not
+    private Builder.Plan plan, planNow; private Builder.Day planDay, planNowDay; private boolean planTypical; private String planFor = "";
+    private Builder.Shop shop(SharedPreferences p) {
+        double work = 0;
+        for (Core.Good g : allGoods(p)) if (g.raw) work = Math.max(work, g.perWork());
+        return new Builder.Shop(Scanner.json(p, "goods"), Scanner.sales(p), work > 0 ? work : 0.1);
+    }
+    private void buildBuilder(final SharedPreferences p) {
+        LinearLayout who = panel(pages[BUILD], "Player", BLUE);
+        whoBox = column();
+        who.addView(whoBox);
+        LinearLayout two = across();
+        two.addView(button("Me", new View.OnClickListener() { public void onClick(View v) {
+            String id = p.getString("userId", null);
+            if (id == null) askName(null); else readFighter(id);
+        } }), share(1));
+        LinearLayout.LayoutParams beside = share(1); beside.leftMargin = dp(8);
+        two.addView(button("Another player", new View.OnClickListener() { public void onClick(View v) { askFighter(null); } }), beside);
+        who.addView(two, below(8));
+        LinearLayout box = panel(pages[BUILD], "What for", GOLD);
+        choose(box, "Goal", new String[]{"Most profit", "Budget", "Most damage"}, new int[]{Builder.PROFIT, Builder.BUDGET, Builder.DAMAGE}, "bGoal", Builder.PROFIT, new int[]{GREEN, GOLD, RED}, null);
+        choose(box, "Change", new String[]{"Both", "Skills", "Gear"}, new int[]{0, 1, 2}, "bWhat", 0, new int[]{BLUE}, null);
+        choose(box, "Max gear", new String[]{"Rare", "Epic", "Leg", "Mythic"}, new int[]{3, 4, 5, 6}, "bRare", 4, new int[]{BLUE, PURPLE, GOLD, RED}, null);
+        choose(box, "Pill?", new String[]{"Whichever", "Yes", "No"}, new int[]{0, 1, 2}, "bPill", 0, new int[]{BLUE}, null);
+        four(box, p, new String[]{"Battle bonus %", "Fights a day", "Budget a day"}, new String[]{"bBattle", "bFights", "bBudget"}, new float[]{50, 3, 500});
+        note(box, "Budget finds the most damage for a day that loses no more than the coins above. With 0 the day has to pay for itself.", DIM);
+        box.addView(button("Find the best build", new View.OnClickListener() { public void onClick(View v) { findBuild(p); } }), below(8));
+        planned = column();
+        panel(pages[BUILD], "Best build", GREEN).addView(planned);
+    }
+    private Builder.Wish wish(SharedPreferences p) {
+        Builder.Wish w = new Builder.Wish();
+        w.goal = p.getInt("bGoal", Builder.PROFIT); w.rarity = p.getInt("bRare", 4); w.pill = p.getInt("bPill", 0);
+        w.skills = p.getInt("bWhat", 0) != 2; w.gear = p.getInt("bWhat", 0) != 1;
+        w.battle = p.getFloat("bBattle", 50); w.fights = Math.max(1, p.getFloat("bFights", 3)); w.budget = p.getFloat("bBudget", 500);
+        return w;
+    }
+    private void askFighter(String problem) {
+        final EditText in = new EditText(this);
+        in.setSingleLine();
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        in.setHint(Lang.tr("Exactly as in the game"));
+        in.setContentDescription(Lang.tr("Name of the player"));
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(in);
+        new Ask(this).setTitle("Name of the player").setMessage(problem == null ? "The app reads the public skills and gear of this player." : problem)
+                .setView(box).setNegativeButton("Cancel", null)
+                .setPositiveButton("Find", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                    String name = in.getText().toString().trim();
+                    if (name.length() < 2) askFighter("Type at least 2 letters."); else findFighter(name);
+                } }).show();
+    }
+    private void findFighter(final String name) {
+        planSaid = "Looking for " + name + "…"; page();
+        new Thread(new Runnable() { public void run() {
+            java.util.List<String[]> got = null;
+            try { got = new Core(Core.NET).findPlayers(name); } catch (Exception ignored) { }
+            final java.util.List<String[]> found = got;
+            runOnUiThread(new Runnable() { public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                planSaid = ""; page();
+                if (found == null) askFighter("Could not reach the game. Check your connection and try again.");
+                else if (found.isEmpty()) askFighter("No player found called " + name + ".");
+                else if (found.size() == 1) readFighter(found.get(0)[0]);
+                else {
+                    String[] names = new String[found.size()];
+                    for (int i = 0; i < names.length; i++) names[i] = found.get(i)[1];
+                    new Ask(MainActivity.this).setTitle("Which one?").setItems(names, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int i) { readFighter(found.get(i)[0]); } }).setNegativeButton("Cancel", null).show();
+                }
+            } });
+        } }).start();
+    }
+    private void readFighter(final String id) {
+        final SharedPreferences p = Scanner.prefs(this);
+        planSaid = "Reading skills and gear…"; page();
+        new Thread(new Runnable() { public void run() {
+            String bad = "";
+            try {
+                Core core = new Core(Core.NET);
+                JSONObject u = (JSONObject) core.call("user.getUserById", new JSONObject().put("userId", id)), gear = core.worn(id);
+                p.edit().putString("fighter", Builder.Fighter.parse(u, gear, shop(p)).save().toString()).apply();
+            } catch (Exception e) { bad = "Could not read this player. Check your connection and try again."; }
+            final String said = bad;
+            runOnUiThread(new Runnable() { public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                planSaid = said;
+                if (said.isEmpty()) plan = null;
+                page();
+            } });
+        } }).start();
+    }
+    private void findBuild(final SharedPreferences p) {
+        final Builder.Shop shop = shop(p);
+        final Builder.Fighter f = Builder.Fighter.load(Scanner.json(p, "fighter"), shop);
+        if (f == null) { planSaid = "Choose a player first."; page(); return; }
+        final Builder.Wish w = wish(p);
+        plan = null; planSaid = "Trying builds…"; page();
+        new Thread(new Runnable() { public void run() {
+            try { Thread.sleep(60); } catch (InterruptedException ignored) { } // lets the screen show it first
+            final Builder.Plan best = Builder.best(f, shop, w);
+            final Builder.Plan now = Builder.now(f, w);
+            now.pill = best.pill;
+            runOnUiThread(new Runnable() { public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                plan = best; planNow = now; planSaid = ""; planTypical = shop.typical; planFor = f.name;
+                planDay = Builder.day(f, best, shop, w.battle, w.fights); planNowDay = Builder.day(f, now, shop, w.battle, w.fights);
+                page();
+            } });
+        } }).start();
+    }
+    /** Three columns: what it is, now, and the best. */
+    private void versus(LinearLayout box, String name, String now, String best, int color, boolean bold) {
+        LinearLayout r = across();
+        r.addView(bold ? label(name, 12, DIM) : text(name, 13, DIM), share(1.25f));
+        TextView a = bold ? label(now, 12, DIM) : text(now, 13, TEXT), b = bold ? label(best, 12, DIM) : text(best, 13, color);
+        a.setGravity(Gravity.END); b.setGravity(Gravity.END);
+        LinearLayout.LayoutParams apart = share(1); apart.leftMargin = dp(8);
+        r.addView(a, share(1)); r.addView(b, apart);
+        box.addView(r, below(4));
+    }
+    private static String piece(Builder.Piece q) {
+        return q == null ? "None" : SHORT[q.rarity] + " " + q.a + (q.b > 0 ? "/" + q.b : "");
+    }
+    private static String whole(double v) { return Math.round(v) == 0 ? "0" : String.format(java.util.Locale.ENGLISH, "%+,d", Math.round(v)); }
+    private void renderBuild(SharedPreferences p) {
+        whoBox.removeAllViews();
+        JSONObject who = Scanner.json(p, "fighter");
+        if (who.has("l")) {
+            whoBox.addView(text(who.optString("n"), 16, TEXT));
+            note(whoBox, "Level " + who.optInt("lv") + ", " + who.optInt("p") + " points to place, " + who.optInt("c") + " in Companies stays.", DIM);
+        } else note(whoBox, "Choose yourself or another player. The app reads their public skills and gear and looks for a better build.", DIM);
+        planned.removeAllViews();
+        if (!planSaid.isEmpty()) note(planned, planSaid, GOLD);
+        if (plan == null) { if (planSaid.isEmpty()) note(planned, "Pick what matters to you above and tap Find the best build.", DIM); return; }
+        Builder.Day a = planNowDay, b = planDay;
+        planned.addView(label(planFor, 14, TEXT), below(4));
+        versus(planned, "Skills", "Now", "Best", DIM, true);
+        for (int i = 0; i < Builder.SKILLS; i++) {
+            int x = planNow.skill[i], y = plan.skill[i], m = planNow.mastery[i], n = plan.mastery[i];
+            if (x + y + m + n == 0) continue;
+            versus(planned, Builder.NAMES[i], x + (m > 0 ? " +" + m : ""), y + (n > 0 ? " +" + n : ""), y + n > x + m ? GREEN : y + n < x + m ? RED : TEXT, false);
+        }
+        line(planned, 8, 4);
+        versus(planned, "Gear", "Now", "Best", DIM, true);
+        for (int i = 0; i < 6; i++) versus(planned, Builder.SLOTS[i], i == 0 && planNow.gear[0] != null ? Core.goodName(Core.itemName(planNow.gear[0].code)) + " " + planNow.gear[0].a + "/" + planNow.gear[0].b : piece(planNow.gear[i]),
+                i == 0 && plan.gear[0] != null ? Core.goodName(Core.itemName(plan.gear[0].code)) + " " + plan.gear[0].a + "/" + plan.gear[0].b : piece(plan.gear[i]), plan.gear[i] == null ? DIM : RARITY_COLOR[plan.gear[i].rarity], false);
+        versus(planned, "Ammo", planNow.ammo == 0 ? "None" : Core.goodName(Builder.AMMO[planNow.ammo]), plan.ammo == 0 ? "None" : Core.goodName(Builder.AMMO[plan.ammo]), TEXT, false);
+        versus(planned, "Food", Core.goodName(Builder.FOOD[planNow.food]), Core.goodName(Builder.FOOD[plan.food]), TEXT, false);
+        versus(planned, "Pill", planNow.pill ? "Yes" : "No", plan.pill ? "Yes" : "No", TEXT, false);
+        line(planned, 8, 4);
+        versus(planned, "A day", "Now", "Best", DIM, true);
+        versus(planned, "Damage", Core.brief(Math.round(a.damage)), Core.brief(Math.round(b.damage)), b.damage > a.damage ? GREEN : RED, false);
+        versus(planned, "Hits", String.valueOf(Math.round(a.hits)), String.valueOf(Math.round(b.hits)), TEXT, false);
+        versus(planned, "Cases", String.valueOf(Math.round(a.cases)), String.valueOf(Math.round(b.cases)), TEXT, false);
+        versus(planned, "Own work", whole(a.work), whole(b.work), TEXT, false);
+        versus(planned, "From cases", whole(a.caseCoins), whole(b.caseCoins), TEXT, false);
+        versus(planned, "Gear prizes", whole(a.prizes), whole(b.prizes), TEXT, false);
+        versus(planned, "Bounties", whole(a.bounty), whole(b.bounty), TEXT, false);
+        versus(planned, "Gear wear", whole(-a.gear), whole(-b.gear), TEXT, false);
+        versus(planned, "Ammo, food, pill", whole(-a.ammo - a.food - a.pill), whole(-b.ammo - b.food - b.pill), TEXT, false);
+        versus(planned, "Result", whole(a.left()), whole(b.left()), b.left() >= 0 ? GREEN : RED, false);
+        note(planned, "Gear wear is counted at market price, also for pieces they won or crafted. What factories earn is not in the result.", DIM);
+        note(planned, "Prizes and bounties are averages of about 170 finished fights, so a single day can be very different. Small fights are the least certain.", DIM);
+        if (planTypical) note(planned, "Some gear prices are typical ones from January 2027. With an API key in Settings the app uses today's sales.", GOLD);
+    }
 
     private void renderFactories(SharedPreferences p) {
         factories.removeAllViews();
